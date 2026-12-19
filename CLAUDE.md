@@ -1,0 +1,63 @@
+# Stellar Hacks: Full Orbit
+
+Repo de la entrega para el hackatón **Stellar Hacks: Full Orbit** (Stellar Development Foundation, en DoraHacks). Virtual, tema libre: cualquier cosa que corra sobre Stellar.
+
+Página: https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail
+
+El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/hackathon.md](docs/hackathon.md). Léelo antes de proponer una idea o elegir una dependencia.
+
+## Estado
+
+- **Idea:** sin decidir. Las candidatas están en [docs/ideas.md](docs/ideas.md).
+- **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, privado por ahora. La entrega exige un repo público (GitHub, GitLab o Bitbucket): hay que hacerlo público antes de entregar.
+- **Inscripción en DoraHacks:** hecha el 2026-12-14. Falta crear el BUIDL y enviarlo.
+
+Actualiza esta sección cuando cambie algo de lo anterior.
+
+## Fechas (UTC-5, hora de Bogotá)
+
+| Hito | Cuándo |
+|---|---|
+| Abren las entregas | 2026-12-14 11:00 |
+| Cierre | 2026-12-29 15:00 |
+
+El reloj oficial es la cuenta regresiva de DoraHacks. No se aceptan entregas tardías.
+
+## Qué exige la entrega
+
+1. **Repo público** con todo el código y un README claro: qué hace, para quién es y cómo se corre.
+2. **Algo que corra en Stellar**, en testnet o mainnet, con los contract IDs o unos hashes de transacción para que el jurado lo verifique.
+3. **Instrucciones de ejecución**: pasos de instalación, variables de entorno (sin secretos) y el comando único que arranca la demo, en una sección "How to run" del README o en un `AGENTS.md`. Un enlace a una demo en vivo también sirve.
+
+El video de demo es opcional.
+
+## Cómo se califica (100 puntos)
+
+| Criterio | Puntos | La pregunta del jurado |
+|---|---|---|
+| Producto que funciona | 30 | ¿Compila, corre y hace lo que dice el README? |
+| Innovación | 25 | ¿Es nuevo en Stellar o un giro real sobre algo conocido? |
+| Encaje de mercado | 25 | ¿Para quién es, y lo usaría de verdad? |
+| Calidad del código | 20 | ¿Otro desarrollador confiaría en esto y construiría encima? |
+
+El desempate lo decide el puntaje de "producto que funciona". Premios: 10.000 USD en XLM para los diez primeros (3.000, 2.000, 1.250, 1.000, 750 y cinco de 400).
+
+## Reglas que cambian cómo se trabaja aquí
+
+- **Solo puntúa el trabajo hecho entre la apertura y el cierre.** Se juzga el repo tal como esté a la hora del cierre. No se trae código de proyectos anteriores; si se reutiliza algo propio o de terceros, se declara en el README con su licencia.
+- **Lo que el jurado no pueda confirmar cuenta como no hecho.** Si algo está incompleto o simulado, el README lo dice. Un avance honesto vale más que una demo pulida que no se puede verificar.
+- **El jurado clona y corre el proyecto.** Antes de entregar, se prueba el "How to run" desde un clon limpio.
+- **Nada de secretos ni llaves privadas en el repo.** Las variables van en un `.env.example` sin valores reales.
+- **No se manipula la evaluación.** Descalifican el contenido oculto o engañoso pensado para influir en quien evalúa (también en `AGENTS.md` o en el README), la evidencia on-chain falsa o prestada y el uso de varias cuentas.
+- **El README y el `AGENTS.md` van en inglés**: son lo que lee el jurado.
+- Un proyecto "suave" que funciona le gana a uno ambicioso sin terminar. La originalidad se mide contra lo que ya existe; la lista de lo muy visto está en `docs/hackathon.md`.
+
+## Stack de referencia
+
+Testnet y mainnet corren **Protocol 30 "Bell"**. Versiones a usar:
+
+- Stellar CLI 30.0.1
+- Soroban Rust SDK 30.0.0
+- JavaScript SDK 17.4.0, con Node 22.12 o superior
+
+Las versiones vigentes se confirman en https://developers.stellar.org/docs/networks/software-versions antes de fijarlas. Para documentación de Stellar, consulta primero la documentación actual (Stellar Docs, Stellar Skills, Raven MCP) en vez de responder de memoria: 2026 trajo seis actualizaciones de protocolo.
