@@ -12,23 +12,27 @@ Delegated choice for the demo. HTML, CSS and TypeScript with Vite let a judge ru
 
 ## Users
 
-A payer defines a payment condition. A claimant uses a signed email to show that the condition was met. Hackathon judges can inspect the mechanism with synthetic examples.
+- **Payer:** promises money that an email will release. Wants to set it up in minutes, sign once and know the money comes back if nothing happens.
+- **Receiver:** has a link and, one day, an email. May have no wallet, no XLM and no idea of what a proof is.
+- **Hackathon judge:** plays both roles alone in one browser with a simulated sender.
+
+The sender of the email is not a user. They do nothing new.
 
 ## Product Purpose
 
-We Regret is a general-purpose engine for conditional payments on Stellar. A rule specifies which sender must sign which subject for a claim to qualify. The recipient and message body stay off the ledger.
+We Regret is a general-purpose engine for conditional payments on Stellar. A payment names the sender and the exact subject of the email that releases it. The recipient and message body stay off the ledger.
 
 ## Positioning
 
-The same circuit handles different payment conditions. A Soroban rule specifies the signing key and the required subject around a reference. The contract checks a zero-knowledge proof for a specific holder and pays once from the payer's deposit.
+One circuit and one contract serve any sender and subject. The contract holds the deposit, checks a zero-knowledge proof made for one receiver and pays once. There is no admin.
 
 ## Operating Context
 
-The demo uses existing testnet claims. Judges should be able to inspect the evidence from a phone or a laptop without a wallet, proving setup or personal mail.
+The payer can work from any device. The receiver needs a computer to download the email and make the proof. The link is the only thing they exchange.
 
 ## Capabilities and Constraints
 
-The browser can preview the sender and subject of a local email. Only bundled examples currently have saved proofs and testnet receipts. The application verifies those proofs and looks up the transactions. Those claims were paid in test XLM. Creating rules, generating fresh proofs and sending claims remain outside this web demo.
+The browser reads the email, checks the signature against DNS, makes the proof and sends the claim from a throwaway testnet account. The first proof downloads 241 MB. Only the sender and the subject are proved. Everything runs on testnet.
 
 ## Brand Commitments
 
@@ -40,7 +44,8 @@ The signed emails, public keys, proofs and verification key live in `circuits/fi
 
 ## Product Principles
 
-- Describe the payment rule first. Keep specific use cases inside examples. They do not define product categories, audiences or navigation.
+- Ask each person only for what nobody else can provide. Read the rest from the email.
+- Describe the payment first. Keep specific use cases inside examples. They do not define product categories, audiences or navigation.
 - Make the original evidence easy to inspect.
 - Distinguish what the browser verifies from what the network confirms.
 - Keep private information off the network.

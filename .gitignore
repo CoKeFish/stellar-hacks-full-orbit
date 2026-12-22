@@ -11,5 +11,6 @@ private/
 
 # Web build and test output
 web/dist/
+web/public/prover/
 web/test-results/
 web/playwright-report/

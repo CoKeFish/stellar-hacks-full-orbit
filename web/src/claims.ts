@@ -1,4 +1,3 @@
-import PostalMime from 'postal-mime'
 import type { samples as preparedSamples } from '../samples'
 import key from '../../circuits/fixtures/verifying_key.json'
 import deployment from '../../deployments/testnet.json'
@@ -8,28 +7,8 @@ declare const __SAMPLES__: Samples
 export const samples = __SAMPLES__
 export type Claim = Samples[keyof Samples]
 export const contract = deployment.contract
-export const payout = Number(deployment.payout) / 1e7 // test XLM, seven decimals
+export const amount = Number(deployment.amount) / 1e7 // test XLM, seven decimals
 export const explorer = 'https://stellar.expert/explorer/testnet'
-
-export type EmailPreview = Claim | Pick<Claim, 'sender' | 'email' | 'subject'>
-
-// Only a complete example can use its saved proof. For all other messages
-// parse the header block alone. Never render mail HTML or load attachments.
-export async function readEmail(file: File): Promise<EmailPreview> {
-  if (!/\.eml$/i.test(file.name)) throw new Error('Choose an email saved as an .eml file.')
-  const head = await file.slice(0, 64 * 1024).text()
-  if (file.size <= 64 * 1024) {
-    const text = head.replace(/\r?\n/g, '\r\n')
-    const match = Object.values(samples).find(sample => sample.raw === text)
-    if (match) return match
-  }
-
-  const end = head.search(/\r?\n\r?\n/)
-  if (end < 0) throw new Error('Cannot read the headers. Export the original email as an .eml file.')
-  const { from, subject } = await PostalMime.parse(head.slice(0, end) + '\r\n\r\n')
-  if (!from?.address || !subject?.trim()) throw new Error('This preview needs a sender address and a subject.')
-  return { sender: from.name || from.address, email: from.name ? from.address : '', subject }
-}
 
 // Reverse the existing Soroban point encoding. G2 puts the imaginary
 // component first on Stellar and the real component first in snarkjs.
@@ -46,17 +25,17 @@ const verifyingKey = {
   vk_delta_2: g2(key.delta), IC: key.ic.map(g1),
 }
 
-// Same four little-endian 31-byte words as push_subject in the contract.
-function subjectSignals(subject: string) {
-  const bytes = new TextEncoder().encode(subject)
-  if (bytes.length > 124) throw new Error('Subject too long')
-  return Array.from({ length: 4 }, (_, i) => bytes.slice(i * 31, (i + 1) * 31)
+// Same little-endian 31-byte words as push_text in the contract.
+function textSignals(text: string, words: number) {
+  const bytes = new TextEncoder().encode(text)
+  if (bytes.length > 31 * words) throw new Error('Text too long')
+  return Array.from({ length: words }, (_, i) => bytes.slice(i * 31, (i + 1) * 31)
     .reduceRight((word, byte) => word * 256n + BigInt(byte), 0n).toString())
 }
 
-export async function verifyProof({ claim, claimant, subject }: Claim) {
+export async function verifyProof({ claim, claimant }: Claim) {
   const { groth16 } = await import('snarkjs')
-  const signals = [claim.senderKeyHash, claim.nullifier, ...subjectSignals(subject), claimant]
+  const signals = [claim.senderKeyHash, claim.nullifier, ...textSignals(claim.subject, 4), ...textSignals(claim.sender, 3), claimant]
   const { a, b, c } = claim.proof
   return groth16.verify(verifyingKey, signals, {
     protocol: 'groth16', curve: 'bn128', pi_a: g1(a), pi_b: g2(b), pi_c: g1(c),
@@ -71,7 +50,7 @@ type Operation = {
   asset_balance_changes?: { type: string; asset_type: string; from?: string; to?: string; amount: string }[] | null
 }
 
-// The record must be this exact claim and must show the payout reaching the holder.
+// The record must be this exact claim and must show the money reaching the holder.
 export async function checkRecord({ transaction, parameters, claim }: Claim, signal: AbortSignal) {
   const response = await fetch(
     `https://horizon-testnet.stellar.org/transactions/${transaction}/operations`,
@@ -85,6 +64,6 @@ export async function checkRecord({ transaction, parameters, claim }: Claim, sig
     parameters.every((expected, index) => op.parameters?.[index].value === expected) &&
     op.asset_balance_changes?.some(change =>
       change.type === 'transfer' && change.asset_type === 'native' && change.from === contract &&
-      change.to === claim.claimant && Number(change.amount) === payout),
+      change.to === claim.claimant && Number(change.amount) === amount),
   )
 }

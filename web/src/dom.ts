@@ -1,0 +1,77 @@
+export function get<T extends HTMLElement = HTMLElement>(selector: string) {
+  const element = document.querySelector<T>(selector)
+  if (!element) throw new Error(`Missing element ${selector}`)
+  return element
+}
+
+export const shortKey = (key: string) => `${key.slice(0, 5)}…${key.slice(-5)}`
+
+/** Lets a long email address break after the @ instead of anywhere. */
+export function showAddress(target: HTMLElement, address: string) {
+  const [name, host] = address.split('@')
+  target.replaceChildren(`${name}@`, document.createElement('wbr'), host ?? '')
+}
+
+export const formatDate = (seconds: number | bigint) =>
+  new Date(Number(seconds) * 1000).toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' })
+
+/** XLM and its smallest unit, without floating point. */
+export function parseAmount(text: string) {
+  const match = text.trim().match(/^(\d{1,12})(?:\.(\d{1,7}))?$/)
+  return match ? BigInt(match[1]) * 10_000_000n + BigInt((match[2] ?? '').padEnd(7, '0')) : 0n
+}
+export function formatAmount(units: bigint) {
+  const decimals = (units % 10_000_000n).toString().padStart(7, '0').replace(/0+$/, '')
+  return (units / 10_000_000n).toLocaleString('en') + (decimals && '.' + decimals)
+}
+
+/** Shows what happened next to the control that caused it. */
+export function message(target: HTMLElement, state: 'success' | 'warning', title: string, text: string) {
+  target.dataset.state = state
+  target.querySelector('strong')!.textContent = title
+  target.querySelector('p')!.textContent = text
+  target.querySelector('use')!.setAttribute('href', state === 'warning' ? '#alert' : '#check')
+  target.hidden = false
+}
+
+export function copyButton(button: HTMLButtonElement, text: () => string) {
+  const label = button.textContent
+  button.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(text())
+    button.textContent = 'Copied'
+    setTimeout(() => { button.textContent = label }, 2000)
+  })
+}
+
+/** A control that opens a file picker and accepts a dropped email. */
+export function emailDrop(button: HTMLButtonElement, input: HTMLInputElement, onEmail: (raw: Uint8Array) => void) {
+  const open = async (files?: FileList | null) => {
+    const file = files?.[0]
+    input.value = ''
+    if (file && !button.disabled) onEmail(new Uint8Array(await file.slice(0, 5e6).arrayBuffer()))
+  }
+  button.addEventListener('click', () => input.click())
+  input.addEventListener('change', async () => {
+    const { files } = input
+    if (files?.length) await open(files)
+  })
+  button.addEventListener('dragover', event => {
+    event.preventDefault()
+    button.classList.add('dragging')
+  })
+  button.addEventListener('dragleave', () => button.classList.remove('dragging'))
+  button.addEventListener('drop', event => {
+    event.preventDefault()
+    button.classList.remove('dragging')
+    open(event.dataTransfer?.files)
+  })
+}
+
+/** What this browser remembers: links to its payments and their receipts. */
+type Remembered = { id: string, title: string, transaction?: string }
+const STORE = 'we-regret:payments'
+export const remembered = (): Remembered[] => JSON.parse(localStorage.getItem(STORE) ?? '[]')
+export function remember(entry: Remembered) {
+  const others = remembered().filter(other => other.id !== entry.id)
+  localStorage.setItem(STORE, JSON.stringify([entry, ...others].slice(0, 20)))
+}

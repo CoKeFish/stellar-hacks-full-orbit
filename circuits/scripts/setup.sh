@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=../build/circuit
-PTAU=${PTAU:-../build/ptau/pot19.ptau}
-PTAU_B2=bca9d8b04242f175189872c42ceaa21e2951e0f0f272a0cc54fc37193ff6648600eaf1c555c70cdedfaf9fb74927de7aa1d33dc1e2a7f1a50619484989da0887
+PTAU=${PTAU:-../build/ptau/pot20.ptau}
+PTAU_B2=89a66eb5590a1c94e3f1ee0e72acf49b1669e050bb5f93c73b066b564dca4e0c7556a52b323178269d64af325d8fdddb33da3a27c34409b821de82aa2bf1a27b
 export NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=6144}
 snarkjs() { node node_modules/snarkjs/build/cli.cjs "$@"; }
 mkdir -p "$OUT"
@@ -14,13 +14,13 @@ case "${1:-all}" in
     # Public "powers of tau" ceremony file, checked against the hash in snarkjs' README.
     if [ ! -f "$PTAU" ]; then
       mkdir -p "$(dirname "$PTAU")"
-      curl -fSL --retry 3 -o "$PTAU.part" https://circom.info/powersOfTau28_hez_final_19.ptau
+      curl -fSL --retry 3 -o "$PTAU.part" https://circom.info/powersOfTau28_hez_final_20.ptau
       echo "$PTAU_B2  $PTAU.part" | b2sum -c -
       mv "$PTAU.part" "$PTAU"
     fi
     ;;&
   compile|all)
-    # --O2 keeps it under 2^19 constraints, which halves the proving key.
+    # --O2 makes the proving key, which every claimant downloads, much smaller.
     circom src/subject_proof.circom --O2 --r1cs --wasm -l node_modules -o "$OUT"
     ;;&
   keys|all)
@@ -29,5 +29,6 @@ case "${1:-all}" in
       --name="we-regret testnet" -e="$(head -c 64 /dev/urandom | base64 -w0)"
     rm "$OUT/initial.zkey"
     snarkjs zkey export verificationkey "$OUT/subject_proof.zkey" "$OUT/verification_key.json"
+    node scripts/pack-key.mjs
     ;;
 esac

@@ -1,158 +1,77 @@
-import { checkRecord, contract, explorer, payout, readEmail, samples, verifyProof, type Claim, type EmailPreview } from './claims'
-
-function get<T extends HTMLElement = HTMLElement>(selector: string) {
-  const element = document.querySelector<T>(selector)
-  if (!element) throw new Error(`Missing element ${selector}`)
-  return element
-}
-
-const verify = get<HTMLButtonElement>('#verify')
-const transaction = get<HTMLAnchorElement>('#transaction')
-const reset = get<HTMLButtonElement>('#reset')
-const result = get('.result')
-const file = get<HTMLInputElement>('#file')
-const error = get('#file-error')
-const picker = get<HTMLDialogElement>('#picker')
-const choose = get<HTMLButtonElement>('#choose')
-let current: Claim | undefined
-let pending: AbortController | undefined
+import { contract, explorer, samples } from './claims'
+import { get, remembered } from './dom'
+import { openExample, showSubject } from './example'
 
 for (const link of document.querySelectorAll<HTMLAnchorElement>('.contract-link')) {
   link.href = `${explorer}/contract/${contract}`
 }
 
-function download(link: HTMLAnchorElement, sample: Claim) {
-  link.href = 'data:message/rfc822;charset=utf-8,' + encodeURIComponent(sample.raw)
-  link.download = sample.kind + '.eml'
-}
+type Heading = [title: string, intro: string]
+const HOME: Heading = ['', 'Choose an email that releases a payment. When it arrives, the receiver gets paid. Nobody has to approve it.']
+const BROKEN: Heading = ['Payment not found', 'Check that the link is complete, or ask the payer to copy it again.']
+const OFFLINE: Heading = ['No answer from Stellar', 'Check your connection and reload the page.']
 
-// Keep the signed date in a single piece on narrow screens.
-function showSubject(target: HTMLElement, subject: string) {
-  const date = subject.match(/\d{4}-\d{2}-\d{2}/)
-  if (!date || date.index === undefined) {
-    target.textContent = subject
-    return
+// Each view loads its code when it is first opened.
+async function open(view: string, argument = ''): Promise<[section: string, heading: Heading]> {
+  if (view === 'new') {
+    (await import('./new')).openNew()
+    return ['new', ['Promise a payment', 'One signature and you get a link for the person who gets paid.']]
   }
-  const time = document.createElement('time')
-  time.dateTime = time.textContent = date[0]
-  target.replaceChildren(subject.slice(0, date.index), time, subject.slice(date.index + date[0].length))
-}
-
-function showDetail(open: boolean) {
-  pending?.abort()
-  result.hidden = transaction.hidden = true
-  error.textContent = ''
-  get('.letter').setAttribute('aria-labelledby', open ? 'subject' : 'start-title')
-  get('#start').hidden = open
-  get('#detail').hidden = get('#more').hidden = get('.separator').hidden = !open
-  get('#example-notice').hidden = true
-}
-
-function select(email: EmailPreview) {
-  showDetail(true)
-  get('#sender').textContent = email.sender
-  get('#email').textContent = email.email
-  showSubject(get('#subject span'), email.subject)
-  get<HTMLDetailsElement>('#original details').open = false
-
-  // Local header previews never inherit a claim or transaction.
-  current = 'claim' in email ? email : undefined
-  verify.hidden = get('.original').hidden = !current
-  get('#preview').hidden = !!current
-  if (!current) {
-    get('#preview').textContent = 'Preview only. No saved proof matches this email. The sender and subject are unverified.'
-    get('#subject').focus()
-    return
+  if (view === 'receive') {
+    await (await import('./receive')).openReceive()
+    return ['receive', ['Get paid', 'You need two things: the link from the payer and, one day, the email.']]
   }
-
-  const sample = current
-  get('#example-notice').hidden = false
-  get('#subject').focus({ preventScroll: true })
-  const [headers, body] = sample.raw.split('\r\n\r\n')
-  get('#from').textContent = `${sample.sender} <${sample.email}>`
-  get('#to').textContent = headers.match(/^To: (.+)$/m)?.[1] ?? ''
-  showSubject(get('#full-subject'), sample.subject)
-  get('#headers').textContent = headers
-  get('#body').textContent = body
-  download(get('#download'), sample)
-
-  transaction.href = `${explorer}/tx/${sample.transaction}`
-  verify.disabled = false
-  get('#verify span').textContent = 'Verify claim'
-}
-
-function message(state: 'checking' | 'success' | 'warning', title: string, text: string) {
-  result.dataset.state = state
-  get('#result-title').textContent = title
-  get('#result-description').textContent = text
-  result.querySelector('use')!.setAttribute('href', state === 'warning' ? '#alert' : '#check')
-  result.hidden = false
-}
-
-// The action can move below the fold on a short phone after a status change.
-function revealAction(action: HTMLElement) {
-  if (document.activeElement !== document.body) return
-  action.focus({ preventScroll: true })
-  if (action.getBoundingClientRect().bottom > window.innerHeight - 12) {
-    action.scrollIntoView({ block: 'nearest' })
+  if (view === 'p') {
+    const heading = await (await import('./payment')).openPayment(argument)
+    return heading ? ['payment', heading as Heading] : ['', BROKEN]
   }
+  if (view === 'example' && openExample(argument)) {
+    return ['detail', ['Paid example', 'A synthetic email that already released a payment on testnet.']]
+  }
+  const list = remembered()
+  get('#recent').hidden = !list.length
+  get('#recent ul').replaceChildren(...list.map(({ id, title }) => {
+    const item = document.createElement('li')
+    const link = document.createElement('a')
+    link.href = `#/p/${id}`
+    link.textContent = title
+    item.append(link)
+    return item
+  }))
+  return ['home', HOME]
 }
 
-function retry(title: string, description: string) {
-  message('warning', title, description)
-  get('#verify span').textContent = 'Try again'
-  verify.disabled = false
-  revealAction(verify)
-}
-
-async function runVerification() {
-  if (!current) return
-  const sample = current
-  const request = new AbortController()
-  pending = request
-  verify.disabled = true
-  get('#verify span').textContent = 'Checking proof…'
-  result.hidden = true
+const title = get('#title')
+const home = title.innerHTML
+let visit = 0
+async function route(event?: Event) {
+  const turn = ++visit
+  const [view, argument] = location.hash.replace(/^#\/?/, '').split('/')
+  const show = (section: string, [name, intro]: Heading) => {
+    for (const other of document.querySelectorAll<HTMLElement>('.letter > section, .letter > form')) other.hidden = other.id !== section
+    get('.letter').hidden = !section
+    if (name) title.textContent = name
+    else title.innerHTML = home
+    get('#intro').textContent = intro
+    document.title = name ? `${name} · We Regret` : 'We Regret · Payments by signed email'
+  }
+  get('#loading').hidden = false
+  get('#back').hidden = !view
   try {
-    const valid = await verifyProof(sample)
-    if (request.signal.aborted) return
-    if (!valid) {
-      retry('Proof did not match', 'Check the subject or open an original sample email.')
-      return
-    }
+    const [section, heading] = await open(view, argument)
+    if (turn === visit) show(section, heading)
   } catch {
-    if (!request.signal.aborted) retry('Could not check the proof', 'Check your connection and try again.')
-    return
+    if (turn === visit) show('', OFFLINE)
   }
-
-  get('#verify span').textContent = 'Checking Stellar…'
-  message('checking', 'Proof verified locally', 'Looking up the original claim on Stellar Testnet.')
-  try {
-    const matched = await checkRecord(sample, request.signal)
-    if (request.signal.aborted) return
-    if (!matched) {
-      retry('Transaction mismatch', 'The proof is valid, but the testnet record does not match this claim.')
-      return
-    }
-    message('success', 'Claim paid on Stellar Testnet',
-      `The holder received ${payout} test XLM in transaction ${sample.transaction.slice(0, 8)}…${sample.transaction.slice(-8)}.`)
-    verify.hidden = true
-    transaction.hidden = false
-    revealAction(transaction)
-  } catch {
-    if (!request.signal.aborted) {
-      retry('Proof verified locally', 'Stellar Testnet is unavailable. Try again to confirm the transaction.')
-    }
+  if (turn !== visit) return
+  get('#loading').hidden = true
+  if (event) {
+    title.focus({ preventScroll: true })
+    scrollTo(0, 0)
   }
 }
-
-verify.addEventListener('click', runVerification)
-reset.addEventListener('click', () => {
-  showDetail(false)
-  current = undefined
-  for (const id of ['#sender', '#email', '#subject span']) get(id).textContent = ''
-  get('#examples').focus()
-})
+addEventListener('hashchange', route)
+route()
 
 for (const sample of Object.values(samples)) {
   const button = document.createElement('button')
@@ -160,58 +79,25 @@ for (const sample of Object.values(samples)) {
   sender.textContent = sample.sender
   const subject = document.createElement('span')
   showSubject(subject, sample.subject)
+  button.className = 'option'
   button.append(sender, subject)
   button.addEventListener('click', () => {
-    picker.close()
-    select(sample)
+    get<HTMLDialogElement>('#picker').close()
+    location.hash = `#/example/${sample.kind}`
   })
   get('#sample-list').append(button)
 }
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-dialog]')) {
-  const dialog = get<HTMLDialogElement>('#' + button.dataset.dialog)
-  button.addEventListener('click', () => {
-    error.textContent = ''
-    dialog.showModal()
-  })
+  button.addEventListener('click', () => get<HTMLDialogElement>('#' + button.dataset.dialog).showModal())
+}
+for (const dialog of document.querySelectorAll('dialog')) {
   dialog.querySelector('.close')!.addEventListener('click', () => dialog.close())
   dialog.addEventListener('click', event => {
-    // Keyboard and file input clicks have synthetic coordinates (0, 0).
+    // Keyboard clicks have synthetic coordinates (0, 0).
     if (event.target !== dialog || event.detail === 0) return
     const rect = dialog.getBoundingClientRect()
     if (event.clientX < rect.left || event.clientX > rect.right ||
         event.clientY < rect.top || event.clientY > rect.bottom) dialog.close()
   })
 }
-
-async function openFile(files: FileList | null) {
-  if (!files?.length || choose.disabled) return
-  if (files.length !== 1) {
-    error.textContent = 'Choose one .eml file at a time.'
-    return
-  }
-  choose.disabled = true
-  error.textContent = ''
-  try {
-    const email = await readEmail(files[0])
-    if (!get('#start').hidden) select(email)
-  } catch (reason) {
-    error.textContent = reason instanceof Error ? reason.message : 'Could not open this email.'
-  } finally {
-    choose.disabled = false
-    file.value = ''
-  }
-}
-
-choose.addEventListener('click', () => file.click())
-file.addEventListener('change', () => openFile(file.files))
-choose.addEventListener('dragover', event => {
-  event.preventDefault()
-  choose.classList.add('dragging')
-})
-choose.addEventListener('dragleave', () => choose.classList.remove('dragging'))
-choose.addEventListener('drop', event => {
-  event.preventDefault()
-  choose.classList.remove('dragging')
-  if (event.dataTransfer) openFile(event.dataTransfer.files)
-})

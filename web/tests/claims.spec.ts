@@ -4,6 +4,7 @@ import { samples } from '../samples'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
 
 const horizon = 'https://horizon-testnet.stellar.org/transactions/*/operations'
+const HOLDER = samples.flight.claim.claimant
 
 // Mock the network boundary only. Run LIVE_TESTNET=1 to exercise real receipts.
 function operations(sample: typeof samples.flight) {
@@ -25,22 +26,23 @@ async function accessible(page: Page) {
 }
 
 async function chooseExample(page: Page, sample: typeof samples.flight) {
-  await page.locator('[data-dialog=picker]:visible').click()
+  await page.locator('[data-dialog=picker]').click()
   await page.getByRole('dialog').getByRole('button').filter({ hasText: sample.sender }).click()
-  await expect(page.locator('#example-notice')).toBeVisible()
+  await expect(page.locator('#detail')).toBeVisible()
 }
+
+const eml = (raw: string) => ({ name: 'mail.eml', mimeType: 'message/rfc822', buffer: Buffer.from(raw) })
 
 test('the product is independent of the example senders and subjects', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('h1')).toHaveText('Payments by signed email')
-  await expect(page.locator('#detail')).toBeHidden()
-  await expect(page.locator('#examples')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('link', { name: 'Promise a payment' })).toBeInViewport({ ratio: 1 })
   for (const sample of Object.values(samples)) {
     await expect(page.locator('body')).not.toContainText(sample.sender, { useInnerText: true })
   }
   await expect(page.locator('main')).not.toContainText(/flight|airline|concert|cancel/i)
   await accessible(page)
-  await page.locator('#examples').click()
+  await page.locator('[data-dialog=picker]').click()
   await accessible(page)
 })
 
@@ -56,15 +58,12 @@ for (const sample of Object.values(samples)) {
     await page.locator('#verify').click()
     expect((await request).url()).toContain(sample.transaction)
     await expect(page.locator('#status')).toContainText('The holder received 50 test XLM', { timeout: 12000 })
-    await expect(page.locator('#transaction')).toBeVisible()
     await expect(page.locator('#transaction')).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${sample.transaction}`)
     await accessible(page)
     await page.locator('.original').click()
     await expect(page.locator('#full-subject')).toHaveText(sample.subject)
     await page.keyboard.press('Escape')
     await expect(page.locator('#transaction')).toBeVisible()
-    await page.locator('#reset').click()
-    await expect(page.locator('#examples')).toBeFocused()
   })
 }
 
@@ -79,7 +78,6 @@ test('a failed lookup can be retried, and a mismatched or unpaid operation never
     ? route.abort() : route.fulfill({ json: [bad, unpaid][tries - 2] ?? operations(samples.flight) }))
   await page.goto('/')
   await chooseExample(page, samples.flight)
-  await expect(page.locator('#verify')).toBeInViewport({ ratio: 1 })
   await page.locator('#verify').press('Enter')
   await expect(page.locator('#status')).toContainText('Proof verified locally')
   await expect(page.locator('#transaction')).toBeHidden()
@@ -97,7 +95,7 @@ test('a failed lookup can be retried, and a mismatched or unpaid operation never
   await expect(page.locator('#transaction')).toBeVisible()
 })
 
-test('switching samples cancels an outstanding lookup', async ({ page }) => {
+test('switching examples cancels an outstanding lookup', async ({ page }) => {
   let finish!: () => void
   const paused = new Promise<void>(resolve => { finish = resolve })
   await page.route(horizon, async route => {
@@ -109,75 +107,77 @@ test('switching samples cancels an outstanding lookup', async ({ page }) => {
   await page.locator('#verify').click()
   await expect(page.locator('#status')).toContainText('Proof verified locally')
   await chooseExample(page, samples.concert)
-  finish()
   await expect(page.locator('#subject')).toHaveText(samples.concert.subject)
+  finish()
   await expect(page.locator('#transaction')).toBeHidden()
   await expect(page.locator('#verify')).toBeEnabled()
 })
 
-test('inspect, download and reopen a sample, reject an edited copy locally', async ({ page }) => {
-  await page.goto('/')
-  await chooseExample(page, samples.flight)
-  await page.locator('.original').click()
-  await page.locator('summary').press('Enter')
-  await expect(page.locator('#headers')).toContainText('DKIM-Signature')
-  const download = page.waitForEvent('download')
-  await page.locator('#download').click()
-  const original = test.info().outputPath('flight.eml')
-  await (await download).saveAs(original)
-  await page.keyboard.press('Escape')
-  await expect(page.locator('.original')).toBeFocused()
-  await page.locator('#reset').click()
-  const network: string[] = []
-  page.on('request', req => network.push(req.url()))
-  const chooser = page.waitForEvent('filechooser')
-  await page.locator('#choose').press('Enter')
-  await (await chooser).setFiles({
-    name: 'flight.eml', mimeType: 'message/rfc822',
-    buffer: Buffer.from(samples.flight.raw.replace('WR123', 'WR124')),
-  })
-  await expect(page.locator('#preview')).toContainText('unverified')
-  await expect(page.locator('#verify')).toBeHidden()
-  await expect(page.locator('#transaction')).toBeHidden()
-  await page.locator('#reset').click()
-  await page.locator('#file').setInputFiles(original)
-  await expect(page.locator('#subject')).toHaveText(samples.flight.subject)
-  await expect(page.locator('#verify')).toBeVisible()
-  expect(network).toEqual([])
+test('a payer learns what is missing, then what will happen', async ({ page }) => {
+  await page.goto('/#/new')
+  await accessible(page)
+  await page.locator('#deposit').click()
+  await expect(page.locator('#email-error')).toContainText('Choose an email')
+  await expect(page.locator('#holder-error')).toContainText('Stellar address')
+  await expect(page.locator('#sample')).toBeFocused()
+  await accessible(page)
+
+  await page.locator('#simulate-sender').click()
+  await expect(page.locator('#new-signer')).toHaveText('Simulated sender, to try the app')
+  await page.locator('#new-subject').fill('Order 1 está listo')
+  await page.locator('#holder').fill('GABC')
+  await page.locator('#amount').fill('0')
+  await page.locator('#deposit').click()
+  await expect(page.locator('#email-error')).toContainText('Accents')
+  await expect(page.locator('#amount-error')).toContainText('above zero')
+  await expect(page.locator('#new-subject')).toBeFocused()
+
+  await page.locator('#new-subject').fill('Order 1 is ready')
+  await page.locator('#holder').fill(HOLDER)
+  await page.locator('#amount').fill('12.5')
+  await page.locator('#deadline').fill('2099-01-31')
+  await expect(page.locator('#summary')).toHaveText(
+    `If updates@parcels.example sends “Order 1 is ready” by January 31, 2099, 12.5 XLM go to ${HOLDER.slice(0, 5)}…${HOLDER.slice(-5)}. If not, you get them back.`)
+  await page.getByRole('button', { name: 'Deposit 12.5 XLM' }).click()
+  await expect(page.locator('#wallets')).toBeVisible()
+  await expect(page.locator('.error:not(:empty)')).toHaveCount(0)
+  await accessible(page)
 })
 
-test('other email previews stay local and never borrow a verified receipt', async ({ page }) => {
-  await page.route(horizon, route => route.fulfill({ json: operations(samples.flight) }))
-  await page.goto('/')
-  await chooseExample(page, samples.flight)
-  await page.locator('#verify').click()
-  await expect(page.locator('#transaction')).toBeVisible()
-  await page.locator('#reset').click()
+test('an email is checked on the device, and a changed one is refused with the reason', async ({ page }) => {
+  await page.goto('/#/new')
+  await expect(page.locator('#new')).toBeVisible()
   const requests: string[] = []
   page.on('request', request => requests.push(request.url()))
-  await page.locator('#file').setInputFiles({
-    name: 'approval.eml', mimeType: 'message/rfc822',
-    buffer: Buffer.from('From: Operations <office@business.example>\r\nSubject: Milestone 46 approved\r\n\r\n<img src="https://tracker.example/secret">'),
-  })
-  await expect(page.locator('#sender')).toHaveText('Operations')
-  await expect(page.locator('#subject')).toHaveText('Milestone 46 approved')
-  await expect(page.locator('#preview')).toContainText('unverified')
-  await expect(page.locator('#example-notice')).toBeHidden()
-  await expect(page.locator('#transaction')).toBeHidden()
-  await expect(page.locator('#verify')).toBeHidden()
-  await expect(page.locator('.original')).toBeHidden()
-  await expect(page.locator('.result')).toBeHidden()
-  await page.locator('#reset').click()
-  await expect(page.locator('#subject')).toHaveText('')
+  const attempts: [string, string][] = [
+    ['', 'no email headers'],
+    ['From: A <a@business.example>\r\nSubject: Milestone 46 approved\r\n\r\nHi', 'not signed'],
+    [samples.flight.raw.replace('WR123', 'WR124'), 'was changed after it was sent'],
+    [samples.flight.raw.replace('alerts@', 'billing@'), 'was changed after it was sent'],
+    [samples.flight.raw.replace('s=test', 's=other'), 'no longer publishes the key'],
+  ]
+  for (const [raw, reason] of attempts) {
+    await page.locator('#sample-file').setInputFiles(eml(raw))
+    await expect(page.locator('#email-error')).toContainText(reason)
+    await expect(page.locator('#with-email')).toBeHidden()
+  }
+  await page.locator('#sample-file').setInputFiles(eml(samples.flight.raw))
+  await expect(page.locator('#new-sender')).toHaveText(samples.flight.email)
+  await expect(page.locator('#new-subject')).toHaveValue(samples.flight.subject)
+  await expect(page.locator('#email-error')).toBeEmpty()
   expect(requests).toEqual([])
 })
 
-test('unreadable files show a recoverable error', async ({ page }) => {
-  await page.goto('/')
-  await page.locator('#file').setInputFiles({ name: 'empty.eml', mimeType: 'message/rfc822', buffer: Buffer.from('') })
-  await expect(page.getByRole('alert')).toContainText('Cannot read')
-  await chooseExample(page, samples.concert)
-  await expect(page.locator('#subject')).toHaveText(samples.concert.subject)
+test('a broken payment link says what to do', async ({ page }) => {
+  await page.goto('/#/receive')
+  await accessible(page)
+  await page.locator('#link').fill('hello')
+  await page.getByRole('button', { name: 'Open' }).click()
+  await expect(page.locator('#link-error')).toContainText('not a payment link')
+  await page.route('https://soroban-testnet.stellar.org/**', route => route.abort())
+  await page.locator('#link').fill(`https://example.com/#/p/${deployment.claims.flight.id}`)
+  await page.getByRole('button', { name: 'Open' }).click()
+  await expect(page.locator('h1')).toHaveText('No answer from Stellar')
 })
 
 test('help is keyboard accessible and layout fits narrow screens', async ({ page }) => {
@@ -189,5 +189,9 @@ test('help is keyboard accessible and layout fits narrow screens', async ({ page
   await accessible(page)
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-dialog=guide]')).toBeFocused()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  for (const view of ['', 'new', 'receive', 'example/concert']) {
+    await page.goto(`/#/${view}`)
+    await expect(page.locator('.letter > :is(section, form):visible')).toHaveCount(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), view).toBe(320)
+  }
 })

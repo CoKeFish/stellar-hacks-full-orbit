@@ -131,7 +131,9 @@ Round the paper corners and follow their curve with the 7px diagonal stripe. A d
 
 - **Letter.** Keep the stamp beside the sender. Pair the striped redaction with a lock and “Private”. Keep the original email accessible after verification.
 - **Examples.** Keep example senders in the picker. The main screen explains payment conditions without assuming a specific use case.
-- **Local preview.** A dashed file control opens a local email. Identify unverified headers clearly and keep them separate from claim results.
+- **Email control.** A dashed control opens or receives an email file. Give the reason next to it when an email cannot be used.
+- **Forms.** Serif questions divide the sheet, with labels above 48px fields. Close with one sentence that says what will happen, then the action with its amount.
+- **Steps.** Number the pending ones, spin the current one and check the finished ones in green. Only the download shows a bar.
 - **Actions.** The main button darkens on hover and press. While disabled it shows a spinner and the current step. Its minimum height falls from 54px to 50px on phones. Supporting links underline on hover.
 - **Navigation.** Place help beside the translucent network link. The link brightens on hover and disappears at 480px, leaving the footer contract link available.
 - **Results.** Place status above the next action. A matching receipt reveals the transaction link. A warning offers a retry.

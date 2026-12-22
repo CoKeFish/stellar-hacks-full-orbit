@@ -3,7 +3,7 @@
 import { generateKeyPairSync, createPublicKey } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import nodemailer from 'nodemailer';
-import { CASES, subjectOf } from './cases.mjs';
+import { CASES } from './cases.mjs';
 
 const KEYS = new URL('../../build/private/', import.meta.url);
 const FIXTURES = new URL('../fixtures/', import.meta.url);
@@ -25,14 +25,14 @@ for (const [name, c] of Object.entries(CASES)) {
   const transport = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'windows' });
   const { message } = await transport.sendMail({
     from: c.from,
-    to: 'Passenger <passenger@mail.example>',
-    subject: subjectOf(c),
+    to: 'Customer <customer@mail.example>',
+    subject: c.subject,
     text: c.body,
     date: new Date('2026-12-22T15:00:00Z'),
     messageId: `<${name}-0001@${c.domain}>`,
     dkim: { domainName: c.domain, keySelector: SELECTOR, privateKey },
   });
   writeFileSync(new URL(`${name}.eml`, FIXTURES), message);
-  console.log(`${name}.eml: ${subjectOf(c)}`);
+  console.log(`${name}.eml: ${c.subject}`);
 }
 writeFileSync(new URL('dns.json', FIXTURES), JSON.stringify(dns, null, 2) + '\n');
