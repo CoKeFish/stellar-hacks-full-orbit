@@ -8,7 +8,7 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 
 ## Estado
 
-- **Idea:** sin decidir. Las candidatas están en [docs/ideas.md](docs/ideas.md).
+- **Idea:** decidida el 2026-12-22: pagos automáticos que se cobran con un correo firmado (zkEmail). Nombre pendiente. El detalle está en "Elegida" de [docs/ideas.md](docs/ideas.md).
 - **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, privado por ahora. La entrega exige un repo público (GitHub, GitLab o Bitbucket): hay que hacerlo público antes de entregar.
 - **Inscripción en DoraHacks:** hecha el 2026-12-14. Falta crear el BUIDL y enviarlo.
 
