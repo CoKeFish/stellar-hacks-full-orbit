@@ -7,7 +7,8 @@ import concert from '../circuits/fixtures/concert.claim.json' with { type: 'json
 
 // Only these two public samples enter the web build. Keep the SDK, proving
 // artifacts and the rest of the workspace out of the browser.
-function sample(kind: keyof typeof deployment.claims, claim: typeof flight, cover: number) {
+function sample(kind: keyof typeof deployment.claims, claim: typeof flight) {
+  const { cover, claim: transaction } = deployment.claims[kind]
   const raw = readFileSync(new URL(`../circuits/fixtures/${kind}.eml`, import.meta.url), 'utf8')
     .replace(/\r?\n/g, '\r\n')
   const subject = claim.prefix + claim.reference + claim.suffix
@@ -26,16 +27,15 @@ function sample(kind: keyof typeof deployment.claims, claim: typeof flight, cove
   const parameters = [
     new Address(deployment.contract).toScVal(),
     nativeToScVal('claim', { type: 'symbol' }),
-    nativeToScVal(cover, { type: 'u32' }),
+    nativeToScVal(Buffer.from(cover, 'hex')),
     nativeToScVal(claim.nullifier, { type: 'u256' }),
     nativeToScVal(proof, { type: { a: ['symbol'], b: ['symbol'], c: ['symbol'] } }),
   ].map(value => value.toXDR('base64'))
 
   return {
     kind, raw, sender: sender[1], email: sender[2], subject,
-    claimant: claimant.toString(), claim, parameters, transaction: deployment.claims[kind],
+    claimant: claimant.toString(), claim, parameters, transaction,
   }
 }
 
-// scripts/testnet-check.sh opens a mismatched cover before each matching one.
-export const samples = { flight: sample('flight', flight, 1), concert: sample('concert', concert, 3) }
+export const samples = { flight: sample('flight', flight), concert: sample('concert', concert) }

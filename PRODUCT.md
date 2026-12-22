@@ -20,7 +20,7 @@ We Regret is a general-purpose engine for conditional payments on Stellar. A rul
 
 ## Positioning
 
-The same circuit handles different payment conditions. A Soroban rule specifies the signing key and the required subject around a reference. The contract checks a zero-knowledge proof for a specific holder and records the claim once.
+The same circuit handles different payment conditions. A Soroban rule specifies the signing key and the required subject around a reference. The contract checks a zero-knowledge proof for a specific holder and pays once from the payer's deposit.
 
 ## Operating Context
 
@@ -28,7 +28,7 @@ The demo uses existing testnet claims. Judges should be able to inspect the evid
 
 ## Capabilities and Constraints
 
-The browser can preview the sender and subject of a local email. Only bundled examples currently have saved proofs and testnet receipts. The application verifies those proofs and looks up the transactions. Fresh proof generation and payouts remain outside this demo.
+The browser can preview the sender and subject of a local email. Only bundled examples currently have saved proofs and testnet receipts. The application verifies those proofs and looks up the transactions. Those claims were paid in test XLM. Creating rules, generating fresh proofs and sending claims remain outside this web demo.
 
 ## Brand Commitments
 

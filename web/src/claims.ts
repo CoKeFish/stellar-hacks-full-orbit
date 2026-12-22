@@ -8,6 +8,7 @@ declare const __SAMPLES__: Samples
 export const samples = __SAMPLES__
 export type Claim = Samples[keyof Samples]
 export const contract = deployment.contract
+export const payout = Number(deployment.payout) / 1e7 // test XLM, seven decimals
 export const explorer = 'https://stellar.expert/explorer/testnet'
 
 export type EmailPreview = Claim | Pick<Claim, 'sender' | 'email' | 'subject'>
@@ -67,9 +68,11 @@ type Operation = {
   transaction_hash: string
   type: string
   parameters?: { value: string }[]
+  asset_balance_changes?: { type: string; asset_type: string; from?: string; to?: string; amount: string }[] | null
 }
 
-export async function checkRecord({ transaction, parameters }: Claim, signal: AbortSignal) {
+// The record must be this exact claim and must show the payout reaching the holder.
+export async function checkRecord({ transaction, parameters, claim }: Claim, signal: AbortSignal) {
   const response = await fetch(
     `https://horizon-testnet.stellar.org/transactions/${transaction}/operations`,
     { signal: AbortSignal.any([signal, AbortSignal.timeout(9000)]), referrerPolicy: 'no-referrer' },
@@ -79,6 +82,9 @@ export async function checkRecord({ transaction, parameters }: Claim, signal: Ab
   return records.some(op =>
     op.type === 'invoke_host_function' && op.transaction_successful === true &&
     op.transaction_hash === transaction && op.parameters?.length === parameters.length &&
-    parameters.every((expected, index) => op.parameters?.[index].value === expected),
+    parameters.every((expected, index) => op.parameters?.[index].value === expected) &&
+    op.asset_balance_changes?.some(change =>
+      change.type === 'transfer' && change.asset_type === 'native' && change.from === contract &&
+      change.to === claim.claimant && Number(change.amount) === payout),
   )
 }

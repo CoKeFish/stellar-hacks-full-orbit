@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { samples } from '../samples'
+import deployment from '../../deployments/testnet.json' with { type: 'json' }
 
 const horizon = 'https://horizon-testnet.stellar.org/transactions/*/operations'
 
@@ -11,6 +12,10 @@ function operations(sample: typeof samples.flight) {
     transaction_hash: sample.transaction,
     type: 'invoke_host_function',
     parameters: sample.parameters.map(value => ({ value })),
+    asset_balance_changes: [{
+      type: 'transfer', asset_type: 'native', amount: '50.0000000',
+      from: deployment.contract, to: sample.claim.claimant,
+    }],
   }] } }
 }
 
@@ -50,7 +55,7 @@ for (const sample of Object.values(samples)) {
     const request = page.waitForRequest(horizon)
     await page.locator('#verify').click()
     expect((await request).url()).toContain(sample.transaction)
-    await expect(page.locator('#status')).toContainText('Claim verified', { timeout: 12000 })
+    await expect(page.locator('#status')).toContainText('The holder received 50 test XLM', { timeout: 12000 })
     await expect(page.locator('#transaction')).toBeVisible()
     await expect(page.locator('#transaction')).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${sample.transaction}`)
     await accessible(page)
@@ -63,13 +68,15 @@ for (const sample of Object.values(samples)) {
   })
 }
 
-test('a failed lookup can be retried, and a mismatched operation never succeeds', async ({ page }, testInfo) => {
+test('a failed lookup can be retried, and a mismatched or unpaid operation never succeeds', async ({ page }, testInfo) => {
   if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 568 })
   let tries = 0
   const bad = operations(samples.flight)
   bad._embedded.records[0].parameters[4].value = samples.concert.parameters[4]
+  const unpaid = operations(samples.flight)
+  unpaid._embedded.records[0].asset_balance_changes = []
   await page.route(horizon, route => ++tries === 1
-    ? route.abort() : route.fulfill({ json: tries === 2 ? bad : operations(samples.flight) }))
+    ? route.abort() : route.fulfill({ json: [bad, unpaid][tries - 2] ?? operations(samples.flight) }))
   await page.goto('/')
   await chooseExample(page, samples.flight)
   await expect(page.locator('#verify')).toBeInViewport({ ratio: 1 })
@@ -80,9 +87,13 @@ test('a failed lookup can be retried, and a mismatched operation never succeeds'
   await expect(page.locator('#verify')).toBeInViewport({ ratio: 1 })
   await accessible(page)
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.locator('#status')).toContainText('Transaction mismatch')
-  await expect(page.locator('#transaction')).toBeHidden()
-  await page.getByRole('button', { name: 'Try again' }).click()
+  for (const record of [bad, unpaid]) {
+    await expect(page.locator('#status')).toContainText('Transaction mismatch')
+    await expect(page.locator('#transaction')).toBeHidden()
+    const next = page.waitForResponse(horizon)
+    await page.getByRole('button', { name: 'Try again' }).click()
+    expect(await (await next).json()).not.toEqual(record)
+  }
   await expect(page.locator('#transaction')).toBeVisible()
 })
 

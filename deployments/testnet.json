@@ -1,9 +1,21 @@
 {
   "network": "testnet",
-  "contract": "CBNXXP4T2LERA5UAFTYRFMUAFYAIJT2RUFLQWEMNCU4T43R2J5DJQ2OB",
-  "wasm_sha256": "ddb22f94299a8444b46b625fe5c6024449bfe68ff7cd14fdf8e4a059cdc3e9b5",
+  "contract": "CCO6RBYWB3FBRN3IHWOK6GU5YECTCCN3BOTX7OOTDH74FFB2NYTVAIOB",
+  "wasm_sha256": "128dd540b4260a1ec0050fa61ceb1c6a1bf21b32e1004b9c676f804a6ba38e5e",
+  "token": "native",
+  "payout": "500000000",
   "claims": {
-    "flight": "2054bb79980ac595767200bd7c9eb470773055878f14c0689899c5d9dd820c80",
-    "concert": "ab241ab299f1c77176a20c2d0c7c3d98f5d65ff7399228758d9e7d1152b191f7"
+    "flight": {
+      "payer": "GBNX7UQBRMPEYVOGWGFRQRMLXDB3VKWIO6GPQBPYWRL3Y7Y3GTXQT23C",
+      "cover": "2c3c4e1b40a48d4f109fe16a9cd985670e39ea52d667697aa3d91a50ee9a4ff6",
+      "claim": "1d2b37f42c8ecfe6127d9dd318f2ec0ab0eb77efaa7270226e8aa3017ba9f235",
+      "refund": "4d21e0d1bc320328a09027104b1c29857f507e80b071ddbe02b75fd001b962c1"
+    },
+    "concert": {
+      "payer": "GBABODLFOV5SKMMQFHG4TVIGSO4FN3ZSO5GR3CTIYKVOWVRV6AAIX77X",
+      "cover": "8d45e7f89c04d1082f77f022a286d9cb49d31eab850c9fa16d18efe9b1db3205",
+      "claim": "a0ddd7dce30a33286409b514def41b42bcbea48cf364d716fe7648d00383df87",
+      "refund": "ff7bf5864a8f809b31c6e8b18171688d48dedfc766ea62cc8fb7ced70a027864"
+    }
   }
 }

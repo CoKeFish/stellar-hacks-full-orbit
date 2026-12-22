@@ -101,7 +101,7 @@
           </div>
         </div>
       </article>
-      <p class="note"><span id="example-notice" hidden>Example claim · </span>Stellar Testnet demo. No funds move.</p>
+      <p class="note"><span id="example-notice" hidden>Example claim · </span>Stellar Testnet demo. Payouts are in test XLM.</p>
       <noscript>Turn on JavaScript to load the sample emails and verify their proofs.</noscript>
     </main>
     <footer>
@@ -117,11 +117,11 @@
       <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
       <h2 id="guide-title">How it works</h2>
       <ol>
-        <li><strong>Set a payment condition.</strong> A rule identifies a sender by its email signing key and specifies the required subject. A reference, such as an order number, ties the rule to a particular claim.</li>
+        <li><strong>Set a payment condition.</strong> Anyone can create a rule: which email signing key, which subject and how much it pays. The payer deposits each payout up front for a holder and a reference, such as an order number.</li>
         <li><strong>Prove the match.</strong> A zero-knowledge proof shows that the sender signed that exact subject. The recipient and message body stay off the ledger.</li>
-        <li><strong>Check the claim.</strong> The Stellar contract checks the proof for the designated holder and records the claim once.</li>
+        <li><strong>Check the claim.</strong> The Stellar contract checks the proof and pays the holder once. Unclaimed deposits go back to the payer after a deadline.</li>
       </ol>
-      <p>This demo verifies existing claims. You can preview other emails locally. It does not generate new proofs or transfer funds.</p>
+      <p>This demo checks claims that were already paid. You can preview other emails locally. It does not create rules or send new claims yet.</p>
     </dialog>
     <dialog id="original" aria-labelledby="original-title">
       <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>

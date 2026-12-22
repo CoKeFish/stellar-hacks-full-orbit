@@ -2,28 +2,36 @@
 
 *Use a signed email as proof for a payment.*
 
-We Regret is a general-purpose engine for conditional payments on Stellar. A payer defines a rule for who must sign an email and what the subject must say. The claimant proves that the email satisfies the rule without publishing the recipient or the message body.
+We Regret is a general-purpose engine for conditional payments on Stellar. Anyone can create a rule: who must sign an email, what its subject must say and how much that pays. The claimant proves that an email satisfies the rule without publishing the recipient or the message body, and the contract pays them.
 
-> **Testnet demo.** The web app verifies two existing claims from synthetic emails. **No funds move.** See [What is not done](#what-is-not-done).
+> **Testnet demo.** The contract holds and pays test XLM. The web app checks two claims that were already paid; creating rules and sending new claims is done with scripts for now. The emails are synthetic. See [What is not done](#what-is-not-done).
 
 ## How it works
 
 1. Mail servers sign the emails they send (DKIM). The signature covers the Subject.
-2. A **rule** in the contract identifies a sender by the hash of its DKIM key and defines the required subject as `prefix + reference + suffix`.
-3. A **cover** ties a holder to a rule and a reference, such as an order number.
+2. A payer creates a **rule**. It identifies a sender by the hash of its DKIM key, defines the required subject as `prefix + reference + suffix`, and sets the token and the payout.
+3. The payer opens a **cover** for a holder and a reference, such as an order number, with a deadline. The payout moves into the contract at that moment, so an open cover can always pay.
 4. The holder proves in zero knowledge that the email carries the sender's signature over that exact Subject. The recipient and the rest of the email stay private.
-5. The contract builds the expected Subject itself, checks the proof with Stellar's native BN254 pairing, and marks the email as used.
+5. The contract builds the expected Subject itself, checks the proof with Stellar's native BN254 pairing, marks the email as used for that rule, and pays the holder.
+6. If nobody claims before the deadline, the payout goes back to the payer.
 
-New payment conditions use the same circuit and contract with different rules.
+New payment conditions use the same circuit and contract with different rules. The contract has no admin: nobody can change a rule or move the funds of a cover.
+
+| Function | Who can call it |
+|---|---|
+| `create_rule(rule)` | Anyone, as the payer |
+| `open_cover(rule_id, holder, reference, expires_at)` | The rule's payer, who deposits the payout |
+| `claim(cover_id, nullifier, proof)` | Anyone; it only pays the cover's holder |
+| `refund(cover_id)` | Anyone, after the deadline; it only pays the payer |
 
 ## Testnet examples
 
-These two examples illustrate different rules. The contract and transactions are in [`deployments/testnet.json`](deployments/testnet.json).
+Two independent payers, each with their own rule, on the same contract. The contract, covers and transactions are in [`deployments/testnet.json`](deployments/testnet.json).
 
-| Claim | Transaction |
-|---|---|
-| Flight cancelled | [`2054bb79…`](https://stellar.expert/explorer/testnet/tx/2054bb79980ac595767200bd7c9eb470773055878f14c0689899c5d9dd820c80) |
-| Concert cancelled | [`ab241ab2…`](https://stellar.expert/explorer/testnet/tx/ab241ab299f1c77176a20c2d0c7c3d98f5d65ff7399228758d9e7d1152b191f7) |
+| Example | Holder paid 50 test XLM | Expired cover refunded |
+|---|---|---|
+| Flight cancelled | [`1d2b37f4…`](https://stellar.expert/explorer/testnet/tx/1d2b37f42c8ecfe6127d9dd318f2ec0ab0eb77efaa7270226e8aa3017ba9f235) | [`4d21e0d1…`](https://stellar.expert/explorer/testnet/tx/4d21e0d1bc320328a09027104b1c29857f507e80b071ddbe02b75fd001b962c1) |
+| Concert cancelled | [`a0ddd7dc…`](https://stellar.expert/explorer/testnet/tx/a0ddd7dce30a33286409b514def41b42bcbea48cf364d716fe7648d00383df87) | [`ff7bf586…`](https://stellar.expert/explorer/testnet/tx/ff7bf5864a8f809b31c6e8b18171688d48dedfc766ea62cc8fb7ced70a027864) |
 
 Rejected claims leave no transaction: they fail in simulation. `scripts/testnet-check.sh` reproduces them.
 
@@ -37,7 +45,7 @@ From the repository root, use Node.js 22.12 or newer and npm. No wallet, Docker,
 cd web && npm ci && npm run dev
 ```
 
-Open the local URL printed by Vite. Select **Try an example**, pick a message, inspect the original email and select **Verify claim**. The browser verifies the saved Groth16 proof against the subject, sender key hash, email nullifier and claimant. It then fetches the public transaction's operations from Stellar Testnet Horizon and matches the contract, method, cover ID, nullifier and proof. **View transaction** opens the original receipt. If Horizon is unreachable or testnet history expires, the local proof check and the lookup have separate results.
+Open the local URL printed by Vite. Select **Try an example**, pick a message, inspect the original email and select **Verify claim**. The browser verifies the saved Groth16 proof against the subject, sender key hash, email nullifier and claimant. It then fetches the public transaction's operations from Stellar Testnet Horizon and matches the contract, method, cover ID, nullifier and proof, and the payout reaching the holder. **View transaction** opens the original receipt. If Horizon is unreachable or testnet history expires, the local proof check and the lookup have separate results.
 
 Select **Choose an .eml file** or drop one onto the file control to preview its sender and subject locally. The browser reads up to 64 KiB to find the headers and never uploads the file. Only a complete match with a supplied example, allowing for line ending differences, can use its saved proof. All other previews are unverified. The browser does not create a new proof or submit a claim.
 
@@ -56,7 +64,7 @@ To repeat the testnet run with your own accounts, first create them and make pro
 
 ```sh
 docker compose run --rm tools bash -c '
-  for k in admin holder; do stellar keys generate $k --network testnet --fund; done
+  for k in payer1 payer2 holder; do stellar keys generate $k --network testnet --fund; done
   cd circuits && npm ci
   node scripts/make-email.mjs          # test emails, signed with fresh keys
   ./scripts/setup.sh                   # downloads 600 MB, then creates the keys
@@ -68,10 +76,10 @@ docker compose run --rm tools scripts/testnet-check.sh
 ## What is not done
 
 - **The examples are synthetic.** They come from reserved `.example` domains and are signed with keys generated in this repo's scripts.
-- **Read-only web demo.** The web build uses the fixtures and deployment from the same testnet run. If you regenerate them, finish the testnet run and rebuild the site. The sample cover IDs follow the order in `scripts/testnet-check.sh`.
-- **No payout.** The contract records a claim and emits an event. It holds no funds.
-- **No protection against late covers.** A holder can currently open a cover after the payment condition is already met.
-- **Sender keys are registered by an admin**, who is trusted to copy them from DNS correctly.
+- **Read-only web demo.** The web build uses the fixtures and deployment from the same testnet run. If you regenerate them, finish the testnet run and rebuild the site.
+- **The contract does not check when an email was signed.** Only the payer can open a cover, so holders cannot cover themselves after the fact, but a payer who opens one late may pay for an email that already exists.
+- **The contract does not check who owns a sender key.** The payer copies it from DNS into the rule. A holder should compare it with the sender's DNS record before relying on a cover. If the sender changes its key, the rule stops matching new emails.
+- **Holders must be able to receive the token.** For anything other than XLM, an account needs a trustline first. A claim that cannot pay changes nothing and can be retried before the deadline.
 - **Single-contributor trusted setup.** Whoever ran it could forge proofs. Not for real funds.
 - **Limits:** RSA-2048 keys, "relaxed" DKIM headers up to 640 bytes with padding, and Subjects up to 124 bytes.
 - **Not audited.** Testnet only. Selling insurance needs a license; this is a technical demo.

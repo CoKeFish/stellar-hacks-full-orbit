@@ -1,4 +1,4 @@
-import { checkRecord, contract, explorer, readEmail, samples, verifyProof, type Claim, type EmailPreview } from './claims'
+import { checkRecord, contract, explorer, payout, readEmail, samples, verifyProof, type Claim, type EmailPreview } from './claims'
 
 function get<T extends HTMLElement = HTMLElement>(selector: string) {
   const element = document.querySelector<T>(selector)
@@ -134,8 +134,8 @@ async function runVerification() {
       retry('Transaction mismatch', 'The proof is valid, but the testnet record does not match this claim.')
       return
     }
-    message('success', 'Claim verified on Stellar Testnet',
-      `Local proof matches transaction ${sample.transaction.slice(0, 8)}…${sample.transaction.slice(-8)}.`)
+    message('success', 'Claim paid on Stellar Testnet',
+      `The holder received ${payout} test XLM in transaction ${sample.transaction.slice(0, 8)}…${sample.transaction.slice(-8)}.`)
     verify.hidden = true
     transaction.hidden = false
     revealAction(transaction)
