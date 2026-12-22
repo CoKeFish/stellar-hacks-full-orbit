@@ -8,9 +8,10 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 
 ## Estado
 
-- **Idea:** decidida el 2026-12-22: **We Regret**, pagos automáticos que se cobran con un correo firmado (zkEmail). El detalle está en "Elegida" de [docs/ideas.md](docs/ideas.md).
+- **Idea:** **We Regret** es un motor general de pagos condicionados a un correo firmado (zkEmail). Cada regla define el remitente y el asunto exigidos. El vuelo y el concierto son ejemplos. El detalle está en "Elegida" de [docs/ideas.md](docs/ideas.md).
 - **Primera prueba:** pasó en testnet el 2026-12-22 con los dos casos (vuelo y concierto), con el mismo circuito y el mismo contrato. Los identificadores están en [deployments/testnet.json](deployments/testnet.json).
-- **Falta:** pago de fondos, protección contra coberturas tardías, un correo firmado por un dominio real, la app web y elegir licencia (circomlib y snarkjs son GPL-3.0).
+- **Web:** demo en inglés en `web/`. Arranca con `cd web && npm ci && npm run dev`. Permite previsualizar localmente el remitente y asunto de un correo. En los ejemplos verifica las pruebas guardadas y las contrasta con las transacciones de testnet.
+- **Falta:** pago de fondos, protección contra coberturas tardías, un correo firmado por un dominio real, generación de pruebas y envío de reclamos nuevos desde la web, publicar la demo y elegir licencia (circomlib y snarkjs son GPL-3.0).
 - **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, privado por ahora. La entrega exige un repo público (GitHub, GitLab o Bitbucket): hay que hacerlo público antes de entregar.
 - **Inscripción en DoraHacks:** hecha el 2026-12-14. Falta crear el BUIDL y enviarlo.
 

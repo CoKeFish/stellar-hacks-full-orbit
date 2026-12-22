@@ -1,0 +1,405 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T20:05:07.639Z",
+  "title": "Design System: We Regret",
+  "extensions": {
+    "colorMeta": {
+      "blue": {
+        "displayName": "Cobalt",
+        "role": "primary",
+        "canonical": "#194fbf",
+        "tonalRamp": [
+          "oklch(15% 0.0370 262.4)",
+          "oklch(26% 0.0924 262.4)",
+          "oklch(38% 0.1479 262.4)",
+          "oklch(49% 0.1848 262.4)",
+          "oklch(61% 0.1848 262.4)",
+          "oklch(72% 0.1405 262.4)",
+          "oklch(84% 0.0795 262.4)",
+          "oklch(95% 0.0277 262.4)"
+        ]
+      },
+      "deep": {
+        "displayName": "Deep blue",
+        "role": "primary",
+        "canonical": "#103d9b",
+        "tonalRamp": [
+          "oklch(15% 0.0322 262.5)",
+          "oklch(26% 0.0804 262.5)",
+          "oklch(38% 0.1287 262.5)",
+          "oklch(49% 0.1609 262.5)",
+          "oklch(61% 0.1609 262.5)",
+          "oklch(72% 0.1223 262.5)",
+          "oklch(84% 0.0692 262.5)",
+          "oklch(95% 0.0241 262.5)"
+        ]
+      },
+      "sky": {
+        "displayName": "Sky",
+        "role": "secondary",
+        "canonical": "#c7e6ff",
+        "tonalRamp": [
+          "oklch(15% 0.0095 242.5)",
+          "oklch(26% 0.0237 242.5)",
+          "oklch(38% 0.0379 242.5)",
+          "oklch(49% 0.0474 242.5)",
+          "oklch(61% 0.0474 242.5)",
+          "oklch(72% 0.0360 242.5)",
+          "oklch(84% 0.0204 242.5)",
+          "oklch(95% 0.0071 242.5)"
+        ]
+      },
+      "stripe-blue": {
+        "displayName": "Postal blue",
+        "role": "secondary",
+        "canonical": "#265dba",
+        "tonalRamp": [
+          "oklch(15% 0.0316 260.3)",
+          "oklch(26% 0.0791 260.3)",
+          "oklch(38% 0.1265 260.3)",
+          "oklch(49% 0.1581 260.3)",
+          "oklch(61% 0.1581 260.3)",
+          "oklch(72% 0.1202 260.3)",
+          "oklch(84% 0.0680 260.3)",
+          "oklch(95% 0.0237 260.3)"
+        ]
+      },
+      "stripe-red": {
+        "displayName": "Postal red",
+        "role": "secondary",
+        "canonical": "#d9534e",
+        "tonalRamp": [
+          "oklch(15% 0.0339 25.4)",
+          "oklch(26% 0.0848 25.4)",
+          "oklch(38% 0.1356 25.4)",
+          "oklch(49% 0.1695 25.4)",
+          "oklch(61% 0.1695 25.4)",
+          "oklch(72% 0.1288 25.4)",
+          "oklch(84% 0.0729 25.4)",
+          "oklch(95% 0.0254 25.4)"
+        ]
+      },
+      "ink": {
+        "displayName": "Ink",
+        "role": "neutral",
+        "canonical": "#112b4a",
+        "tonalRamp": [
+          "oklch(15% 0.0131 254.4)",
+          "oklch(26% 0.0327 254.4)",
+          "oklch(38% 0.0524 254.4)",
+          "oklch(49% 0.0655 254.4)",
+          "oklch(61% 0.0655 254.4)",
+          "oklch(72% 0.0498 254.4)",
+          "oklch(84% 0.0282 254.4)",
+          "oklch(95% 0.0098 254.4)"
+        ]
+      },
+      "body": {
+        "displayName": "Slate",
+        "role": "neutral",
+        "canonical": "#344f6b",
+        "tonalRamp": [
+          "oklch(15% 0.0115 250.2)",
+          "oklch(26% 0.0287 250.2)",
+          "oklch(38% 0.0459 250.2)",
+          "oklch(49% 0.0573 250.2)",
+          "oklch(61% 0.0573 250.2)",
+          "oklch(72% 0.0436 250.2)",
+          "oklch(84% 0.0247 250.2)",
+          "oklch(95% 0.0086 250.2)"
+        ]
+      },
+      "muted": {
+        "displayName": "Muted slate",
+        "role": "neutral",
+        "canonical": "#566579",
+        "tonalRamp": [
+          "oklch(15% 0.0074 255.7)",
+          "oklch(26% 0.0185 255.7)",
+          "oklch(38% 0.0295 255.7)",
+          "oklch(49% 0.0369 255.7)",
+          "oklch(61% 0.0369 255.7)",
+          "oklch(72% 0.0281 255.7)",
+          "oklch(84% 0.0159 255.7)",
+          "oklch(95% 0.0055 255.7)"
+        ]
+      },
+      "line": {
+        "displayName": "Mist",
+        "role": "neutral",
+        "canonical": "#ced6df",
+        "tonalRamp": [
+          "oklch(15% 0.0030 251.2)",
+          "oklch(26% 0.0076 251.2)",
+          "oklch(38% 0.0121 251.2)",
+          "oklch(49% 0.0152 251.2)",
+          "oklch(61% 0.0152 251.2)",
+          "oklch(72% 0.0115 251.2)",
+          "oklch(84% 0.0065 251.2)",
+          "oklch(95% 0.0023 251.2)"
+        ]
+      },
+      "paper": {
+        "displayName": "Paper",
+        "role": "neutral",
+        "canonical": "#fffefa",
+        "tonalRamp": [
+          "oklch(15% 0.0011 95.1)",
+          "oklch(26% 0.0027 95.1)",
+          "oklch(38% 0.0043 95.1)",
+          "oklch(49% 0.0054 95.1)",
+          "oklch(61% 0.0054 95.1)",
+          "oklch(72% 0.0041 95.1)",
+          "oklch(84% 0.0023 95.1)",
+          "oklch(95% 0.0008 95.1)"
+        ]
+      },
+      "white": {
+        "displayName": "White",
+        "role": "neutral",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.0000 146.3)",
+          "oklch(26% 0.0000 146.3)",
+          "oklch(38% 0.0000 146.3)",
+          "oklch(49% 0.0000 146.3)",
+          "oklch(61% 0.0000 146.3)",
+          "oklch(72% 0.0000 146.3)",
+          "oklch(84% 0.0000 146.3)",
+          "oklch(95% 0.0000 146.3)"
+        ]
+      },
+      "success": {
+        "displayName": "Green",
+        "role": "secondary",
+        "canonical": "#116045",
+        "tonalRamp": [
+          "oklch(15% 0.0172 164.5)",
+          "oklch(26% 0.0429 164.5)",
+          "oklch(38% 0.0686 164.5)",
+          "oklch(49% 0.0858 164.5)",
+          "oklch(61% 0.0858 164.5)",
+          "oklch(72% 0.0652 164.5)",
+          "oklch(84% 0.0369 164.5)",
+          "oklch(95% 0.0129 164.5)"
+        ]
+      },
+      "warning": {
+        "displayName": "Amber",
+        "role": "secondary",
+        "canonical": "#9c440b",
+        "tonalRamp": [
+          "oklch(15% 0.0265 46.5)",
+          "oklch(26% 0.0663 46.5)",
+          "oklch(38% 0.1060 46.5)",
+          "oklch(49% 0.1325 46.5)",
+          "oklch(61% 0.1325 46.5)",
+          "oklch(72% 0.1007 46.5)",
+          "oklch(84% 0.0570 46.5)",
+          "oklch(95% 0.0199 46.5)"
+        ]
+      },
+      "error": {
+        "displayName": "Brick",
+        "role": "secondary",
+        "canonical": "#923125",
+        "tonalRamp": [
+          "oklch(15% 0.0266 30.1)",
+          "oklch(26% 0.0666 30.1)",
+          "oklch(38% 0.1066 30.1)",
+          "oklch(49% 0.1332 30.1)",
+          "oklch(61% 0.1332 30.1)",
+          "oklch(72% 0.1013 30.1)",
+          "oklch(84% 0.0573 30.1)",
+          "oklch(95% 0.0200 30.1)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Main headline."
+      },
+      "subject": {
+        "displayName": "Subject",
+        "purpose": "Signed email subject."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Dialog titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading text."
+      },
+      "action": {
+        "displayName": "Action",
+        "purpose": "Primary actions."
+      },
+      "link": {
+        "displayName": "Link",
+        "purpose": "Supporting actions."
+      }
+    },
+    "shadows": [
+      {
+        "name": "letter",
+        "value": "0 18px 45px -12px #2c5c913d, 0 4px 9px #2b518b12",
+        "purpose": "Separate the page from clouds."
+      },
+      {
+        "name": "action",
+        "value": "0 2px 4px #143d8421",
+        "purpose": "Lift the main action."
+      },
+      {
+        "name": "dialog",
+        "value": "0 16px 55px #042a5340",
+        "purpose": "Separate a dialog from its backdrop."
+      }
+    ],
+    "motion": [
+      {
+        "name": "hover",
+        "value": ".18s ease",
+        "purpose": "Color, background and shadow."
+      },
+      {
+        "name": "spin",
+        "value": ".8s linear infinite",
+        "purpose": "Pending proof or transaction check."
+      },
+      {
+        "name": "seal",
+        "value": ".3s cubic-bezier(.22,1,.36,1)",
+        "purpose": "Confirm the receipt match."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "portrait-width",
+        "value": "1050px"
+      },
+      {
+        "name": "tablet-width",
+        "value": "830px"
+      },
+      {
+        "name": "phone-width",
+        "value": "650px"
+      },
+      {
+        "name": "compact-width",
+        "value": "480px"
+      },
+      {
+        "name": "narrow-width",
+        "value": "370px"
+      },
+      {
+        "name": "short-height",
+        "value": "860px"
+      },
+      {
+        "name": "shorter-height",
+        "value": "760px"
+      },
+      {
+        "name": "short-phone-height",
+        "value": "670px"
+      }
+    ],
+    "focusRing": {
+      "outline": "3px solid var(--deep)",
+      "offset": "4px"
+    },
+    "reducedMotion": "Disable transitions and animations."
+  },
+  "components": [
+    {
+      "name": "Verify claim",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Check the current sample.",
+      "html": "<button class=\"ds-primary ds-control\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M12 2 3.5 5.5v5c0 6 4 9.2 8.5 11.5 4.5-2.3 8.5-5.5 8.5-11.5v-5L12 2Z\"/><path d=\"m8.5 11.8 2.4 2.4 4.8-5\"/></svg>Verify claim<span class=\"ds-next\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M4 12h16m-7-7 7 7-7 7\"/></svg></span></button>",
+      "css": ":host { --ink: #112b4a; --body: #344f6b; --muted: #566579; --blue: #194fbf; --deep: #103d9b; --line: #ced6df; --paper: #fffefa; --serif: 'Source Serif 4', Georgia, serif; font: 400 1rem/1.5 'Public Sans',sans-serif; color:var(--ink); font-variant-numeric: tabular-nums; } .ds-control { box-sizing:border-box; background:none; padding:0; margin:0; border:0; cursor: pointer; color: inherit; font: inherit; text-decoration: none; transition: color .18s, background-color .18s, box-shadow .18s; -webkit-tap-highlight-color: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; } .ds-control:focus-visible { outline: 3px solid var(--deep); outline-offset: 4px; border-radius: 6px; } .ds-primary { scroll-margin-block: 16px; color: white; background: var(--blue); border-radius: 10px; width: 100%; min-height: 54px; gap: 10px; font-weight: 600; font-size: 1.02rem; box-shadow: 0 2px 4px #143d8421; } .ds-primary svg { width: 21px; height: 21px; } .ds-primary:hover { background: var(--deep); color: white; text-decoration: none; } .ds-primary:active { background: #0d337e; } .ds-primary:disabled { background: #3664ad; cursor: progress; } .ds-primary:disabled::before { content: ''; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #ffffff70; border-top-color: white; animation: spin .8s linear infinite; } .ds-next { position: absolute; right: 20px; } .ds-primary { position:relative; } .ds-primary:disabled svg { display:none; } @keyframes spin { to {transform:rotate(1turn)} }.ds-primary svg { width: 1.2em; height: 1.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } @media (prefers-reduced-motion: reduce) { .ds-control, .ds-primary:disabled::before { transition:none; animation:none; } }"
+    },
+    {
+      "name": "Original email",
+      "kind": "button",
+      "refersTo": "button-link",
+      "description": "Inspect the signed message.",
+      "html": "<button class=\"ds-link ds-control\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"4.5\" width=\"20\" height=\"15\" rx=\"3\"/><path d=\"m3 7 7.5 5.5a2.5 2.5 0 0 0 3 0L21 7\"/></svg>View original email</button>",
+      "css": ":host { --ink: #112b4a; --body: #344f6b; --muted: #566579; --blue: #194fbf; --deep: #103d9b; --line: #ced6df; --paper: #fffefa; --serif: 'Source Serif 4', Georgia, serif; font: 400 1rem/1.5 'Public Sans',sans-serif; color:var(--ink); font-variant-numeric: tabular-nums; } .ds-control { box-sizing:border-box; background:none; padding:0; margin:0; border:0; cursor: pointer; color: inherit; font: inherit; text-decoration: none; transition: color .18s, background-color .18s, box-shadow .18s; -webkit-tap-highlight-color: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; } .ds-control:focus-visible { outline: 3px solid var(--deep); outline-offset: 4px; border-radius: 6px; } .ds-link { font-size: .9rem; font-weight: 550; } .ds-link {color:var(--blue)} .ds-link:hover,.ds-link:active { text-decoration: underline; color: var(--deep); }.ds-link svg { width: 1.2em; height: 1.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } @media (prefers-reduced-motion: reduce) { .ds-control, .ds-primary:disabled::before { transition:none; animation:none; } }"
+    },
+    {
+      "name": "Testnet link",
+      "kind": "nav",
+      "refersTo": "network",
+      "description": "Open the deployed contract.",
+      "html": "<a class=\"ds-network ds-control\" href=\"#contract\">Stellar Testnet<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M5.5 18.5l13-13m-11 0h11v11\"/></svg></a>",
+      "css": ":host { --ink: #112b4a; --body: #344f6b; --muted: #566579; --blue: #194fbf; --deep: #103d9b; --line: #ced6df; --paper: #fffefa; --serif: 'Source Serif 4', Georgia, serif; font: 400 1rem/1.5 'Public Sans',sans-serif; color:var(--ink); font-variant-numeric: tabular-nums; } .ds-control { box-sizing:border-box; background:none; padding:0; margin:0; border:0; cursor: pointer; color: inherit; font: inherit; text-decoration: none; transition: color .18s, background-color .18s, box-shadow .18s; -webkit-tap-highlight-color: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; } .ds-control:focus-visible { outline: 3px solid var(--deep); outline-offset: 4px; border-radius: 6px; } .ds-network { min-height: 38px; font-size: .845rem; gap: 9px; padding: 0 15px; background: #ffffff70; border: 1px solid #779dc565; border-radius: 32px; } .ds-network {font-weight:550} .ds-network:hover,.ds-network:active { background: #ffffffad; }.ds-network svg { width: 1.2em; height: 1.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } @media (prefers-reduced-motion: reduce) { .ds-control, .ds-primary:disabled::before { transition:none; animation:none; } }"
+    },
+    {
+      "name": "Letter and redaction",
+      "kind": "card",
+      "refersTo": "letter",
+      "description": "Pair the masked address and subject on the same letter.",
+      "html": "<article class=\"ds-letter\"><div class=\"ds-recipient\"><span class=\"ds-redacted\"></span><span class=\"ds-private\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"10\" width=\"15\" height=\"11\" rx=\"2.5\"/><path d=\"M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14.5v2\"/></svg>Private</span></div><h2 class=\"ds-subject\">Email subject</h2></article>",
+      "css": ":host { --ink: #112b4a; --body: #344f6b; --muted: #566579; --blue: #194fbf; --deep: #103d9b; --line: #ced6df; --paper: #fffefa; --serif: 'Source Serif 4', Georgia, serif; font: 400 1rem/1.5 'Public Sans',sans-serif; color:var(--ink); font-variant-numeric: tabular-nums; } .ds-letter { text-align: left; position: relative; width: min(100%, 610px); margin-inline: auto; padding: 38px 36px 30px; border-radius: 16px; background-color: var(--paper); box-shadow: 0 18px 45px -12px #2c5c913d, 0 4px 9px #2b518b12; } .ds-letter::before { content: ''; position: absolute; inset: 0 0 auto; border-radius: 16px 16px 0 0; height: 16px; background: repeating-linear-gradient(118deg, #265dba 0 14px, transparent 14px 27px, #d9534e 27px 41px, transparent 41px 54px) 0 0 / 100% 7px no-repeat; } .ds-recipient { display: flex; align-items: center; gap: 12px; } .ds-private { display: flex; align-items: center; gap: 12px; } .ds-private { gap: 5px; font-size: .82rem; color: var(--muted); } .ds-private svg { width: 14px; height: 14px; } .ds-redacted { height: 14px; width: 146px; background: repeating-linear-gradient(124deg, #dae1e9 0 3px, #f2f5f9 3px 5px); border-radius: 3px; } .ds-letter {box-sizing:border-box} .ds-subject {margin:0; max-width:17em; font-family: var(--serif); font-weight: 550; text-wrap: balance; margin-top: 25px; padding-top: 22px; border-top: 1px dashed var(--line); font-size: 1.8rem; line-height: 1.19; letter-spacing: -.025em; text-wrap: balance; } .ds-letter time {white-space:nowrap}.ds-letter svg { width: 1.2em; height: 1.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } "
+    },
+    {
+      "name": "Local check",
+      "kind": "custom",
+      "refersTo": "result",
+      "description": "Report the local proof and the network state separately.",
+      "html": "<div class=\"ds-result\" role=\"status\" data-state=\"checking\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"m4 12 5 5L20 6\"/></svg><div><strong>Proof verified locally</strong><p>Looking up the original claim on Stellar Testnet.</p></div></div>",
+      "css": ":host { --ink: #112b4a; --body: #344f6b; --muted: #566579; --blue: #194fbf; --deep: #103d9b; --line: #ced6df; --paper: #fffefa; --serif: 'Source Serif 4', Georgia, serif; font: 400 1rem/1.5 'Public Sans',sans-serif; color:var(--ink); font-variant-numeric: tabular-nums; } .ds-result { display: flex; gap: 10px; padding-block: 6px 18px; color: #116045; } .ds-result > svg { margin-top: 2px; stroke-width: 2.5; } .ds-result p {margin:0; color: var(--body); font-size: .9rem; margin-top: 3px; text-wrap: pretty; } .ds-result[data-state='warning'] { color: #9c440b; } .ds-result svg { width: 1.2em; height: 1.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } "
+    },
+    {
+      "name": "Network warning",
+      "kind": "custom",
+      "refersTo": "result-warning",
+      "description": "Report the local proof and the network state separately.",
+      "html": "<div class=\"ds-result\" role=\"status\" data-state=\"warning\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7.5v5m0 4v.1\"/></svg><div><strong>Proof verified locally</strong><p>Stellar Testnet is unavailable. Try again to confirm the transaction.</p></div></div>",
+      "css": ":host { --ink: #112b4a; --body: #344f6b; --muted: #566579; --blue: #194fbf; --deep: #103d9b; --line: #ced6df; --paper: #fffefa; --serif: 'Source Serif 4', Georgia, serif; font: 400 1rem/1.5 'Public Sans',sans-serif; color:var(--ink); font-variant-numeric: tabular-nums; } .ds-result { display: flex; gap: 10px; padding-block: 6px 18px; color: #116045; } .ds-result > svg { margin-top: 2px; stroke-width: 2.5; } .ds-result p {margin:0; color: var(--body); font-size: .9rem; margin-top: 3px; text-wrap: pretty; } .ds-result[data-state='warning'] { color: #9c440b; } .ds-result svg { width: 1.2em; height: 1.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } "
+    },
+    {
+      "name": "Dialog",
+      "kind": "custom",
+      "refersTo": "dialog",
+      "description": "Keep supporting details on a separate sheet.",
+      "html": "<section class=\"ds-dialog\"><button class=\"ds-close ds-control\" aria-label=\"Close\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"m6 6 12 12M6 18 18 6\"/></svg></button><h2>Original email</h2><p>Sample only. The recipient and body are visible here on your device.</p></section>",
+      "css": ":host { --ink: #112b4a; --body: #344f6b; --muted: #566579; --blue: #194fbf; --deep: #103d9b; --line: #ced6df; --paper: #fffefa; --serif: 'Source Serif 4', Georgia, serif; font: 400 1rem/1.5 'Public Sans',sans-serif; color:var(--ink); font-variant-numeric: tabular-nums; } .ds-control { box-sizing:border-box; background:none; padding:0; margin:0; border:0; cursor: pointer; color: inherit; font: inherit; text-decoration: none; transition: color .18s, background-color .18s, box-shadow .18s; -webkit-tap-highlight-color: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; } .ds-control:focus-visible { outline: 3px solid var(--deep); outline-offset: 4px; border-radius: 6px; } .ds-dialog { border: 0; width: min(500px, calc(100% - 32px)); padding: 32px; max-height: 88svh; border-radius: 16px; background: var(--paper); color: var(--ink); box-shadow: 0 16px 55px #042a5340; overscroll-behavior: contain; } .ds-dialog {box-sizing:border-box;position:relative} .ds-dialog h2 {margin:0; font-family: var(--serif); font-weight: 550; text-wrap: balance; line-height: 1.18; font-size: 2rem; margin-right: 25px; letter-spacing: -.025em; } .ds-dialog p {margin:0; color: var(--body); margin-top: 16px; font-size: .97rem; } .ds-close { position: absolute; top: 12px; right: 12px; border-radius: 50%; width: 44px; } .ds-close svg { width: 23px; height: 23px; } .ds-close:hover,.ds-close:active { background-color: #e9f1fa; }.ds-dialog svg { width: 1.2em; height: 1.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } @media (prefers-reduced-motion: reduce) { .ds-control, .ds-primary:disabled::before { transition:none; animation:none; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Postal stationery in daylight",
+    "overview": "Clouds frame one warm sheet of paper. The blue and red edge, perforated stamp and wavy postmark identify the letter before the reader reaches the subject.\n\nThe subject and sender carry the evidence. Keep the controls close to them so a reader can compare the signed words with the result in place.",
+    "keyCharacteristics": [
+      "Navy serif headings against sky and paper.",
+      "One envelope stamp for all payment rules.",
+      "One full-width cobalt action at the foot of the letter."
+    ],
+    "rules": [
+      {
+        "name": "The Status Rule",
+        "body": "Pair each check or warning icon with words that identify which step succeeded or failed.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep the date intact when the signed subject wraps.",
+      "Do give keyboard focus a 3px deep blue outline with a 4px offset."
+    ],
+    "donts": [
+      "Don't imply network confirmation when only the local proof has passed.",
+      "Don't animate the spinner or success mark when reduced motion is requested."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "ab1f797e603491ad7361e1feb17dc544bc833fd7e7de7700b63889ae461610d8"
+  }
+}

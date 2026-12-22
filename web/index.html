@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#c1e3ff">
+    <meta name="description" content="We Regret uses signed emails as proof for conditional payments on Stellar. Check a claim without publishing the recipient or message body.">
+    <link rel="icon" href="./src/assets/mark.svg">
+    <link rel="stylesheet" href="./src/style.css">
+    <title>We Regret · Payments by signed email</title>
+    <script type="module" src="./src/main.ts"></script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+      <symbol id="external" viewBox="0 0 24 24"><path d="M5.5 18.5l13-13m-11 0h11v11"/></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+      <symbol id="lock" viewBox="0 0 24 24">
+        <rect x="4.5" y="10" width="15" height="11" rx="2.5"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14.5v2"/>
+      </symbol>
+      <symbol id="shield" viewBox="0 0 24 24">
+        <path d="M12 2 3.5 5.5v5c0 6 4 9.2 8.5 11.5 4.5-2.3 8.5-5.5 8.5-11.5v-5L12 2Z"/><path d="m8.5 11.8 2.4 2.4 4.8-5"/>
+      </symbol>
+      <symbol id="mail" viewBox="0 0 24 24">
+        <rect x="2" y="4.5" width="20" height="15" rx="3"/><path d="m3 7 7.5 5.5a2.5 2.5 0 0 0 3 0L21 7"/>
+      </symbol>
+      <symbol id="upload" viewBox="0 0 24 24">
+        <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3M12 15V3M7 8l5-5 5 5"/>
+      </symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+      <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5m0 4v.1"/></symbol>
+    </svg>
+    <header class="masthead">
+      <a href="./" class="brand"><img src="./src/assets/mark.svg" alt="" width="43" height="32">We Regret</a>
+      <nav aria-label="About the demo">
+        <button type="button" data-dialog="guide">How it works</button>
+        <a class="network contract-link" target="_blank" rel="noopener noreferrer" aria-label="Stellar Testnet contract (new tab)">
+          <span>Stellar Testnet</span>
+          <svg aria-hidden="true"><use href="#external"/></svg>
+        </a>
+      </nav>
+    </header>
+    <main>
+      <h1>Payments by <em>signed email</em></h1>
+      <p class="intro">A payment rule specifies a sender and an exact subject. Prove they match without sharing the rest of the email.</p>
+      <article class="letter" aria-labelledby="start-title">
+        <div class="postage" aria-hidden="true">
+          <div class="stamp"></div>
+          <svg viewBox="0 0 132 56">
+            <path id="wave" d="M1 8C23-8 44 26 68 8S109 25 131 8"/>
+            <use href="#wave" y="10"/><use href="#wave" y="20"/><use href="#wave" y="30"/>
+          </svg>
+        </div>
+        <div id="start">
+          <div class="invitation">
+            <h2 id="start-title" tabindex="-1">Verify a claim</h2>
+            <p>Check an example proof against its original transaction on Stellar.</p>
+          </div>
+          <button class="primary" id="examples" data-dialog="picker">
+            <svg aria-hidden="true"><use href="#mail"/></svg>Try an example
+            <svg class="next" aria-hidden="true"><use href="#arrow"/></svg>
+          </button>
+          <button id="choose" aria-describedby="preview-info">
+            <svg aria-hidden="true"><use href="#upload"/></svg>
+            <span>Choose an .eml file</span><span class="drop-hint">or drop it here</span>
+          </button>
+          <p id="preview-info">Preview your own email locally. Only examples have saved proofs.</p>
+          <input type="file" id="file" accept=".eml,message/rfc822" hidden>
+          <p role="alert" id="file-error"></p>
+        </div>
+        <div id="detail" hidden>
+          <dl class="addresses">
+            <dt>From</dt>
+            <dd><strong id="sender"></strong><span id="email"></span></dd>
+            <dt>To</dt>
+            <dd class="recipient">
+              <span class="redacted" aria-hidden="true"></span>
+              <span class="private"><svg aria-hidden="true"><use href="#lock"/></svg>Private</span>
+            </dd>
+          </dl>
+          <h2 id="subject" tabindex="-1"><span></span></h2>
+          <p id="preview" hidden></p>
+          <button class="text-link original" data-dialog="original">
+            <svg aria-hidden="true"><use href="#mail"/></svg>View original email
+          </button>
+          <div class="verification">
+            <div role="status" aria-atomic="true" id="status">
+              <div class="result" hidden>
+                <svg aria-hidden="true"><use href="#check"/></svg>
+                <div><strong id="result-title"></strong><p id="result-description"></p></div>
+              </div>
+            </div>
+            <button class="primary" id="verify">
+              <svg class="shield" aria-hidden="true"><use href="#shield"/></svg>
+              <span>Verify claim</span>
+            </button>
+            <a class="primary" id="transaction" target="_blank" rel="noopener noreferrer" hidden>
+              View transaction<svg aria-hidden="true"><use href="#external"/></svg>
+            </a>
+            <button id="reset" class="text-link">Start over</button>
+          </div>
+        </div>
+      </article>
+      <p class="note"><span id="example-notice" hidden>Example claim · </span>Stellar Testnet demo. No funds move.</p>
+      <noscript>Turn on JavaScript to load the sample emails and verify their proofs.</noscript>
+    </main>
+    <footer>
+      <button class="text-link" id="more" data-dialog="picker" hidden>
+        <svg aria-hidden="true"><use href="#mail"/></svg>Choose an example
+      </button>
+      <span class="separator" hidden aria-hidden="true"></span>
+      <a target="_blank" rel="noopener noreferrer" class="text-link contract-link">
+        View contract<svg aria-hidden="true"><use href="#external"/></svg>
+      </a>
+    </footer>
+    <dialog id="guide" aria-labelledby="guide-title">
+      <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+      <h2 id="guide-title">How it works</h2>
+      <ol>
+        <li><strong>Set a payment condition.</strong> A rule identifies a sender by its email signing key and specifies the required subject. A reference, such as an order number, ties the rule to a particular claim.</li>
+        <li><strong>Prove the match.</strong> A zero-knowledge proof shows that the sender signed that exact subject. The recipient and message body stay off the ledger.</li>
+        <li><strong>Check the claim.</strong> The Stellar contract checks the proof for the designated holder and records the claim once.</li>
+      </ol>
+      <p>This demo verifies existing claims. You can preview other emails locally. It does not generate new proofs or transfer funds.</p>
+    </dialog>
+    <dialog id="original" aria-labelledby="original-title">
+      <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+      <h2 id="original-title">Original email</h2>
+      <p>Sample only. The recipient and body are visible here on your device.</p>
+      <dl class="message">
+        <dt>From</dt><dd id="from"></dd>
+        <dt>To</dt><dd id="to"></dd>
+        <dt>Subject</dt><dd id="full-subject"></dd>
+      </dl>
+      <p id="body"></p>
+      <details><summary>Signed headers</summary><pre id="headers"></pre></details>
+      <a class="download text-link primary" id="download">Download .eml</a>
+    </dialog>
+    <dialog id="picker" aria-labelledby="picker-title">
+      <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+      <h2 id="picker-title">Example claims</h2>
+      <p>Each sample email matches a different rule on the same Stellar contract.</p>
+      <div id="sample-list"></div>
+    </dialog>
+  </body>
+</html>

@@ -1,24 +1,24 @@
 # We Regret
 
-*Get paid when the email says "we regret to inform you."*
+*Use a signed email as proof for a payment.*
 
-A cancelled flight, a cancelled concert: the proof is already in your inbox, signed by the company that let you down. We Regret lets a Stellar contract check that email without seeing it. You prove in zero knowledge that a given sender signed a given Subject, and the contract accepts the claim.
+We Regret is a general-purpose engine for conditional payments on Stellar. A payer defines a rule for who must sign an email and what the subject must say. The claimant proves that the email satisfies the rule without publishing the recipient or the message body.
 
-> **Status: feasibility stage.** The path from signed email to on-chain check works on testnet. Claims are recorded, but **no funds move yet**, and there is no web app. See [What is not done](#what-is-not-done).
+> **Testnet demo.** The web app verifies two existing claims from synthetic emails. **No funds move.** See [What is not done](#what-is-not-done).
 
 ## How it works
 
 1. Mail servers sign the emails they send (DKIM). The signature covers the Subject.
-2. A **rule** in the contract names a sender, by the hash of its DKIM key, and the Subject it must write: `prefix + reference + suffix`.
-3. A **cover** ties a holder to a rule and a reference, such as `WR123 on 2026-12-28`.
+2. A **rule** in the contract identifies a sender by the hash of its DKIM key and defines the required subject as `prefix + reference + suffix`.
+3. A **cover** ties a holder to a rule and a reference, such as an order number.
 4. The holder proves in zero knowledge that the email carries the sender's signature over that exact Subject. The recipient and the rest of the email stay private.
 5. The contract builds the expected Subject itself, checks the proof with Stellar's native BN254 pairing, and marks the email as used.
 
-A new kind of email needs a new rule, not a new circuit. The flight and the concert below use the same circuit and the same contract.
+New payment conditions use the same circuit and contract with different rules.
 
-## Verify on testnet
+## Testnet examples
 
-Contract and transactions are in [`deployments/testnet.json`](deployments/testnet.json).
+These two examples illustrate different rules. The contract and transactions are in [`deployments/testnet.json`](deployments/testnet.json).
 
 | Claim | Transaction |
 |---|---|
@@ -29,7 +29,23 @@ Rejected claims leave no transaction: they fail in simulation. `scripts/testnet-
 
 ## How to run
 
-You need Docker; creating the keys was tested with 8 GB of memory. Everything runs in one toolbox container.
+### Try the web demo
+
+From the repository root, use Node.js 22.12 or newer and npm. No wallet, Docker, private keys or environment variables are needed.
+
+```sh
+cd web && npm ci && npm run dev
+```
+
+Open the local URL printed by Vite. Select **Try an example**, pick a message, inspect the original email and select **Verify claim**. The browser verifies the saved Groth16 proof against the subject, sender key hash, email nullifier and claimant. It then fetches the public transaction's operations from Stellar Testnet Horizon and matches the contract, method, cover ID, nullifier and proof. **View transaction** opens the original receipt. If Horizon is unreachable or testnet history expires, the local proof check and the lookup have separate results.
+
+Select **Choose an .eml file** or drop one onto the file control to preview its sender and subject locally. The browser reads up to 64 KiB to find the headers and never uploads the file. Only a complete match with a supplied example, allowing for line ending differences, can use its saved proof. All other previews are unverified. The browser does not create a new proof or submit a claim.
+
+In `web/`, run `npm run build` to create the static site in `dist/` and `npm run preview` to serve it. For browser tests, run `npx playwright install chromium` once, then `npm test`. Tests use the real proof verifier and simulated Horizon responses. Use `LIVE_TESTNET=1 npm test` to check both successful claims against live testnet records.
+
+### Reproduce the circuit and contract run
+
+You need Docker for this step. Key creation was tested with 8 GB of memory. Everything runs in one toolbox container.
 
 ```sh
 docker compose build
@@ -51,9 +67,10 @@ docker compose run --rm tools scripts/testnet-check.sh
 
 ## What is not done
 
-- **The emails are synthetic.** They come from reserved `.example` domains and are signed with keys generated in this repo's scripts. No real airline or ticket seller sent them.
+- **The examples are synthetic.** They come from reserved `.example` domains and are signed with keys generated in this repo's scripts.
+- **Read-only web demo.** The web build uses the fixtures and deployment from the same testnet run. If you regenerate them, finish the testnet run and rebuild the site. The sample cover IDs follow the order in `scripts/testnet-check.sh`.
 - **No payout.** The contract records a claim and emits an event. It holds no funds.
-- **No protection against late covers.** Nothing yet stops someone from opening a cover after learning of the cancellation.
+- **No protection against late covers.** A holder can currently open a cover after the payment condition is already met.
 - **Sender keys are registered by an admin**, who is trusted to copy them from DNS correctly.
 - **Single-contributor trusted setup.** Whoever ran it could forge proofs. Not for real funds.
 - **Limits:** RSA-2048 keys, "relaxed" DKIM headers up to 640 bytes with padding, and Subjects up to 124 bytes.
@@ -64,5 +81,6 @@ docker compose run --rm tools scripts/testnet-check.sh
 - [zk-email-verify](https://github.com/zkemail/zk-email-verify) circuits and helpers (MIT).
 - [circomlib](https://github.com/iden3/circomlib) and [snarkjs](https://github.com/iden3/snarkjs) (GPL-3.0).
 - `contracts/we-regret/src/groth16.rs` follows the structure of Stellar's [Groth16 verifier example](https://github.com/stellar/soroban-examples/tree/main/groth16_verifier).
+- The web app uses the [Stellar JavaScript SDK](https://github.com/stellar/js-stellar-sdk) (Apache-2.0), [PostalMime](https://github.com/postalsys/postal-mime) (MIT-0), [Vite](https://github.com/vitejs/vite) (MIT), [Public Sans](https://github.com/uswds/public-sans) and [Source Serif 4](https://github.com/adobe-fonts/source-serif) (OFL-1.1). The sky illustration was generated for this demo with OpenAI ImageGen.
 
 [Sorostamp](https://github.com/ffarinas/sorostamp) and [Solvent](https://github.com/karagozemin/Solvent) proved DKIM emails on Stellar before this project. No code was taken from them.
