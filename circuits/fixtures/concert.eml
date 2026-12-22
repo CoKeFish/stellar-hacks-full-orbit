@@ -1,0 +1,19 @@
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+ d=live-nights.example; q=dns/txt; s=test;
+ bh=j/5enkHXj/nrmQ8vGhMp41GeJIL+wZK3SS2iDnYzP5c=;
+ h=from:subject:date:message-id:to:mime-version:content-type:content-transfer-encoding;
+ b=WML6p4xCGiD1or6RpSbfVPdWimKUPvW+rsNjd2KjCZKXzblRO41+Y1MkH5nEf/ixe1iq53VUQ
+ gDHwDcJpM2A3A2rW+I+m2kRGweTe9oPVDo9DxISc3k9PO/poFcDp7e+zpfy5OqX1l+POynrgbxi
+ R6Lm1P8ytRXzIkXgN+0hJtT/pSRrEHZ/jFkcmn0tkN94xqMb1oFSzYTqH1ufINDRncE25+eTWCT
+ WNfrg8D7XxA6eU1L5gsVihGS6+JWTOIUHb8zrLYfaKZWQiDU4oGOC1J7ONm4zDPYFSVB8PgGFM4
+ 9DZNJs4EyIpKtCHw4ZWxH71E6NCVhK8WSoWQUlx4DdvQ==
+From: Live Nights <tickets@live-nights.example>
+To: Passenger <passenger@mail.example>
+Subject: Cancelled: Aurora Tour, Bogota, 2027-02-14
+Message-ID: <concert-0001@live-nights.example>
+Date: Tue, 22 Dec 2026 15:00:00 +0000
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+We regret to inform you that Aurora Tour in Bogota will not take place.

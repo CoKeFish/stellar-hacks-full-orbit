@@ -1,0 +1,10 @@
+# Heavy or regenerable artifacts: ptau, zkey, wasm, witnesses
+build/
+node_modules/
+target/
+test_snapshots/
+# Never commit keys or real emails
+.env
+*.pem
+private/
+.DS_Store

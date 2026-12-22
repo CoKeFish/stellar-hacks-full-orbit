@@ -1,0 +1,9 @@
+{
+  "network": "testnet",
+  "contract": "CBNXXP4T2LERA5UAFTYRFMUAFYAIJT2RUFLQWEMNCU4T43R2J5DJQ2OB",
+  "wasm_sha256": "ddb22f94299a8444b46b625fe5c6024449bfe68ff7cd14fdf8e4a059cdc3e9b5",
+  "claims": {
+    "flight": "2054bb79980ac595767200bd7c9eb470773055878f14c0689899c5d9dd820c80",
+    "concert": "ab241ab299f1c77176a20c2d0c7c3d98f5d65ff7399228758d9e7d1152b191f7"
+  }
+}

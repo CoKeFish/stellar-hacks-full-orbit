@@ -1,0 +1,20 @@
+name: we-regret
+
+services:
+  # One-off commands only: docker compose run --rm tools <command>. No ports.
+  tools:
+    build: ./docker/tools
+    working_dir: /work
+    volumes:
+      - .:/work
+      - node_modules:/work/circuits/node_modules
+      - cargo_registry:/usr/local/cargo/registry
+      - cargo_target:/work/contracts/target
+      # Testnet identities live here, never in the repo
+      - stellar_config:/root/.config/stellar
+
+volumes:
+  node_modules:
+  cargo_registry:
+  cargo_target:
+  stellar_config:

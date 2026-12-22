@@ -1,0 +1,17 @@
+{
+  "name": "@we-regret/circuits",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.4.0",
+    "@zk-email/circuits": "6.3.4",
+    "@zk-email/helpers": "6.4.2",
+    "circomlib": "2.0.5",
+    "snarkjs": "0.8.1"
+  },
+  "devDependencies": {
+    "nodemailer": "^7.0.0"
+  }
+}
