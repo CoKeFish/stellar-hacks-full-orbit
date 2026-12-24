@@ -226,7 +226,8 @@ async function collect(raw: Uint8Array) {
     message(result, 'success', t('{amount} sent', { amount: money(amount, record.payment) }),
       t('It is now in {holder}. Stellar only saw the proof, not the email.', { holder: shortKey(record.payment.holder) }))
     showReceipt(transaction)
-    receipt.focus()
+    result.scrollIntoView({ block: 'nearest' })
+    receipt.focus({ preventScroll: true })
   } catch (reason) {
     setWorking()
     if (!refresh(id, record)) return

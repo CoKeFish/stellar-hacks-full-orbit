@@ -343,9 +343,18 @@ summary { min-height: 44px; line-height: 44px; color: var(--blue); font-weight: 
 .share input[readonly] { background: #f5f9fe; }
 .share input[aria-invalid='true'] { border-color: var(--red); }
 .share :is(.primary, .secondary) { width: auto; min-height: 50px; padding: 0 18px; font-size: 1rem; }
-.share.stacked { margin-top: 14px; }
+.share.stacked { margin: 24px 0 0; }
+.share.stacked > div { flex-wrap: wrap; }
+.share.stacked input { flex-basis: 100%; }
+.share.stacked .secondary { flex: 1 0 auto; }
 
-#simulated { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin-top: 10px; }
+#claim { margin-top: 26px; }
+.ways { display: flex; flex-wrap: wrap; align-items: start; gap: 0 16px; }
+.ways > :first-child { flex: 1; }
+.ways .drop { min-height: 106px; }
+.export[open] { flex-basis: 100%; }
+#simulated { display: grid; margin-top: 12px; }
+#simulated a { justify-self: center; }
 #proof h2 { font-size: 2.3rem; }
 .steps { counter-reset: step; margin-top: 26px; font-size: 1.1rem; color: var(--muted); }
 .steps li { display: grid; grid-template-columns: 30px 1fr; align-items: center; gap: 0 14px; padding-block: 11px; counter-increment: step; }
@@ -372,7 +381,7 @@ progress { display: none; grid-column: 2; width: 100%; height: 7px; margin-top: 
 .result p { color: var(--body); font-size: .97rem; text-wrap: pretty; }
 .result[data-state='success'] > svg { animation: seal .3s cubic-bezier(.22, 1, .36, 1); }
 .result[data-state='warning'] { color: var(--amber); }
-#receipt + #claim { margin-top: 22px; }
+#payment .result { padding: 22px 0 0; }
 @keyframes seal {
   from { transform: rotate(-14deg) scale(1.6); opacity: .25; }
   to { transform: rotate(0) scale(1); opacity: 1; }
@@ -512,7 +521,8 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
   .who { padding: 30px 20px 0; }
   .work { padding: 24px 20px 6px; }
   .action { padding: 18px 20px 22px; }
-  .beside-stamp, .worth, .worth + p, #no-email p.beside-stamp { padding-right: 104px; }
+  .beside-stamp, .worth { padding-right: 104px; }
+  .worth + p, #no-email p.beside-stamp { padding-right: 122px; }
   .worth { font-size: 2.45rem; }
   #with-email { padding-top: 58px; }
   #no-email p.beside-stamp { min-height: 74px; }
@@ -538,6 +548,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
   .share > div { flex-wrap: wrap; }
   .share input { flex-basis: 100%; }
   .share :is(.primary, .secondary) { flex: 1; }
+  .ways { flex-direction: column; align-items: stretch; }
   #receive .work > h2, #receive .work > p { padding-right: 88px; }
   .story.small { grid-template-columns: 1fr; }
   .story.small li { flex-direction: row; }

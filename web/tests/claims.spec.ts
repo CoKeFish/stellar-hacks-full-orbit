@@ -144,7 +144,7 @@ test('a payer learns what is missing, then what will happen', async ({ page }) =
   await amount.fill('12.5')
   await due.fill('2099-01-31')
   await expect(page.locator('#summary')).toHaveText(
-    `If dana@studio.example sends “Approved: invoice 1” by the end of January 31, 2099, 12.5 XLM go to ${HOLDER.slice(0, 5)}…${HOLDER.slice(-5)}. If not, you can take them back from February 7, 2099.`)
+    `If dana@studio.example sends “Approved: invoice 1” by the end of January 31, 2099, 12.5 XLM go to ${HOLDER.slice(0, 5)}…\u2060${HOLDER.slice(-5)}. If not, you can take them back from February 7, 2099.`)
   await page.getByRole('button', { name: 'Deposit 12.5 XLM' }).click()
   await expect(page.locator('#wallets')).toBeVisible()
   await expect(page.locator('.error:not(:empty)')).toHaveCount(0)

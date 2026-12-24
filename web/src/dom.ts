@@ -7,7 +7,8 @@ export function get<T extends HTMLElement = HTMLElement>(selector: string) {
   return element
 }
 
-export const shortKey = (key: string) => `${key.slice(0, 5)}…${key.slice(-5)}`
+/** The word joiner keeps both ends on one line. */
+export const shortKey = (key: string) => `${key.slice(0, 5)}…\u2060${key.slice(-5)}`
 
 /** Lets a long email address break after the @ instead of anywhere. */
 export function showAddress(target: HTMLElement, address: string) {

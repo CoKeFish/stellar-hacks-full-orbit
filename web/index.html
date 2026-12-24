@@ -215,12 +215,16 @@
                 <div><dt>Gets paid</dt><dd id="payment-holder"></dd></div>
               </dl>
               <p class="seal" id="payment-signer"></p>
+              <div class="share stacked" id="share" hidden>
+                <label for="share-link">Send this link to the person who gets paid</label>
+                <div>
+                  <input id="share-link" readonly>
+                  <button type="button" class="secondary" id="copy-link">Copy link</button>
+                  <button type="button" class="secondary" id="copy-subjects">Copy the subjects</button>
+                </div>
+              </div>
             </div>
             <div class="work">
-              <div class="share" id="share" hidden>
-                <label for="share-link">Send this link to the person who gets paid</label>
-                <div><input id="share-link" readonly><button type="button" class="secondary" id="copy-link">Copy link</button><button type="button" class="secondary" id="copy-subjects">Copy the subjects</button></div>
-              </div>
               <ol class="order" id="ledger"></ol>
               <div id="proof" hidden>
                 <h2 id="proof-subject"></h2>
@@ -232,35 +236,41 @@
                 </ol>
                 <p class="hint">Keep this page open. The email stays on this computer, and Stellar only sees the proof.</p>
               </div>
-            </div>
-            <div class="action">
-              <div role="status"><div class="result" id="payment-result" hidden>
-                <svg aria-hidden="true"><use href="#check"/></svg>
-                <div><strong></strong><p></p></div>
-              </div></div>
-              <a class="primary" id="receipt" target="_blank" rel="noopener noreferrer" hidden><span></span><svg aria-hidden="true"><use href="#external"/></svg></a>
+              <div role="status">
+                <div class="result" id="payment-result" hidden>
+                  <svg aria-hidden="true"><use href="#check"/></svg>
+                  <div><strong></strong><p></p></div>
+                </div>
+              </div>
               <div id="claim" hidden>
                 <h2>When an approval arrives</h2>
-                <button type="button" class="drop" id="received">
-                  <svg aria-hidden="true"><use href="#upload"/></svg>
-                  <span>Choose the email (.eml)</span><span class="drop-hint">or drop it here</span>
-                </button>
-                <input type="file" id="received-file" accept=".eml,message/rfc822" aria-label="Email file" hidden>
-                <div id="simulated" hidden>
-                  <button type="button" class="secondary" id="simulate-arrival">Simulate the next approval</button>
-                  <a class="text-link" id="simulated-download" href="#">Download it instead</a>
+                <div class="ways">
+                  <button type="button" class="drop" id="received">
+                    <svg aria-hidden="true"><use href="#upload"/></svg>
+                    <span>Choose the email (.eml)</span><span class="drop-hint">or drop it here</span>
+                  </button>
+                  <input type="file" id="received-file" accept=".eml,message/rfc822" aria-label="Email file" hidden>
+                  <div id="simulated" hidden>
+                    <button type="button" class="secondary" id="simulate-arrival">Simulate the next approval</button>
+                    <a class="text-link" id="simulated-download" href="#">Download it instead</a>
+                  </div>
                 </div>
-                <p class="hint">No wallet or fees. The first time downloads 243 MB to make the proof.</p>
-              <details class="export">
-                <summary>How do I get the file?</summary>
-                <ul>
-                  <li><strong>Gmail:</strong> open the email on a computer, then ⋮ and <em>Download message</em>.</li>
-                  <li><strong>Outlook on the web:</strong> open the email, then ⋯, <em>Save</em> and <em>Save as EML</em>.</li>
-                  <li><strong>Apple Mail:</strong> <em>File</em>, <em>Save As</em> and <em>Raw Message Source</em>.</li>
-                </ul>
-                <p>Use the email that was received. Forwarding it breaks the signature.</p>
-              </details>
+                <div class="ways">
+                  <p class="hint">No wallet or fees. The first time downloads 243 MB to make the proof.</p>
+                  <details class="export">
+                    <summary>How do I get the file?</summary>
+                    <ul>
+                      <li><strong>Gmail:</strong> open the email on a computer, then ⋮ and <em>Download message</em>.</li>
+                      <li><strong>Outlook on the web:</strong> open the email, then ⋯, <em>Save</em> and <em>Save as EML</em>.</li>
+                      <li><strong>Apple Mail:</strong> <em>File</em>, <em>Save As</em> and <em>Raw Message Source</em>.</li>
+                    </ul>
+                    <p>Use the email that was received. Forwarding it breaks the signature.</p>
+                  </details>
+                </div>
               </div>
+            </div>
+            <div class="action">
+              <a class="primary" id="receipt" target="_blank" rel="noopener noreferrer" hidden><span></span><svg aria-hidden="true"><use href="#external"/></svg></a>
               <button type="button" class="primary" id="refund" hidden><span></span></button>
             </div>
           </section>
