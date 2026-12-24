@@ -1,4 +1,5 @@
 import { copyButton, get, message } from './dom'
+import { t } from './i18n'
 import { hasTestWallet, testWallet } from './stellar'
 
 // For someone who will get paid: open a link, or get an address to share.
@@ -18,23 +19,23 @@ export async function openReceive() {
 
 create.addEventListener('click', async () => {
   create.disabled = true
-  get('#create-address span').textContent = 'Creating it…'
+  get('#create-address span').textContent = t('Creating it…')
   get('#receive-result').hidden = true
   try {
     await show()
     get('#copy-address').focus()
   } catch {
-    message(get('#receive-result'), 'warning', 'No address yet', 'Stellar Testnet did not answer. Try again.')
+    message(get('#receive-result'), 'warning', t('No address yet'), t('Stellar Testnet did not answer. Try again.'))
   }
   create.disabled = false
-  get('#create-address span').textContent = 'Create a test address'
+  get('#create-address span').textContent = t('Create a test address')
 })
 copyButton(get<HTMLButtonElement>('#copy-address'), () => address.value)
 
 get('#open-link').addEventListener('submit', event => {
   event.preventDefault()
   const id = link.value.match(/[0-9a-f]{64}/)?.[0]
-  get('#link-error').textContent = id ? '' : 'This is not a payment link. Ask the payer to copy it again.'
+  get('#link-error').textContent = id ? '' : t('This is not a payment link. Ask the payer to copy it again.')
   if (id) location.hash = `#/p/${id}`
   else link.focus()
 })

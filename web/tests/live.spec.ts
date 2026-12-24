@@ -8,16 +8,22 @@ import deployment from '../../deployments/testnet.json' with { type: 'json' }
 test.skip(!process.env.LIVE_TESTNET, 'Set LIVE_TESTNET=1 to run it')
 test.describe.configure({ timeout: 90_000 })
 
-async function promise(page: Page, subject: string, amount: string) {
+async function promise(page: Page, first: string, amounts: string[]) {
   await page.goto('/#/new')
   await page.locator('#simulate-sender').click()
-  await page.locator('#new-subject').fill(subject)
-  await page.locator('#amount').fill(amount)
+  await page.locator('[name=subject]').fill(first)
+  await page.locator('[name=amount]').fill(amounts[0])
+  for (const amount of amounts.slice(1)) {
+    await page.locator('#add').click()
+    await page.locator('[name=amount]').last().fill(amount)
+  }
+  await page.locator('#name').fill('Bakery website')
   await page.locator('#pay-myself').click()
   await expect(page.locator('#holder')).toHaveValue(/^G/, { timeout: 30_000 })
   await page.locator('#deposit').click()
   await page.locator('#use-test').click()
-  await expect(page.locator('h1')).toHaveText('Waiting for an email', { timeout: 40_000 })
+  await expect(page.locator('#worth-of')).toHaveText('Waiting in the contract', { timeout: 40_000 })
+  await expect(page.locator('#title')).toHaveText('Bakery website')
 }
 async function simulated(page: Page) {
   const download = page.waitForEvent('download')
@@ -25,20 +31,20 @@ async function simulated(page: Page) {
   return (await download).path()
 }
 
-test('someone with only the link and the email gets paid once', async ({ page, browser }, testInfo) => {
+test('someone with only the link collects each milestone with its own email', async ({ page, browser }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Proving needs a computer')
-  const subject = 'Approved: milestone 5519'
   // Two payments wait for the same words. Each needs its own approval.
-  await promise(page, subject, '50')
+  await promise(page, 'Approved: BK5519-1', ['50'])
   const older = await simulated(page)
-  await promise(page, subject, '7')
+  await promise(page, 'Approved: BK5519-1', ['7', '11.5'])
+  await expect(page.locator('#worth')).toHaveText('18.5 XLM')
   const link = await page.locator('#share-link').inputValue()
   const email = await simulated(page)
 
   // Another person: a clean browser, without a wallet.
   const receiver = await (await browser.newContext()).newPage()
   await receiver.goto(link)
-  await expect(receiver.locator('#payment-subject')).toHaveText(subject, { timeout: 20_000 })
+  await expect(receiver.locator('#ledger strong')).toHaveText(['Approved: BK5519-1', 'Approved: BK5519-2'], { timeout: 20_000 })
   await expect(receiver.locator('#share')).toBeHidden()
   await expect(receiver.locator('#simulated')).toBeHidden()
 
@@ -51,18 +57,37 @@ test('someone with only the link and the email gets paid once', async ({ page, b
   await receiver.locator('#received-file').setInputFiles(email)
   await expect(receiver.locator('#payment-result')).toContainText('7 XLM sent', { timeout: 60_000 })
   await expect(receiver.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
+  await expect(receiver.locator('#worth-of')).toHaveText('7 XLM paid, 11.5 XLM waiting')
+  await receiver.locator('#received-file').setInputFiles(email)
+  await expect(receiver.locator('#payment-result')).toContainText('already paid or returned', { timeout: 20_000 })
 
+  // The payer sees it too, and the second milestone still waits.
   await page.reload()
-  await expect(page.locator('h1')).toHaveText('Paid', { timeout: 20_000 })
+  await expect(page.locator('#ledger .place').first()).toHaveAttribute('data-state', 'paid', { timeout: 20_000 })
+  await expect(page.locator('#ledger .place').last()).toHaveAttribute('data-state', 'open')
+  await expect(page.locator('#simulate-arrival')).toBeVisible()
+  expect(await page.locator('#simulated').isVisible()).toBe(true)
+})
+
+test('the contract decides when the money can go back, not the clock of the browser', async ({ page }) => {
+  await promise(page, 'Approved: BK5520-1', ['3', '4'])
+  await page.clock.setFixedTime(Date.now() + 60 * 86_400_000)
+  await page.reload()
+  await expect(page.locator('#ledger .status').first()).toContainText('Nobody collected it by', { timeout: 20_000 })
   await expect(page.locator('#claim')).toBeHidden()
+  await page.getByRole('button', { name: 'Return 7 XLM to the payer' }).click()
+  await expect(page.locator('#payment-result')).toContainText('There is still time to collect it', { timeout: 40_000 })
 })
 
 test('finished payments show how they ended', async ({ page }) => {
-  await page.goto(`/#/p/${deployment.claims.concert.id}`)
-  await expect(page.locator('h1')).toHaveText('Paid', { timeout: 20_000 })
-  await expect(page.locator('#receipt')).toHaveAttribute('href', new RegExp(deployment.claims.concert.claim))
+  const { id, claim, refund } = deployment.claims.concert
+  await page.goto(`/#/p/${id}`)
+  await expect(page.locator('#worth-of')).toHaveText('50 XLM paid, 50 XLM returned', { timeout: 20_000 })
+  for (const [i, transaction] of [claim, refund].entries()) {
+    await expect(page.locator('#ledger a').nth(i)).toHaveAttribute('href', new RegExp(transaction))
+  }
   await page.goto(`/#/p/${'0'.repeat(64)}`)
-  await expect(page.locator('h1')).toHaveText('Payment not found', { timeout: 20_000 })
+  await expect(page.locator('#title')).toHaveText('Payment not found', { timeout: 20_000 })
 })
 
 test('a payment in another token is not shown as XLM', async ({ page }) => {
@@ -78,7 +103,7 @@ test('a payment in another token is not shown as XLM', async ({ page }) => {
     await route.fulfill({ response, body })
   })
   await page.goto(`/#/p/${deployment.claims.concert.id}`)
-  await expect(page.locator('#payment-amount')).toHaveText('500000000 units of an unknown token', { timeout: 20_000 })
+  await expect(page.locator('#worth')).toHaveText('1000000000 units of an unknown token', { timeout: 20_000 })
   await expect(page.locator('#payment-token')).toBeVisible()
   await expect(page.locator('body')).not.toContainText('50 XLM', { useInnerText: true })
 })

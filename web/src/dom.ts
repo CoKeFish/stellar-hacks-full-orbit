@@ -1,3 +1,6 @@
+import { contract } from './claims'
+import { locale, t } from './i18n'
+
 export function get<T extends HTMLElement = HTMLElement>(selector: string) {
   const element = document.querySelector<T>(selector)
   if (!element) throw new Error(`Missing element ${selector}`)
@@ -13,21 +16,25 @@ export function showAddress(target: HTMLElement, address: string) {
 }
 
 export const formatDate = (seconds: number | bigint) =>
-  new Date(Number(seconds) * 1000).toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' })
+  new Date(Number(seconds) * 1000).toLocaleDateString(locale(), { year: 'numeric', month: 'long', day: 'numeric' })
 
 /** With the hour and the time zone, for the moments that decide a payment. */
-export const formatMoment = (seconds: number | bigint) => new Date(Number(seconds) * 1000).toLocaleString('en',
+export const formatMoment = (seconds: number | bigint) => new Date(Number(seconds) * 1000).toLocaleString(locale(),
   { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
-  .replace(/ /g, '\u00a0').replace('-', '\u2011') // in one piece
+  .replace('-', '\u2011') // keeps GMT-5 in one piece
 
-/** XLM and its smallest unit, without floating point. */
+// 1.000 is one in English and a thousand in Spanish, so only the decimal sign of
+// the current language is accepted.
+const decimalSign = () => locale() === 'es' ? ',' : '.'
+
+/** XLM and its smallest unit, without floating point. Zero if it is not an amount. */
 export function parseAmount(text: string) {
-  const match = text.trim().match(/^(\d{1,12})(?:\.(\d{1,7}))?$/)
+  const match = text.trim().replace(decimalSign(), '_').match(/^(\d{1,12})(?:_(\d{1,7}))?$/)
   return match ? BigInt(match[1]) * 10_000_000n + BigInt((match[2] ?? '').padEnd(7, '0')) : 0n
 }
 export function formatAmount(units: bigint) {
   const decimals = (units % 10_000_000n).toString().padStart(7, '0').replace(/0+$/, '')
-  return (units / 10_000_000n).toLocaleString('en') + (decimals && '.' + decimals)
+  return (units / 10_000_000n).toLocaleString(locale()) + (decimals && decimalSign() + decimals)
 }
 
 /** Shows what happened next to the control that caused it. */
@@ -40,11 +47,11 @@ export function message(target: HTMLElement, state: 'success' | 'warning', title
 }
 
 export function copyButton(button: HTMLButtonElement, text: () => string) {
-  const label = button.textContent
+  const label = button.firstChild!
   button.addEventListener('click', async () => {
     await navigator.clipboard.writeText(text())
-    button.textContent = 'Copied'
-    setTimeout(() => { button.textContent = label }, 2000)
+    button.textContent = t('Copied')
+    setTimeout(() => button.replaceChildren(label), 2000)
   })
 }
 
@@ -72,9 +79,9 @@ export function emailDrop(button: HTMLButtonElement, input: HTMLInputElement, on
   })
 }
 
-/** What this browser remembers: links to its payments and their receipts. */
-type Remembered = { id: string, title: string, transaction?: string }
-const STORE = 'postpaid:payments'
+/** What this browser remembers of its payments: a title and the transaction that closed each milestone. */
+type Remembered = { id: string, title: string, receipts: { [milestone: number]: string } }
+const STORE = `postpaid:payments:${contract}`
 export const remembered = (): Remembered[] => JSON.parse(localStorage.getItem(STORE) ?? '[]')
 export function remember(entry: Remembered) {
   const others = remembered().filter(other => other.id !== entry.id)

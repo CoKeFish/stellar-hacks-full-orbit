@@ -8,32 +8,39 @@ const NETWORK = { rpcUrl: RPC, networkPassphrase: Networks.TESTNET, contractId: 
 /** The contract that wraps XLM on testnet. */
 export const XLM = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC'
 
-export type Payment = {
-  payer: string
-  holder: string
-  token: string
+export type Milestone = {
   amount: bigint
-  sender: Uint8Array
-  key_name: string
-  sender_key_hash: bigint
   subject: Uint8Array
   email_by: bigint
   claim_by: bigint
 }
+export type Payment = {
+  payer: string
+  holder: string
+  token: string
+  name: string
+  sender: Uint8Array
+  key_name: string
+  sender_key_hash: bigint
+  milestones: Milestone[]
+}
+/** As the contract has it. A payment has at least one milestone. */
+export const MAX_MILESTONES = 20
 export const enum Status { Open, Paid, Refunded }
-export type Record = { payment: Payment, created_at: bigint, status: Status }
+export type Outcome = { status: Status, at: bigint }
+export type Record = { payment: Payment, created_at: bigint, outcomes: Outcome[] }
 type Proof = { a: Uint8Array, b: Uint8Array, c: Uint8Array }
 
 type Call<Args, Result> = (args: Args) => Promise<AssembledTransaction<{ unwrap(): Result }>>
 type Contract = Client & {
   create: Call<{ payment: Payment }, Uint8Array>
-  claim: Call<{ id: Uint8Array, nullifier: bigint, date: Uint8Array, proof: Proof }, void>
-  refund: Call<{ id: Uint8Array }, void>
+  claim: Call<{ id: Uint8Array, milestone: number, nullifier: bigint, date: Uint8Array, proof: Proof }, void>
+  refund: Call<{ id: Uint8Array, milestone: number }, void>
   get: Call<{ id: Uint8Array }, Record>
 }
 
 /** Numbers of the contract's Error enum that the app reacts to. */
-export const enum Failure { NotFound = 1, Closed = 3, Expired = 4, EmailAlreadyUsed = 11, InvalidProof = 12, EmailTooEarly = 14, EmailTooLate = 15 }
+export const enum Failure { NotFound = 1, Closed = 3, Expired = 4, NotExpired = 5, EmailAlreadyUsed = 11, InvalidProof = 12, EmailTooEarly = 14, EmailTooLate = 15 }
 export const failureOf = (reason: unknown) => {
   const code = String(reason).match(/Error\(Contract, #(\d+)\)/)?.[1]
   return code ? Number(code) as Failure : undefined
@@ -80,28 +87,28 @@ export async function createPayment(payment: Omit<Payment, 'payer' | 'token'>, w
 export type EncodedProof = { a: string, b: string, c: string }
 /** What a claim says about the email in the open. */
 export type Shown = { nullifier: bigint, date: string }
-const claimArgs = (id: string, { nullifier, date }: Shown, proof: EncodedProof) =>
-  ({ id: fromHex(id), nullifier, date: new TextEncoder().encode(date), proof: { a: fromHex(proof.a), b: fromHex(proof.b), c: fromHex(proof.c) } })
+const claimArgs = (id: string, milestone: number, { nullifier, date }: Shown, proof: EncodedProof) =>
+  ({ id: fromHex(id), milestone, nullifier, date: new TextEncoder().encode(date), proof: { a: fromHex(proof.a), b: fromHex(proof.b), c: fromHex(proof.c) } })
 
 /**
- * Asks the contract if this email could still release the payment, before
+ * Asks the contract if this email could still release the milestone, before
  * spending time on a proof. The contract looks at the proof last, so a valid
  * proof of something else gets every other answer.
  */
-export async function checkEmail(id: string, shown: Shown, anyProof: EncodedProof) {
+export async function checkEmail(id: string, milestone: number, shown: Shown, anyProof: EncodedProof) {
   try {
-    await simulated((await contract()).claim(claimArgs(id, shown, anyProof)))
+    await simulated((await contract()).claim(claimArgs(id, milestone, shown, anyProof)))
   } catch (reason) {
     if (failureOf(reason) !== Failure.InvalidProof) throw reason
   }
 }
 
-export async function claimPayment(id: string, shown: Shown, proof: EncodedProof, wallet: Wallet) {
-  return (await send((await connect(wallet)).claim(claimArgs(id, shown, proof)))).transaction
+export async function claimMilestone(id: string, milestone: number, shown: Shown, proof: EncodedProof, wallet: Wallet) {
+  return (await send((await connect(wallet)).claim(claimArgs(id, milestone, shown, proof)))).transaction
 }
 
-export async function refundPayment(id: string, wallet: Wallet) {
-  return (await send((await connect(wallet)).refund({ id: fromHex(id) }))).transaction
+export async function refundMilestone(id: string, milestone: number, wallet: Wallet) {
+  return (await send((await connect(wallet)).refund({ id: fromHex(id), milestone }))).transaction
 }
 
 /** Binds a proof to an address, as claimant_signal does in the contract. */

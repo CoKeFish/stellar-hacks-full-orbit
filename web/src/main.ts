@@ -1,33 +1,15 @@
 import { contract, explorer, samples } from './claims'
 import { get, remembered } from './dom'
 import { openExample, showSubject } from './example'
+import { locale, localize, switchLanguage, t } from './i18n'
 
 for (const link of document.querySelectorAll<HTMLAnchorElement>('.contract-link')) {
   link.href = `${explorer}/contract/${contract}`
 }
 
 type Heading = [title: string, intro: string]
-const HOME: Heading = ['', 'Deposit once and choose the email that releases the money. Whoever sends it needs no wallet and no account.']
-const BROKEN: Heading = ['Payment not found', 'Check that the link is complete, or ask the payer to copy it again.']
-const OFFLINE: Heading = ['No answer from Stellar', 'Check your connection and reload the page.']
 
-// Each view loads its code when it is first opened.
-async function open(view: string, argument = ''): Promise<[section: string, heading: Heading]> {
-  if (view === 'new') {
-    (await import('./new')).openNew()
-    return ['new', ['Promise a payment', 'One signature and you get a link for the person who gets paid.']]
-  }
-  if (view === 'receive') {
-    await (await import('./receive')).openReceive()
-    return ['receive', ['Get paid', 'You need two things: the link from the payer and, one day, the email.']]
-  }
-  if (view === 'p') {
-    const heading = await (await import('./payment')).openPayment(argument)
-    return heading ? ['payment', heading as Heading] : ['', BROKEN]
-  }
-  if (view === 'example' && openExample(argument)) {
-    return ['detail', ['Paid example', 'A synthetic email that already released a payment on testnet.']]
-  }
+function openHome() {
   const list = remembered()
   get('#recent').hidden = !list.length
   get('#recent ul').replaceChildren(...list.map(({ id, title }) => {
@@ -38,38 +20,75 @@ async function open(view: string, argument = ''): Promise<[section: string, head
     item.append(link)
     return item
   }))
-  return ['home', HOME]
+}
+
+// Each view loads its code when it is first opened.
+async function open(view: string, argument = ''): Promise<[section: string, heading: Heading]> {
+  if (view === 'new') {
+    (await import('./new')).openNew(argument === 'stages')
+    return ['new', [t('Promise a payment'), t('Deposit once. Each email you describe here releases its amount.')]]
+  }
+  if (view === 'receive') {
+    await (await import('./receive')).openReceive()
+    return ['receive', [t('Get paid'), t('You need two things: the link from the payer and, one day, the email.')]]
+  }
+  if (view === 'p') {
+    const heading = await (await import('./payment')).openPayment(argument)
+    return heading ? ['payment', heading]
+      : ['', [t('Payment not found'), t('Check that the link is complete, or ask the payer to copy it again.')]]
+  }
+  if (view === 'example' && openExample(argument)) {
+    return ['detail', [t('Paid example'), t('A synthetic email that already released a payment on testnet.')]]
+  }
+  openHome()
+  return ['home', ['', '']]
 }
 
 const title = get('#title')
-const home = title.innerHTML
 let visit = 0
 async function route(event?: Event) {
   const turn = ++visit
   const [view, argument] = location.hash.replace(/^#\/?/, '').split('/')
   const show = (section: string, [name, intro]: Heading) => {
-    for (const other of document.querySelectorAll<HTMLElement>('.letter > section, .letter > form')) other.hidden = other.id !== section
-    get('.letter').hidden = !section
-    if (name) title.textContent = name
-    else title.innerHTML = home
+    const home = section === 'home'
+    document.body.dataset.view = section
+    get('#home').hidden = !home
+    get('#app').hidden = home
+    get('#postcard').hidden = !section
+    for (const sheet of document.querySelectorAll<HTMLElement>('.sheet')) sheet.hidden = sheet.id !== section
+    title.textContent = name
     get('#intro').textContent = intro
-    document.title = name ? `${name} · Postpaid` : 'Postpaid · Approve payments by email'
+    document.title = home ? t('Postpaid · Approve payments by email') : `${name} · Postpaid`
   }
   get('#loading').hidden = false
-  get('#back').hidden = !view
   try {
     const [section, heading] = await open(view, argument)
     if (turn === visit) show(section, heading)
   } catch {
-    if (turn === visit) show('', OFFLINE)
+    if (turn === visit) show('', [t('No answer from Stellar'), t('Check your connection and reload the page.')])
   }
   if (turn !== visit) return
   get('#loading').hidden = true
   if (event) {
-    title.focus({ preventScroll: true })
+    get(':is(#home, #app):not([hidden]) h1').focus({ preventScroll: true })
     scrollTo(0, 0)
   }
 }
+
+function showLanguage() {
+  document.documentElement.lang = locale()
+  const button = get<HTMLButtonElement>('#language')
+  button.lang = locale() === 'es' ? 'en' : 'es'
+  button.querySelector('span')!.textContent = locale() === 'es' ? 'English' : 'Español'
+}
+localize(document)
+showLanguage()
+get('#language').addEventListener('click', () => {
+  switchLanguage()
+  showLanguage()
+  for (const error of document.querySelectorAll('.error')) error.textContent = ''
+  route()
+})
 addEventListener('hashchange', route)
 route()
 

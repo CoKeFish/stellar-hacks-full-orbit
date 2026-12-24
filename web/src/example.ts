@@ -1,5 +1,6 @@
 import { amount, checkRecord, explorer, samples, verifyProof, type Claim } from './claims'
 import { get, message } from './dom'
+import { t } from './i18n'
 
 // Payments that were already released, with their emails and saved proofs.
 const verify = get<HTMLButtonElement>('#verify')
@@ -15,7 +16,8 @@ export function openExample(kind: string) {
   current = sample
   result.hidden = transaction.hidden = true
   verify.hidden = verify.disabled = false
-  get('#verify span').textContent = 'Verify claim'
+  get('#verify span').textContent = t('Verify claim')
+  get('#example-amount').textContent = `${amount} XLM`
   get('#sender').textContent = sample.sender
   get('#email').textContent = sample.email
   showSubject(get('#subject'), sample.subject)
@@ -57,7 +59,7 @@ function revealAction(action: HTMLElement) {
 
 function retry(title: string, description: string) {
   message(result, 'warning', title, description)
-  get('#verify span').textContent = 'Try again'
+  get('#verify span').textContent = t('Try again')
   verify.disabled = false
   revealAction(verify)
 }
@@ -67,31 +69,31 @@ verify.addEventListener('click', async () => {
   const request = new AbortController()
   pending = request
   verify.disabled = true
-  get('#verify span').textContent = 'Checking proof…'
+  get('#verify span').textContent = t('Checking proof…')
   result.hidden = true
   try {
     const valid = await verifyProof(sample)
     if (request.signal.aborted) return
-    if (!valid) return retry('Proof did not match', 'This copy of the example was altered.')
+    if (!valid) return retry(t('Proof did not match'), t('This copy of the example was altered.'))
   } catch {
-    if (!request.signal.aborted) retry('Could not check the proof', 'Check your connection and try again.')
+    if (!request.signal.aborted) retry(t('Could not check the proof'), t('Check your connection and try again.'))
     return
   }
 
-  get('#verify span').textContent = 'Checking Stellar…'
-  message(result, 'success', 'Proof verified locally', 'Looking up the original claim on Stellar Testnet.')
+  get('#verify span').textContent = t('Checking Stellar…')
+  message(result, 'success', t('Proof verified locally'), t('Looking up the original claim on Stellar Testnet.'))
   try {
     const matched = await checkRecord(sample, request.signal)
     if (request.signal.aborted) return
-    if (!matched) return retry('Transaction mismatch', 'The proof is valid, but the testnet record does not match this claim.')
-    message(result, 'success', 'Claim paid on Stellar Testnet',
-      `The holder received ${amount} test XLM in transaction ${sample.transaction.slice(0, 8)}…${sample.transaction.slice(-8)}.`)
+    if (!matched) return retry(t('Transaction mismatch'), t('The proof is valid, but the testnet record does not match this claim.'))
+    message(result, 'success', t('Claim paid on Stellar Testnet'),
+      t('The holder received {amount} test XLM in transaction {transaction}.', { amount: String(amount), transaction: `${sample.transaction.slice(0, 8)}…${sample.transaction.slice(-8)}` }))
     verify.hidden = true
     transaction.hidden = false
     revealAction(transaction)
   } catch {
     if (!request.signal.aborted) {
-      retry('Proof verified locally', 'Stellar Testnet is unavailable. Try again to confirm the transaction.')
+      retry(t('Proof verified locally'), t('Stellar Testnet is unavailable. Try again to confirm the transaction.'))
     }
   }
 })

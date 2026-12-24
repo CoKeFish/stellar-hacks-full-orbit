@@ -54,7 +54,6 @@ export async function publishesKey(keyName: string, hash: bigint) {
 
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
 const DEMO = { keyName: 'demo._domainkey.studio.example', from: 'Dana Reyes <dana@studio.example>', store: 'postpaid:simulated-sender' }
-export const SIMULATED_SUBJECT = 'Approved: milestone 2'
 
 /** Can this browser write emails as the sender of a payment? */
 export const canSimulate = (keyName: string) => keyName === DEMO.keyName && localStorage.getItem(DEMO.store) !== null

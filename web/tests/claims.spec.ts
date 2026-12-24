@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { createSign, generateKeyPairSync } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { samples } from '../samples'
+import { es } from '../src/es'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
 
 const horizon = 'https://horizon-testnet.stellar.org/transactions/*/operations'
@@ -34,14 +36,14 @@ async function chooseExample(page: Page, sample: typeof samples.flight) {
 
 const eml = (raw: string) => ({ name: 'mail.eml', mimeType: 'message/rfc822', buffer: Buffer.from(raw) })
 
-test('the product is independent of the example senders and subjects', async ({ page }) => {
+test('the landing explains a general product and calls its examples examples', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('h1')).toHaveText('Approve payments by email')
-  await expect(page.getByRole('link', { name: 'Promise a payment' })).toBeInViewport({ ratio: 1 })
-  for (const sample of Object.values(samples)) {
-    await expect(page.locator('body')).not.toContainText(sample.sender, { useInnerText: true })
+  await expect(page.locator('#home h1')).toHaveText('Approve payments by email')
+  await expect(page.locator('.hero').getByRole('link', { name: 'Promise a payment' })).toBeInViewport({ ratio: 1 })
+  for (const section of await page.locator('#home > section').all()) {
+    const text = await section.innerText()
+    if (/flight|airline|concert/i.test(text)) expect(text).toContain('These are examples')
   }
-  await expect(page.locator('main')).not.toContainText(/flight|airline|concert|cancel/i)
   await accessible(page)
   await page.locator('[data-dialog=picker]').click()
   await accessible(page)
@@ -61,7 +63,7 @@ for (const sample of Object.values(samples)) {
     await expect(page.locator('#status')).toContainText('The holder received 50 test XLM', { timeout: 12000 })
     await expect(page.locator('#transaction')).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${sample.transaction}`)
     await accessible(page)
-    await page.locator('.original').click()
+    await page.locator('#detail [data-dialog=original]').click()
     await expect(page.locator('#full-subject')).toHaveText(sample.subject)
     await page.keyboard.press('Escape')
     await expect(page.locator('#transaction')).toBeVisible()
@@ -72,7 +74,7 @@ test('a failed lookup can be retried, and a mismatched or unpaid operation never
   if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 568 })
   let tries = 0
   const bad = operations(samples.flight)
-  bad._embedded.records[0].parameters[5].value = samples.concert.parameters[5]
+  bad._embedded.records[0].parameters[6].value = samples.concert.parameters[6]
   const unpaid = operations(samples.flight)
   unpaid._embedded.records[0].asset_balance_changes = []
   await page.route(horizon, route => ++tries === 1
@@ -124,28 +126,107 @@ test('a payer learns what is missing, then what will happen', async ({ page }) =
   await accessible(page)
 
   await page.locator('#simulate-sender').click()
-  await expect(page.locator('#new-signer')).toHaveText('Simulated sender, to try the app')
-  await page.locator('#new-subject').fill('Approved: diseño 1')
+  await expect(page.locator('#new-signer')).toHaveText('Simulated sender')
+  const [subject, amount, due] = ['subject', 'amount', 'due'].map(name => page.locator(`[name=${name}]`))
+  await subject.fill('Approved: diseño 1')
   await page.locator('#holder').fill('GABC')
-  await page.locator('#amount').fill('0')
+  await amount.fill('0')
   await page.locator('#deposit').click()
-  await expect(page.locator('#email-error')).toContainText('Accents')
-  await expect(page.locator('#amount-error')).toContainText('above zero')
-  await expect(page.locator('#new-subject')).toBeFocused()
+  await expect(page.locator('.row .error')).toContainText('without accents')
+  await expect(page.locator('.row .error')).toContainText('above zero')
+  await expect(page.locator('#holder')).toBeFocused()
 
-  await page.locator('#new-subject').fill('Approved')
-  await expect(page.locator('#new-subject-hint')).toContainText('Better with a reference')
-  await page.locator('#new-subject').fill('Approved: invoice 1')
-  await expect(page.locator('#new-subject-hint')).not.toContainText('reference')
+  await subject.fill('Approved')
+  await expect(page.locator('#subject-hint')).toContainText('Better with a reference')
+  await subject.fill('Approved: invoice 1')
+  await expect(page.locator('#subject-hint')).toBeEmpty()
   await page.locator('#holder').fill(HOLDER)
-  await page.locator('#amount').fill('12.5')
-  await page.locator('#deadline').fill('2099-01-31')
+  await amount.fill('12.5')
+  await due.fill('2099-01-31')
   await expect(page.locator('#summary')).toHaveText(
     `If dana@studio.example sends “Approved: invoice 1” by the end of January 31, 2099, 12.5 XLM go to ${HOLDER.slice(0, 5)}…${HOLDER.slice(-5)}. If not, you can take them back from February 7, 2099.`)
   await page.getByRole('button', { name: 'Deposit 12.5 XLM' }).click()
   await expect(page.locator('#wallets')).toBeVisible()
   await expect(page.locator('.error:not(:empty)')).toHaveCount(0)
   await accessible(page)
+})
+
+test('a long job is one deposit with a milestone per email', async ({ page }) => {
+  await page.goto('/#/new/stages')
+  await page.locator('#simulate-sender').click()
+  const subjects = page.locator('[name=subject]')
+  // One email names the first milestone, and the others follow its number.
+  await expect(subjects).toHaveCount(3)
+  for (const [i, subject] of ['Approved: BK41-1', 'Approved: BK41-2', 'Approved: BK41-3'].entries()) await expect(subjects.nth(i)).toHaveValue(subject)
+  await page.locator('#add').click()
+  await expect(subjects.nth(3)).toHaveValue('Approved: BK41-4')
+  await expect(subjects.nth(3)).toBeFocused()
+  await page.locator('.remove').nth(1).click()
+  await expect(subjects).toHaveCount(3)
+  await expect(page.locator('#milestones .place')).toHaveText(['1', '2', '3'])
+
+  await page.locator('#holder').fill(HOLDER)
+  for (const [i, amount] of ['50', '100.25', '0.75'].entries()) await page.locator('[name=amount]').nth(i).fill(amount)
+  await expect(page.locator('#total')).toHaveText('151 XLM')
+  await subjects.nth(2).fill('Approved:  BK41-1 ') // mail servers join the spaces
+  await page.locator('#deposit').click()
+  await expect(page.locator('.row .error').nth(2)).toContainText('its own subject')
+  await expect(page.locator('#wallets')).toBeHidden()
+  await subjects.nth(2).fill('Approved: BK41-5')
+  await page.locator('#deposit').click()
+  await expect(page.locator('#wallets-title')).toHaveText('Deposit 151 XLM')
+  await page.keyboard.press('Escape')
+
+  while (await page.locator('#add').isEnabled()) await page.locator('#add').click()
+  await expect(subjects).toHaveCount(20)
+})
+
+test('the language changes in place and stays', async ({ page }) => {
+  await page.goto('/#/new')
+  await page.locator('#simulate-sender').click()
+  await page.locator('[name=amount]').fill('12.5')
+  await page.locator('#language').click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es')
+  await expect(page.locator('#title')).toHaveText('Prometer un pago')
+  await expect(page.locator('[name=subject]')).toHaveValue('Approved: BK41-1') // what the payer wrote is theirs
+  await expect(page.locator('#new-signer')).toHaveText('Remitente simulado')
+  await page.locator('[name=amount]').fill('1.000') // a thousand here, one in English
+  await page.locator('#deposit').click()
+  await expect(page.locator('.row .error')).toContainText('mayor que cero, como 12,5')
+  await page.locator('[name=amount]').fill('1000,5')
+  await expect(page.locator('#deposit')).toHaveText('Depositar 1000,5 XLM')
+  await page.locator('#other-email').click()
+  await page.locator('#sample-file').setInputFiles(eml(samples.flight.raw.replace('WR123', 'WR124')))
+  await expect(page.locator('#email-error')).toHaveText('La firma de regional-air.example no coincide. El correo se cambió después de enviarse.')
+  await accessible(page)
+  await page.reload()
+  await expect(page.locator('#title')).toHaveText('Prometer un pago')
+  await page.goto('/#/')
+  await expect(page.locator('#home h1')).toHaveText('Aprueba pagos por correo')
+  await page.locator('#language').click()
+  await expect(page.locator('#home h1')).toHaveText('Approve payments by email')
+})
+
+test('every text has a translation with the same values', async ({ page }) => {
+  // The compiler checks the texts written in code. These come from elsewhere.
+  const used = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const html = await page.evaluate(source => {
+    const root = new DOMParser().parseFromString(source, 'text/html')
+    const roots: (Document | DocumentFragment)[] = [root, ...[...root.querySelectorAll('template')].map(template => template.content)]
+    return roots.flatMap(part => [...part.querySelectorAll('*')].flatMap(element =>
+      element.closest('[translate=no], title, script, noscript, svg') ? [] : [
+        ...[...element.childNodes].filter(node => node.nodeType === 3).map(node => node.nodeValue!),
+        element.getAttribute('aria-label') ?? '', element.getAttribute('placeholder') ?? '',
+      ]))
+  }, used('../index.html'))
+  const same = /^[\d.,:…\s]*$|^\d+ XLM$|^XLM$|^G…$|\.example$|^(Gmail|Apple Mail):$|^Stellar Testnet$/
+  const errors = [...(used('../../circuits/lib/email.ts') + used('../src/mail.ts')).matchAll(/Error\((['`])(.+?)\1\)/g)]
+    .map(match => match[2].replace('${MAX_SUBJECT}', '{max}').replace(/\$\{(\w+\.)?\w+\}/, '{domain}'))
+  expect(errors.length).toBeGreaterThan(10)
+  const texts = [...html.map(text => text.trim().replace(/\s+/g, ' ')), ...errors]
+  expect(texts.filter(text => !same.test(text) && !Object.hasOwn(es, text))).toEqual([])
+  const names = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort()
+  for (const [english, spanish] of Object.entries(es)) expect(names(spanish), english).toEqual(names(english))
 })
 
 test('an email is checked on the device, and a changed one is refused with the reason', async ({ page }) => {
@@ -167,7 +248,7 @@ test('an email is checked on the device, and a changed one is refused with the r
   }
   await page.locator('#sample-file').setInputFiles(eml(samples.flight.raw))
   await expect(page.locator('#new-sender')).toHaveText(samples.flight.email)
-  await expect(page.locator('#new-subject')).toHaveValue(samples.flight.subject)
+  await expect(page.locator('[name=subject]')).toHaveValue(samples.flight.subject)
   await expect(page.locator('#email-error')).toBeEmpty()
   expect(requests).toEqual([])
 })
@@ -209,7 +290,7 @@ test('a broken payment link says what to do', async ({ page }) => {
   await page.route('https://soroban-testnet.stellar.org/**', route => route.abort())
   await page.locator('#link').fill(`https://example.com/#/p/${deployment.claims.flight.id}`)
   await page.getByRole('button', { name: 'Open' }).click()
-  await expect(page.locator('h1')).toHaveText('No answer from Stellar')
+  await expect(page.locator('#title')).toHaveText('No answer from Stellar')
 })
 
 test('help is keyboard accessible and layout fits narrow screens', async ({ page }) => {
@@ -221,9 +302,9 @@ test('help is keyboard accessible and layout fits narrow screens', async ({ page
   await accessible(page)
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-dialog=guide]')).toBeFocused()
-  for (const view of ['', 'new', 'receive', 'example/concert']) {
+  for (const view of ['', 'new/stages', 'receive', 'example/concert']) {
     await page.goto(`/#/${view}`)
-    await expect(page.locator('.letter > :is(section, form):visible')).toHaveCount(1)
+    await expect(page.locator(view ? '.sheet:visible' : '#home:visible')).toHaveCount(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth), view).toBe(320)
   }
 })
