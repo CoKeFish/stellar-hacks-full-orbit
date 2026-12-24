@@ -1,5 +1,5 @@
 import { newCode, pack, signerOf, subjectHash, type Details } from './details'
-import { emailDrop, escrowLink, forget, formatAmount, formatDate, get, message, myWallet, parseAmount, remember, shortKey, showAddress } from './dom'
+import { depositLink, emailDrop, forget, formatAmount, formatDate, get, message, myWallet, parseAmount, remember, shortKey, showAddress } from './dom'
 import { localize, t, translate } from './i18n'
 import { decodeWords, domainOf, isSimulated, keyHash, MAX_SUBJECT, readEmail, signsForItself, SIMULATED, type SignedEmail } from './mail'
 import { passkeyWallet } from './passkey'
@@ -361,7 +361,7 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     receiver.set('')
     name.value = ''
     reset()
-    location.hash = escrowLink(id, packed)
+    location.hash = depositLink(id, packed)
   }
   try {
     busy(t('Opening the wallet…'))

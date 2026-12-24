@@ -14,7 +14,7 @@ A payer deposits in escrow in a Stellar contract and chooses the email that rele
 
 | Who | What they do |
 |---|---|
-| **Payer** | Writes the email addresses of the approver and the receiver, and the amount and the last day of each milestone. The app suggests the subjects. Signs once, with a fingerprint if they want, and all the money moves into the contract. Sends each person their link, in an email that is already written. |
+| **Payer** | Writes the email addresses of the approver and the receiver, and the amount and the last day of each milestone. The app suggests the subjects. Signs once, with a fingerprint if they want, and all the money moves into the contract. Sends each person the link of their own page, in an email that is already written. |
 | **Receiver** | Opens the link, creates a wallet with a fingerprint or brings one, and confirms it with an email of their own that names it. Then drops each approval on the page. No extension or fees needed. |
 | **Approver** | Opens their link, taps *Approve* and sends the email that appears, or writes it on their own. Mail servers already sign what they send (DKIM), so there is nothing to install. |
 | **Contract** | Holds the money, checks each proof and pays that milestone. Only an email sent after the deposit and before its last day counts. What nobody collects in time can be refunded to the payer. |
@@ -73,7 +73,7 @@ Open the local URL that Vite prints. No wallet, keys or environment variables ar
 1. **Deposit in escrow**, then *Use a simulated approver*. The browser signs emails as a made-up person.
 2. Write an amount. *Add a milestone* if you want more than one.
 3. As the receiver, *Use a simulated email*, then **Deposit**. *Fingerprint or face* creates the wallet with the first tap and pays with the second. *Test wallet* works without a fingerprint.
-4. On the page of the escrow, *Send the links* writes the email for each person. *Copy link*, under the approver, shows you their page. These people are made up, so use *Simulate this email*: the browser proves that the receiver chose that wallet, and the contract stores it.
+4. The escrow has a page for each person, and three tabs let you see them all. In **The receiver**, *Simulate this email*: the browser proves that the receiver chose that wallet, and the contract stores it.
 5. **Simulate the next approval**. The browser makes the proof and the contract pays that milestone. Steps 4 and 5 need the prover files.
 
 To see what everyone else sees, open the link without its last part: `#/escrow/<id>`. To use a real approver, write their address, or choose an `.eml` file of an email that you received from them. **Paid examples**, at the foot of the page, checks two saved proofs and their transactions without the prover files.

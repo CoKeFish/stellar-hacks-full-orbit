@@ -93,6 +93,9 @@ export function remember(entry: Remembered) {
 }
 export const forget = (id: string) => localStorage.setItem(STORE, JSON.stringify(remembered().filter(other => other.id !== id)))
 
+/** The page of the payer. The other two are the links that the payer sends. */
+export const depositLink = (id: string, details: string) => `#/deposit/${id}/${details}`
+/** The page where the receiver chooses a wallet and gets the money. */
 export const escrowLink = (id: string, details: string) => `#/escrow/${id}/${details}`
 /** The page where the approver releases the milestones with an email. */
 export const approvalLink = (id: string, details: string) => `#/approve/${id}/${details}`

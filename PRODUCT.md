@@ -45,7 +45,8 @@ The signed emails, public keys, proofs and verification key live in `circuits/fi
 ## Product Principles
 
 - Ask each person only for what nobody else can provide. Read the rest from the email, and write for them what the app already knows: subjects, addresses and links.
-- Use the names that escrow already has: deposit, approver, receiver, milestone, release and refund. In Spanish: depositar en garantía, quien aprueba, beneficiario, hito, liberar y reembolsar.
+- Use the names that escrow already has: deposit, approver, receiver, milestone, release and refund. In Spanish: depositar en garantía, quien paga, quien aprueba, quien recibe, hito, liberar y reembolsar.
+- Each person has one name and one page. The first sentence of the page says which one they are.
 - Describe the escrow first. Keep specific use cases inside examples. They do not define product categories, audiences or navigation.
 - Make the original evidence easy to inspect.
 - Distinguish what the browser verifies from what the network confirms.

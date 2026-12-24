@@ -58,6 +58,11 @@ async function deposit(page: Page, first: string, amounts: string[], receiver: '
   await expect(page.locator('#worth-of')).toHaveText('In escrow')
   expect(await page.evaluate(key => localStorage.getItem(key), `postpaid:escrows:${deployment.contract}`)).toContain('Bakery website')
 }
+/** Whoever deposits can also see the pages of the other people. */
+async function as(page: Page, role: 'The payer' | 'The approver' | 'The receiver') {
+  await page.locator('#roles').getByRole('link', { name: role }).click()
+  await expect(page.locator('#roles [aria-current]')).toHaveText(role, { timeout: 20_000 })
+}
 async function simulated(page: Page) {
   const download = page.waitForEvent('download')
   await page.locator('#simulated-download').click()
@@ -68,10 +73,12 @@ test('someone with only the link collects each milestone with its own email', as
   test.skip(testInfo.project.name !== 'desktop', 'Proving needs a computer')
   // Two escrows wait for the same words. Each needs its own approval.
   await deposit(page, 'Approved: BK5519-1', ['50'])
+  await as(page, 'The receiver')
   const older = await simulated(page)
   await deposit(page, 'Approved: BK5519-1', ['7', '11.5'])
   await expect(page.locator('#worth')).toHaveText('18.5 XLM')
   const link = new URL((await page.locator('#send-receiver').getAttribute('href'))!).searchParams.get('body')!.split('\n').pop()!
+  await as(page, 'The receiver')
   const email = await simulated(page)
 
   // Another person: a clean browser, without a wallet.
@@ -79,6 +86,8 @@ test('someone with only the link collects each milestone with its own email', as
   await receiver.goto(link)
   await expect(receiver.locator('#ledger strong')).toHaveText(['Approved: BK5519-1', 'Approved: BK5519-2'], { timeout: 20_000 })
   await expect(receiver.locator('#share')).toBeHidden()
+  await expect(receiver.locator('#roles')).toBeHidden()
+  await expect(receiver.locator('#intro')).toContainText('You receive this money')
   await expect(receiver.locator('#simulated')).toBeHidden()
 
   // The wrong email is refused before any download.
@@ -125,6 +134,13 @@ test('a fingerprint is enough to pay, and the emails for the others are already 
   expect(invitation.pathname).toBe('dana@studio.example')
   const link = invitation.searchParams.get('body')!.split('\n').pop()!
   expect(link).toContain('/#/approve/')
+  await expect(page.locator('#intro')).toContainText('You pay.')
+  for (const other of ['#claim', '#choose']) await expect(page.locator(other)).toBeHidden()
+  await as(page, 'The approver')
+  await expect(page.locator('#intro')).toContainText('You approve.')
+  await as(page, 'The receiver')
+  await expect(page.locator('#choose')).toBeVisible()
+  await as(page, 'The payer')
   const approver = await (await browser.newContext(testInfo.project.use)).newPage()
   await approver.goto(link)
   await expect(approver.locator('#approval-amount')).toHaveText('50 XLM', { timeout: 20_000 })
@@ -178,6 +194,7 @@ test('the owner of an email gets paid in a wallet made with a fingerprint, and n
   await page.locator('#create-my-wallet').click()
   await expect(page.locator('#wallet-subject')).toHaveText(/^Send my Postpaid money to C\w{55}$/, { timeout: 60_000 })
   // Only the browser that simulates a sender can write its emails. The email decides, so anyone can hand it in.
+  await as(payer, 'The receiver')
   await payer.locator('#wallet').fill((await page.locator('#wallet-subject').textContent())!.split(' ').pop()!)
   await payer.locator('#simulate-choice').click()
   await expect(payer.locator('#escrow-result')).toContainText('Wallet chosen', { timeout: 120_000 })

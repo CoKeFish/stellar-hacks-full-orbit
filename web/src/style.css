@@ -332,9 +332,18 @@ summary { min-height: 44px; line-height: 44px; color: var(--blue); font-weight: 
 
 .share { margin-bottom: 26px; }
 .share label { display: block; margin-bottom: 7px; font-weight: 600; }
-.share h2 { margin-bottom: 6px; }
 .share > div { display: flex; flex-wrap: wrap; gap: 10px; }
-.share > p:not(.hint) { margin: 14px 0 7px; font-weight: 600; }
+
+/* What the payer sends, and the pages of the three people */
+#share { margin-top: 30px; }
+#share h2 { margin-bottom: 14px; }
+#share .row { grid-template-columns: minmax(0, 1fr) auto; }
+#share .row > div { display: flex; gap: 10px; }
+#share .secondary { min-height: 46px; padding: 0 16px; font-size: 1rem; }
+#roles { gap: 6px; margin: 0 14px -1px; }
+#roles a { padding: 0 20px; border-radius: 10px 10px 0 0; background: #ffffff70; font-weight: 600; }
+#roles a:hover { background: #ffffffad; }
+#roles a[aria-current] { background: var(--paper); color: var(--blue); }
 .share input {
   flex: 1;
   min-width: 0;
@@ -459,7 +468,9 @@ time { white-space: nowrap; }
 .story li { display: flex; gap: 20px; }
 .story h3 { font-size: 1.62rem; }
 .story h3 + p { margin-top: 3px; color: var(--body); }
-.story p:first-child { color: var(--print); font-size: .94rem; font-weight: 600; line-height: 1.3; }
+.story p:first-child { color: var(--print); font-size: .94rem; line-height: 1.3; }
+.story b { font-weight: 700; }
+.story p:first-child span { color: var(--body); }
 .story.small { grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 34px; padding-top: 30px; border-top: 1px dashed var(--line); }
 .story.small li { flex-direction: column; gap: 12px; }
 .story.small h3 { font-size: 1.4rem; }
@@ -546,7 +557,12 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
   /* Three entries only fit if two of them are icons. */
   #wallet-link:not([hidden]) { min-width: 32px; justify-content: center; }
   #wallet-link span, #wallet-link:not([hidden]) ~ #language span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  :is(#approval, #my-wallet) .work { padding-bottom: 28px; }
+  #roles { gap: 4px; margin-inline: 12px; font-size: .92rem; }
+  #roles a { flex: 1; justify-content: center; padding: 0 4px; line-height: 1.1; text-align: center; }
+  #share .row { grid-template-columns: minmax(0, 1fr); }
+  #share .row > div { margin-top: 12px; }
+  #share .secondary { flex: 1 0 auto; padding: 0 10px; font-size: .97rem; }
+  :is(#approval, #my-wallet, #escrow) .work { padding-bottom: 28px; }
   #approval .row { grid-template-columns: 42px minmax(0, 1fr); }
   #approval .row .primary { grid-column: 1 / -1; margin-top: 12px; }
   #my-wallet .buttons > * { flex: 1 0 auto; }

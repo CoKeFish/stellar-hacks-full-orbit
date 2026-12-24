@@ -350,6 +350,8 @@ test('every text has a translation with the same values', async ({ page }) => {
   expect(texts.filter(text => !same.test(text) && !Object.hasOwn(es, text))).toEqual([])
   const names = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort()
   for (const [english, spanish] of Object.entries(es)) expect(names(spanish), english).toEqual(names(english))
+  // Each person has one name: quien paga, quien aprueba, quien recibe.
+  expect(Object.values(es).filter(text => /benefici|cobr|aprobador|pagador/i.test(text))).toEqual([])
 })
 
 test('an email is checked on the device, and a changed one is refused with the reason', async ({ page }) => {

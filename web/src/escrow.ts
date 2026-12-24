@@ -22,6 +22,8 @@ const receipt = get<HTMLAnchorElement>('#receipt')
 let current: Found & {
   /** The people whose emails this browser can simulate. */
   plays: { approver: boolean, receiver: boolean }
+  /** It is the page of the payer, not the one of the receiver. */
+  paying: boolean
   /** The receiver wants another wallet than the one they named. */
   changing?: boolean
 } | undefined
@@ -89,7 +91,7 @@ function showLinks(id: string, details: Details, amount: string) {
 
 /** Shows an escrow and returns the title and introduction for the page. */
 function show(page: Page): [title: string, intro: string] {
-  const { id, record, details, plays, changing } = page
+  const { id, record, details, plays, paying, changing } = page
   const { escrow } = record
   const milestones = milestonesOf(page)
   const sum = (...states: State[]) => milestones.filter(({ state }) => states.includes(state)).reduce((all, { amount }) => all + amount, 0n)
@@ -99,7 +101,7 @@ function show(page: Page): [title: string, intro: string] {
     waiting + expired && t('{amount} in escrow', { amount: money(waiting + expired, escrow) }),
     refunded && t('{amount} refunded', { amount: money(refunded, escrow) }),
   ].filter(part => typeof part === 'string')
-  const busy = working() === id
+  const busy = working() === id && !paying
   const byEmail = escrow.receiver.tag === 'Email'
 
   get('#worth').textContent = money(paid + waiting + expired + refunded, escrow)
@@ -107,15 +109,17 @@ function show(page: Page): [title: string, intro: string] {
     : paid ? t('Paid') : refunded ? t('Refunded') : t('In escrow')
   get('#escrow-token').hidden = escrow.token === XLM
   get<HTMLAnchorElement>('#escrow-token a').href = `${explorer}/contract/${escrow.token}`
+  get('#escrow-payer').textContent = paying ? t('You') : shortKey(escrow.payer)
   showPerson(get('#escrow-approver'), details?.approver)
   if (byEmail) showPerson(get('#escrow-receiver'), details?.receiver)
   else showWallet(get('#escrow-receiver'), record.wallet)
   get('#escrow-wallet').parentElement!.hidden = !byEmail
+  get('#escrow-wallet').previousElementSibling!.textContent = paying || !details ? t('Their wallet') : t('Your wallet')
   showWallet(get('#escrow-wallet'), record.wallet)
   showLedger(page)
   get('#ledger').hidden = busy
   get('#proof').hidden = !busy
-  const collecting = !!details && waiting > 0n && !busy
+  const collecting = !!details && waiting > 0n && !busy && !paying
   const choosing = byEmail && (!record.wallet || !!changing)
   claim.hidden = !collecting || choosing
   choose.hidden = !collecting || !choosing
@@ -123,7 +127,7 @@ function show(page: Page): [title: string, intro: string] {
   get('#wallet-ways').hidden = get('#wallet-hint').hidden = !!myWallet()
   get('#simulated').hidden = !plays.approver || !milestones.some(({ state }) => state === 'open')
   get('#simulate-choice').parentElement!.hidden = !plays.receiver
-  get('#share').hidden = !collecting || !remembered().some(entry => entry.id === id && entry.mine)
+  get('#share').hidden = !paying || !details || !waiting
   if (details) showLinks(id, details, money(paid + waiting + expired + refunded, escrow))
   refund.hidden = !expired || busy
   get('#refund span').textContent = t('Refund {amount} to the payer', { amount: money(expired, escrow) })
@@ -131,8 +135,8 @@ function show(page: Page): [title: string, intro: string] {
 
   return [details?.name || t('Escrow'),
     !details && waiting ? t('This is what everyone can see on Stellar. To collect, ask the payer for the whole link.')
-      : waiting && !record.wallet ? t('The money is in escrow until {email} chooses a wallet.', { email: details!.receiver!.email })
-        : waiting ? milestones.length > 1 ? t('Each email releases its milestone to the receiver.') : t('This email releases the money to the receiver.')
+      : waiting && paying ? t('You pay. The money waits in escrow until the approver sends the email.')
+        : waiting ? record.wallet ? t('You receive this money. Each approval that arrives releases its part.') : t('You receive this money. Choose the wallet where you want it.')
           : expired ? t('The time to collect has passed. What is left can be refunded to the payer.')
             : refunded ? t('This escrow has ended.') : t('Everything was paid.')]
 }
@@ -144,20 +148,20 @@ const keysIn = async ({ email, keys }: Person, signers: bigint[], code: bigint) 
   (await publishedKeys(keys)).filter(({ hash }) => signers.includes(signerOf(email, hash, code)))
 
 /** Returns the title and introduction for the page, or undefined if there is no such escrow. */
-export async function openEscrow(id: string, packed?: string): Promise<[title: string, intro: string] | undefined> {
+export async function openEscrow(id: string, packed?: string, paying = false): Promise<[title: string, intro: string] | undefined> {
   const found = await findEscrow(id, packed)
   if (!found) return undefined
   const { record, details } = found
   const signers = signersOf(record)
   const canPlay = async (person: Person | undefined, signers: bigint[]) =>
     !!person && canSimulate(person.keys) && (await keysIn(person, signers, details!.code)).length > 0
-  current = { ...found, plays: { approver: await canPlay(details?.approver, signers.approver), receiver: await canPlay(details?.receiver, signers.receiver) } }
+  current = { ...found, paying, plays: { approver: await canPlay(details?.approver, signers.approver), receiver: await canPlay(details?.receiver, signers.receiver) } }
   result.hidden = true
   wallet.value ||= myWallet() ?? (hasTestWallet() ? (await testWallet()).address : '')
   updateSubject()
   const heading = show(current)
   get('#escrow-signer').textContent = ''
-  if (details && !(claim.hidden && choose.hidden)) showSigner(current, details)
+  if (details && milestonesOf(current).some(({ state }) => collectable(state))) showSigner(current, details)
   return heading
 }
 
@@ -292,6 +296,8 @@ async function take(raw: Uint8Array) {
     const transaction = await sendEmail(id, action, shown, proof, await fees)
     const words = done(transaction)
     setWorking()
+    // The person may have looked at another page of this escrow meanwhile.
+    if (current?.id === id) current.record = page.record
     if (!refresh(id)) return
     message(result, 'success', ...words)
     showReceipt(transaction)

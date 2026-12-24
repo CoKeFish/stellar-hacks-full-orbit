@@ -82,9 +82,9 @@
           <div>
             <h2>One email moves the money</h2>
             <ol class="story">
-              <li><span class="place" data-state="paid" aria-hidden="true">1</span><div><p>The payer</p><h3>Deposits in escrow</h3><p>They choose who approves, the exact subject and the last day.</p></div></li>
-              <li><span class="place" data-state="paid" aria-hidden="true">2</span><div><p>The approver</p><h3>Writes a normal email</h3><p>Their mail server already signs it. There is nothing to install.</p></div></li>
-              <li><span class="place" data-state="paid" aria-hidden="true">3</span><div><p>The receiver</p><h3>Drops it and gets paid</h3><p>The browser proves that the email is real without showing the message.</p></div></li>
+              <li><span class="place" data-state="paid" aria-hidden="true">1</span><div><p><b>The payer</b><span>, such as a client</span></p><h3>Deposits in escrow</h3><p>They write who approves, who receives and how much.</p></div></li>
+              <li><span class="place" data-state="paid" aria-hidden="true">2</span><div><p><b>The approver</b><span>, such as that same client or a supplier</span></p><h3>Sends one email</h3><p>Their link opens it already written. There is nothing to install.</p></div></li>
+              <li><span class="place" data-state="paid" aria-hidden="true">3</span><div><p><b>The receiver</b><span>, such as a designer</span></p><h3>Gets the money</h3><p>They drop the email on their link. The browser proves that it is real without showing the message.</p></div></li>
             </ol>
           </div>
           <div class="paper">
@@ -161,6 +161,11 @@
       <div id="app" hidden>
         <h1 id="title" tabindex="-1"></h1>
         <p class="lead" id="intro"></p>
+        <nav id="roles" aria-label="The page of each person" hidden>
+          <a data-role="deposit">The payer</a>
+          <a data-role="approve">The approver</a>
+          <a data-role="escrow">The receiver</a>
+        </nav>
         <article class="postcard" id="postcard">
           <div class="postage" aria-hidden="true"><div class="stamp"></div><svg viewBox="0 0 132 56"><use href="#waves"/></svg></div>
 
@@ -168,7 +173,7 @@
             <fieldset class="who">
               <legend>Who approves?</legend>
               <div id="by-address">
-                <p class="beside-stamp">They release the money with a normal email.</p>
+                <p class="beside-stamp">Their email releases the money. If you decide, write your own.</p>
                 <div class="order"><label class="cell"><span>Their email</span><input id="approver" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="dana@studio.example" aria-describedby="approver-note approver-error"></label></div>
                 <p class="note" id="approver-note" role="status"></p>
                 <p class="hint">Trying it alone? <button type="button" class="text-link" id="simulate-approver">Use a simulated approver</button></p>
@@ -199,7 +204,7 @@
               <div class="order">
                 <div class="cells">
                   <label class="cell"><span>What is it for?</span><input id="name" autocomplete="off" maxlength="60" placeholder="Bakery website"></label>
-                  <label class="cell"><span>Who gets paid? Their email or Stellar address</span><input id="receiver" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ana@mailbox.example" aria-describedby="receiver-note receiver-error receiver-hint"></label>
+                  <label class="cell"><span>Who receives the money? Email or Stellar address</span><input id="receiver" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ana@mailbox.example" aria-describedby="receiver-note receiver-error receiver-hint"></label>
                 </div>
                 <div class="columns" aria-hidden="true"><span></span><span>Exact subject of the email</span><span>Email due</span><span>XLM</span><span></span></div>
                 <ol id="milestones"></ol>
@@ -229,22 +234,29 @@
               <p id="worth-of"></p>
               <p class="hint" id="escrow-token" hidden>This is not XLM. It may be worthless: <a target="_blank" rel="noopener noreferrer">check the token</a> before you count on it.</p>
               <dl class="facts">
+                <div><dt>Payer</dt><dd id="escrow-payer"></dd></div>
                 <div><dt>Approver</dt><dd id="escrow-approver"></dd></div>
                 <div><dt>Receiver</dt><dd id="escrow-receiver"></dd></div>
-                <div><dt>Wallet</dt><dd id="escrow-wallet"></dd></div>
+                <div><dt></dt><dd id="escrow-wallet"></dd></div>
               </dl>
               <p class="seal" id="escrow-signer"></p>
-              <div class="share stacked" id="share" hidden>
-                <h2>Send the links</h2>
-                <p>For the receiver, to get paid</p>
-                <div><a class="secondary" id="send-receiver">Write the email</a><button type="button" class="secondary" id="copy-receiver">Copy link</button></div>
-                <p>For the approver, to release the money</p>
-                <div><a class="secondary" id="send-approver">Write the email</a><button type="button" class="secondary" id="copy-approver">Copy link</button></div>
-                <p class="hint">Without the link nobody can collect. Whoever has it can read the emails and subjects of this escrow, so share it only with the people involved.</p>
-              </div>
             </div>
             <div class="work">
               <ol class="order" id="ledger"></ol>
+              <div id="share" hidden>
+                <h2>Send each person their link</h2>
+                <ol class="order">
+                  <li class="row">
+                    <p><strong>The approver</strong><span class="status">Releases the money with an email that is already written</span></p>
+                    <div><a class="secondary" id="send-approver">Write the email</a><button type="button" class="secondary" id="copy-approver">Copy link</button></div>
+                  </li>
+                  <li class="row">
+                    <p><strong>The receiver</strong><span class="status">Chooses a wallet and gets the money</span></p>
+                    <div><a class="secondary" id="send-receiver">Write the email</a><button type="button" class="secondary" id="copy-receiver">Copy link</button></div>
+                  </li>
+                </ol>
+                <p class="hint">Without the link nobody can collect. Whoever has it can read the emails and subjects of this escrow, so share it only with the people involved.</p>
+              </div>
               <div id="proof" hidden>
                 <h2 id="proof-title"></h2>
                 <ol class="steps" id="steps">
@@ -262,7 +274,7 @@
                 </div>
               </div>
               <div id="choose" hidden>
-                <h2>Is this your email? Choose your wallet</h2>
+                <h2>Choose your wallet</h2>
                 <ol class="order">
                   <li class="row">
                     <span class="place" aria-hidden="true">1</span>
@@ -359,6 +371,7 @@
               <p class="worth" id="approval-amount"></p>
               <p>To approve</p>
               <dl class="facts">
+                <div><dt>Payer</dt><dd id="approval-payer"></dd></div>
                 <div><dt>Approver</dt><dd id="approval-from"></dd></div>
                 <div><dt>Receiver</dt><dd id="approval-to"></dd></div>
               </dl>
@@ -366,6 +379,7 @@
             <div class="work">
               <ol class="order" id="approvals"></ol>
               <p class="hint" id="approval-help">The email opens already written. Send it from the address of the approver, without changing the subject: that is what releases the money.</p>
+              <p class="hint" id="approval-simulated" hidden>This approver is simulated and has no mailbox. <a class="text-link">Simulate their email on the page of the receiver</a></p>
             </div>
           </section>
 
