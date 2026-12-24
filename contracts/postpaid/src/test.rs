@@ -11,7 +11,7 @@ use soroban_sdk::{
 use std::rc::Rc;
 
 use crate::{
-    Error, FIELD_ORDER, MAX_MILESTONES, Milestone, Outcome, Payment, Postpaid, PostpaidClient, Proof, Status,
+    CLOCK_SLACK, Error, FIELD_ORDER, Holder, Key, Link, MAX_KEYS, MAX_MILESTONES, Milestone, Outcome, Payment, Postpaid, PostpaidClient, Proof, Status,
     VerifyingKey, date,
 };
 
@@ -19,6 +19,10 @@ use crate::{
 const VK: &str = include_str!("../../../circuits/fixtures/verifying_key.json");
 const FLIGHT: &str = include_str!("../../../circuits/fixtures/flight.claim.json");
 const CONCERT: &str = include_str!("../../../circuits/fixtures/concert.claim.json");
+/// The owner of an email address chooses the wallet of the holder, and a second
+/// later another one.
+const WALLET: &str = include_str!("../../../circuits/fixtures/wallet.claim.json");
+const MOVED: &str = include_str!("../../../circuits/fixtures/moved.claim.json");
 
 fn json(s: &str) -> Value {
     serde_json::from_str(s).unwrap()
@@ -70,6 +74,11 @@ fn create_account(env: &Env, address: &Address) {
     env.host().add_ledger_entry(&Rc::new(key), &Rc::new(entry), None).unwrap();
 }
 
+fn wallet(holder: &Holder) -> Address {
+    let Holder::Wallet(wallet) = holder else { panic!("not a wallet") };
+    wallet.clone()
+}
+
 const AMOUNT: i128 = 50;
 const FUNDS: i128 = 120; // enough for two payments
 /// Time to collect after the last moment to send the email.
@@ -91,6 +100,14 @@ fn with(payment: &Payment, change: impl FnOnce(&mut Milestone)) -> Payment {
     change(&mut first);
     payment.milestones.set(0, first);
     payment
+}
+
+/// An email that links an address to a wallet, and the proof about it.
+struct Linking {
+    email: Bytes,
+    key: Key,
+    wallet: Address,
+    claim: Claim,
 }
 
 struct Setup {
@@ -134,12 +151,11 @@ impl Setup {
         let sent_at = v["sentAt"].as_u64().unwrap();
         let payment = Payment {
             payer: self.payer.clone(),
-            holder: Address::from_str(env, text(&v["claimant"])),
+            holder: Holder::Wallet(Address::from_str(env, text(&v["claimant"]))),
             token: self.token.address.clone(),
             name: String::from_str(env, "Trip"),
             sender: bytes(env, text(&v["sender"])),
-            key_name: String::from_str(env, text(&v["keyName"])),
-            sender_key_hash: u256(env, &v["senderKeyHash"]),
+            sender_key: self.key(&v),
             milestones: vec![
                 env,
                 Milestone {
@@ -150,19 +166,54 @@ impl Setup {
                 },
             ],
         };
+        (payment, self.proof(&v))
+    }
+
+    fn key(&self, v: &Value) -> Key {
+        Key { name: String::from_str(&self.env, text(&v["keyName"])), hash: u256(&self.env, &v["senderKeyHash"]) }
+    }
+
+    fn proof(&self, v: &Value) -> Claim {
+        let env = &self.env;
         let proof = Proof {
             a: g1(env, &v["proof"]["a"]),
             b: g2(env, &v["proof"]["b"]),
             c: g1(env, &v["proof"]["c"]),
         };
-        let date = bytes(env, text(&v["date"]));
-        (payment, Claim { nullifier: u256(env, &v["nullifier"]), date, sent_at, proof })
+        let (date, sent_at) = (bytes(env, text(&v["date"])), v["sentAt"].as_u64().unwrap());
+        Claim { nullifier: u256(env, &v["nullifier"]), date, sent_at, proof }
+    }
+
+    fn linking(&self, source: &str) -> Linking {
+        let v = json(source);
+        Linking {
+            email: bytes(&self.env, text(&v["sender"])),
+            key: self.key(&v),
+            wallet: Address::from_str(&self.env, text(&v["claimant"])),
+            claim: self.proof(&v),
+        }
+    }
+
+    fn link(&self, l: &Linking) -> Result<(), Error> {
+        let Claim { nullifier, date, proof, .. } = &l.claim;
+        match self.client.try_link(&l.email, &l.key.hash, &l.wallet, nullifier, date, proof) {
+            Ok(_) => Ok(()),
+            Err(error) => Err(error.unwrap()),
+        }
+    }
+
+    fn wallet_of(&self, email: &str, keys: &[&Key]) -> Option<Address> {
+        let mut hashes = Vec::new(&self.env);
+        for key in keys {
+            hashes.push_back(key.hash.clone());
+        }
+        self.client.wallet_of(&bytes(&self.env, email), &hashes).map(|link: Link| link.wallet)
     }
 
     /// Lets the holder receive the token, as a wallet does with a trustline.
-    fn accept_token(&self, holder: &Address) {
-        create_account(&self.env, holder);
-        self.asset().trust(holder);
+    fn accept_token(&self, holder: &Holder) {
+        create_account(&self.env, &wallet(holder));
+        self.asset().trust(&wallet(holder));
     }
 
     fn claim(&self, id: &BytesN<32>, c: &Claim) {
@@ -186,8 +237,8 @@ impl Setup {
     }
 
     /// Balances of the payer, the contract and `holder`.
-    fn balances(&self, holder: &Address) -> [i128; 3] {
-        [&self.payer, &self.client.address, holder].map(|a| self.token.balance(a))
+    fn balances(&self, holder: &Holder) -> [i128; 3] {
+        [&self.payer, &self.client.address, &wallet(holder)].map(|a| self.token.balance(a))
     }
 }
 
@@ -233,7 +284,7 @@ fn a_failed_payment_leaves_the_claim_open() {
 
     s.accept_token(&payment.holder);
     s.claim(&id, &c);
-    assert_eq!(s.token.balance(&payment.holder), AMOUNT);
+    assert_eq!(s.token.balance(&wallet(&payment.holder)), AMOUNT);
 }
 
 #[test]
@@ -400,8 +451,8 @@ fn a_proof_only_fits_its_own_payment() {
     let mismatched = [
         ("subject", Payment { milestones: other.milestones.clone(), ..payment.clone() }),
         ("sender", Payment { sender: other.sender.clone(), ..payment.clone() }),
-        ("key", Payment { sender_key_hash: other.sender_key_hash.clone(), ..payment.clone() }),
-        ("holder", Payment { holder: Address::generate(&s.env), ..payment.clone() }),
+        ("key", Payment { sender_key: other.sender_key.clone(), ..payment.clone() }),
+        ("holder", Payment { holder: Holder::Wallet(Address::generate(&s.env)), ..payment.clone() }),
     ];
     for (what, payment) in mismatched {
         s.asset().mint(&s.payer, &AMOUNT);
@@ -478,6 +529,123 @@ fn the_date_of_an_email_cannot_be_changed() {
     for unreadable in [with_date(""), with_date("tomorrow"), with_date(&"1".repeat(63)), padded] {
         assert_eq!(s.claim_error(&id, &unreadable), Error::InvalidDate);
     }
+}
+
+#[test]
+fn a_payment_to_an_email_waits_until_its_owner_chooses_a_wallet() {
+    let s = Setup::new();
+    let ana = s.linking(WALLET);
+    let (payment, c) = s.load(FLIGHT);
+    let to_wallet = payment.holder.clone();
+    assert!(wallet(&to_wallet) == ana.wallet);
+    s.accept_token(&to_wallet);
+    let keys = vec![&s.env, s.load(CONCERT).0.sender_key, ana.key.clone()];
+    let holder = Holder::Email(bytes(&s.env, "ana@mailbox.example"), keys);
+    let id = s.client.create(&Payment { holder, ..payment });
+
+    assert_eq!(s.claim_error(&id, &c), Error::NotLinked);
+    s.at(ana.claim.sent_at);
+    assert_eq!(s.link(&ana), Ok(()));
+    s.claim(&id, &c);
+    assert_eq!(s.balances(&to_wallet), [FUNDS - AMOUNT, 0, AMOUNT]);
+}
+
+#[test]
+fn a_payment_to_an_email_that_nobody_linked_goes_back() {
+    let s = Setup::new();
+    let ana = s.linking(WALLET);
+    let (payment, _) = s.load(FLIGHT);
+    let id = s.client.create(&Payment { holder: Holder::Email(ana.email, vec![&s.env, ana.key]), ..payment.clone() });
+    s.at(payment.milestones.get_unchecked(0).claim_by);
+    s.client.refund(&id, &0);
+    assert_eq!(s.token.balance(&s.payer), FUNDS);
+}
+
+#[test]
+fn only_a_newer_email_changes_the_wallet() {
+    let s = Setup::new();
+    let [first, second] = [WALLET, MOVED].map(|source| s.linking(source));
+    let (payment, c) = s.load(FLIGHT);
+    let holder = Holder::Email(first.email.clone(), vec![&s.env, first.key.clone()]);
+    let id = s.client.create(&Payment { holder, ..payment });
+    s.at(first.claim.sent_at);
+    let current = || s.wallet_of("ana@mailbox.example", &[&first.key]);
+    assert_eq!(current(), None);
+    assert_eq!(s.link(&first), Ok(()));
+    assert_eq!(current(), Some(first.wallet.clone()));
+    assert_eq!(s.link(&first), Err(Error::EmailTooEarly));
+
+    // The same address with other capitals is the same person.
+    assert!(first.email != second.email);
+    assert_eq!(s.link(&second), Ok(()));
+    assert_eq!(current(), Some(second.wallet));
+    assert_eq!(s.link(&first), Err(Error::EmailTooEarly));
+
+    // A proof for the old wallet is no longer good for a payment that waits.
+    assert_eq!(s.claim_error(&id, &c), Error::InvalidProof);
+}
+
+#[test]
+fn a_wallet_is_only_linked_by_an_email_that_names_it() {
+    let s = Setup::new();
+    let ana = || s.linking(WALLET);
+    s.at(ana().claim.sent_at);
+    let (other, approval) = s.load(CONCERT);
+    let forged = [
+        ("wallet", Linking { wallet: Address::generate(&s.env), ..ana() }),
+        ("email", Linking { email: bytes(&s.env, "bob@mailbox.example"), ..ana() }),
+        ("key", Linking { key: other.sender_key.clone(), ..ana() }),
+        ("subject", Linking { email: other.sender, key: other.sender_key, claim: approval, ..ana() }),
+        ("date", Linking { claim: Claim { date: bytes(&s.env, "Thu, 1 Jan 2026 00:00:00 +0000"), ..ana().claim }, ..ana() }),
+    ];
+    for (what, linking) in forged {
+        assert_eq!(s.link(&linking), Err(Error::InvalidProof), "{what}");
+    }
+    assert_eq!(s.link(&Linking { email: bytes(&s.env, &"x".repeat(94)), ..ana() }), Err(Error::InvalidSender));
+    assert_eq!(s.wallet_of("ana@mailbox.example", &[&ana().key]), None);
+}
+
+#[test]
+fn a_link_only_counts_for_the_key_that_signed_it() {
+    let s = Setup::new();
+    let ana = s.linking(WALLET);
+    s.at(ana.claim.sent_at);
+    assert_eq!(s.link(&ana), Ok(()));
+    // Anyone can sign as Ana with a key of their own, so the payer names the keys.
+    let genuine = s.load(CONCERT).0.sender_key;
+    assert_eq!(s.wallet_of("ana@mailbox.example", &[&genuine]), None);
+    assert_eq!(s.wallet_of("ANA@Mailbox.example", &[&genuine, &ana.key]), Some(ana.wallet));
+    assert_eq!(s.wallet_of("bob@mailbox.example", &[&ana.key]), None);
+    assert_eq!(s.wallet_of(&"x".repeat(94), &[&ana.key]), None);
+}
+
+#[test]
+fn an_email_from_the_future_does_not_link_a_wallet() {
+    let s = Setup::new();
+    let ana = s.linking(WALLET);
+    s.at(ana.claim.sent_at - CLOCK_SLACK - 1);
+    assert_eq!(s.link(&ana), Err(Error::EmailTooLate));
+    s.at(ana.claim.sent_at - CLOCK_SLACK);
+    assert_eq!(s.link(&ana), Ok(()));
+}
+
+#[test]
+fn a_payment_to_an_email_needs_an_address_and_some_keys() {
+    let s = Setup::new();
+    let (payment, _) = s.load(FLIGHT);
+    let keys = |count: u32| {
+        let mut keys = Vec::new(&s.env);
+        for _ in 0..count {
+            keys.push_back(payment.sender_key.clone());
+        }
+        keys
+    };
+    for (email, count) in [("", 1), (&"x".repeat(94), 1), ("ana@mailbox.example", 0), ("ana@mailbox.example", MAX_KEYS + 1)] {
+        let holder = Holder::Email(bytes(&s.env, email), keys(count));
+        assert_eq!(s.create_error(&Payment { holder, ..payment.clone() }), Error::InvalidHolder);
+    }
+    let holder = Holder::Email(bytes(&s.env, "ana@mailbox.example"), keys(MAX_KEYS));
+    s.client.create(&Payment { holder, ..payment });
 }
 
 #[test]

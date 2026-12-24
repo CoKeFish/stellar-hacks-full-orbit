@@ -2,7 +2,8 @@
 # Deploys to testnet and checks the full path with two independent payers, one
 # per example: each promises a payment with two milestones, an email sent
 # afterwards releases the first, and the second goes back to the payer.
-# Everything else must be rejected.
+# One pays a Stellar address and the other an email address, whose owner links
+# a wallet when the money is already waiting. Everything else must be rejected.
 # It signs and proves new example emails, so circuits/fixtures changes too.
 # Run inside the toolbox: docker compose run --rm tools scripts/testnet-check.sh
 set -euo pipefail
@@ -20,14 +21,19 @@ tx_of() { grep -oE 'Signing transaction: [0-9a-f]{64}' "$1" | tail -1 | cut -d' 
 call() { local who=$1; shift; stellar contract invoke --id "$ID" --source "$who" -- "$@"; }
 fail() { echo "FAIL $1"; [ -f "${2:-}" ] && tail -5 "$2"; return 1; }
 
+holder_of() { # case
+  if [ "$1" = concert ]; then # only an email address, and the key that signs for it
+    jq -c --arg email "$(hex "$(field wallet sender)")" '{Email:[$email,[{name:.keyName,hash:.senderKeyHash}]]}' "$FIX/wallet.claim.json"
+  else jq -nc --arg wallet "$HOLDER" '{Wallet:$wallet}'; fi
+}
 create() { # case, payer
   local now; now=$(date +%s)
   call "$2" create --payment "$(jq -c --arg payer "$(stellar keys address "$2")" --arg token "$TOKEN" \
     --arg name "Example: $1" --arg sender "$(hex "$(field "$1" sender)")" --arg amount "$AMOUNT" \
     --arg subject "$(hex "$(field "$1" subject)")" --arg other "$(hex "Something else")" \
-    --argjson late $((now + 604800)) --argjson soon $((now + REFUND_AFTER)) \
-    '{payer:$payer,holder:.claimant,token:$token,name:$name,sender:$sender,key_name:.keyName,
-      sender_key_hash:.senderKeyHash,milestones:[
+    --argjson holder "$(holder_of "$1")" --argjson late $((now + 604800)) --argjson soon $((now + REFUND_AFTER)) \
+    '{payer:$payer,holder:$holder,token:$token,name:$name,sender:$sender,
+      sender_key:{name:.keyName,hash:.senderKeyHash},milestones:[
         {amount:$amount,subject:$subject,email_by:$late,claim_by:$late},
         {amount:$amount,subject:$other,email_by:$soon,claim_by:$soon}]}' \
     "$FIX/$1.claim.json")" 2>>"$LOG/create-$1" | tr -d '"'
@@ -35,6 +41,10 @@ create() { # case, payer
 claim() { # case, payment, milestone, account that submits
   call "$4" claim --id "$2" --milestone "$3" --nullifier "$(field "$1" nullifier)" \
     --date "$(hex "$(field "$1" date)")" --proof "$(jq -c .proof "$FIX/$1.claim.json")"
+}
+link() { # case, account that submits
+  call "$2" link --email "$(hex "$(field "$1" sender)")" --key_hash "$(field "$1" senderKeyHash)" --wallet "$(field "$1" claimant)" \
+    --nullifier "$(field "$1" nullifier)" --date "$(hex "$(field "$1" date)")" --proof "$(jq -c .proof "$FIX/$1.claim.json")"
 }
 must_fail() { # expected error number, label, log, command...
   local code=$1 label=$2 log=$LOG/$3; shift 3
@@ -53,6 +63,12 @@ moved() { # transaction, recipient: did the contract send them the money?
 }
 promise() { # case, payer, account that submits the claim
   create "$1" "$2" >"$LOG/id-$1" || { fail "$1: create" "$LOG/create-$1"; return 1; }
+  if [ "$1" = concert ]; then
+    must_fail 18 "$1: claim before the receiver has a wallet" "unlinked-$1" claim "$1" "$(cat "$LOG/id-$1")" 0 "$3"
+    link wallet "$3" >"$LOG/link" 2>&1 || { fail "link" "$LOG/link"; return 1; }
+    echo "ok   $(field wallet sender) linked to a wallet, tx $(tx_of "$LOG/link")"
+    must_fail 14 "$1: the same link again" "relink-$1" link wallet "$3"
+  fi
   must_fail 14 "$1: email from before the payment" "old-$1" claim "$1" "$(cat "$LOG/id-$1")" 0 "$3"
 }
 check() { # case, payer, account that submits the claim
@@ -89,10 +105,13 @@ echo "contract $ID"
 # The holder submits one claim; the other is submitted for them by its payer.
 both() { "$1" flight payer1 holder & local a=$!; "$1" concert payer2 payer2 & local b=$!; wait "$a"; wait "$b"; }
 both promise
-(cd circuits && node scripts/make-email.mjs && node scripts/prove.mjs "$HOLDER") 2>"$LOG/prove" || { fail prove "$LOG/prove"; exit 1; }
+(cd circuits && node scripts/make-email.mjs "$HOLDER" "$(stellar keys address payer2)" flight concert \
+  && node scripts/prove.mjs "$HOLDER" flight concert) 2>"$LOG/prove" || { fail prove "$LOG/prove"; exit 1; }
 both check
 
 jq -n --arg id "$ID" --arg wasm "$(sha256sum "$WASM" | cut -d' ' -f1)" --arg amount "$AMOUNT" \
   --slurpfile f "$LOG/flight.json" --slurpfile c "$LOG/concert.json" \
-  '{network:"testnet",contract:$id,wasm_sha256:$wasm,token:"native",amount:$amount,claims:{flight:$f[0],concert:$c[0]}}' \
+  --arg email "$(field wallet sender)" --arg wallet "$HOLDER" --arg link "$(tx_of "$LOG/link")" \
+  '{network:"testnet",contract:$id,wasm_sha256:$wasm,token:"native",amount:$amount,claims:{flight:$f[0],concert:$c[0]},
+    link:{email:$email,wallet:$wallet,transaction:$link}}' \
   | tee deployments/testnet.json

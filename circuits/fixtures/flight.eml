@@ -2,16 +2,16 @@ DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
  d=regional-air.example; q=dns/txt; s=test;
  bh=7/nJulYtmeq4oKBQbUcS++q8hP5MhYBdVBWP9pEogTk=;
  h=from:subject:date:message-id:to:mime-version:content-type:content-transfer-encoding;
- b=dBmrBQwbDLkl7/lRyBM47dpkXpeEm7d9OAXicYR21bYswaaIFx9weYWLR/bMWefNMRY3Q/mtN
- NXk+K8qPqOYxaieZqDPuiCK/mwEqM+B6XuN+NO0pZavhuHqH4+8LbyaTvq2QoeevutK5lvrUzyq
- KS26H3UiONUdPDRRZvA6rHP7kuQun5YWSAdVAWaDDUvTMTZoSh72ff639JU+e6MbVCJ42ZjwTKK
- q03qy/ACUKEupdT9fgdA3nly1OdWPkvwrIQLEpsv/qx5AVWmiZXu1zTUo8sZwWvqauCIjUiusNP
- fw0Bao38eHzzGWPtk2Ex/p120JE/vvEH1j7Qnc5AgXAw==
+ b=DUHQPL9XCJuZij5pjOJldp9xOoBnFI7B9HaC7GZ5+TjF+lHnRiX/0lZl0TLCifobR6IGufvzr
+ tLMSzZDOboXealIS4tRw0SXQvb6yZamDqomO/ZRQhOBXifNJt1afOka3G5laScqvxxLeVp5/64Z
+ +u2YmA2Sgky1QuG41Wx4nnc3bVwcEjTz96KYHEX07kL50TSF/zNsLVturxEhkLkTZz4OVtZzuHb
+ Hd/tdL51vTKurIjRS1Ri2QCWLcBiNrrWjCXi5sRiV3zm4sSXN6URJCMvnpjFA4Uu0koZAqGanCo
+ +Fdjq/hBCUe6YJuAHt03j89nPRed6FDZbDLBvgYnOP1A==
 From: Regional Air <alerts@regional-air.example>
 To: Customer <customer@mail.example>
 Subject: Your flight WR123 on 2026-12-28 has been cancelled
 Message-ID: <flight-0001@regional-air.example>
-Date: Thu, 24 Dec 2026 17:37:15 +0000
+Date: Thu, 24 Dec 2026 19:05:30 +0000
 Content-Transfer-Encoding: 7bit
 MIME-Version: 1.0
 Content-Type: text/plain; charset=utf-8

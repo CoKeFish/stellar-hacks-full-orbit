@@ -12,6 +12,10 @@ const MAX_DATE = 62
 const LIMB_BITS = 121n
 const LIMBS = 17
 
+/** The subject that links an email address to a wallet, as the contract has it. */
+export const LINK_SUBJECT = 'Send my Postpaid money to '
+export const linkedWallet = (subject: string) => subject.startsWith(LINK_SUBJECT) ? subject.slice(LINK_SUBJECT.length) : undefined
+
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
 
 /** Returns the TXT records published under a DNS name. */

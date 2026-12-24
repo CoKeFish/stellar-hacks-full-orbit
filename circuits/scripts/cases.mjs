@@ -15,6 +15,19 @@ export const CASES = {
     subject: 'Cancelled: Aurora Tour, Bogota, 2027-02-14',
     body: 'We regret to inform you that Aurora Tour in Bogota will not take place.',
   },
+  // The owner of an email address chooses a wallet, and later another one.
+  wallet: {
+    domain: 'mailbox.example',
+    from: 'Ana Ruiz <Ana@mailbox.example>',
+    wallet: 0,
+    body: 'This is my wallet.',
+  },
+  moved: {
+    domain: 'mailbox.example',
+    from: 'Ana Ruiz <ana@mailbox.example>',
+    wallet: 1,
+    body: 'I have a new wallet.',
+  },
 };
 
 const fixture = (name) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url));

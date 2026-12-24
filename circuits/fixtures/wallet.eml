@@ -1,0 +1,19 @@
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=mailbox.example;
+ q=dns/txt; s=test; bh=6pM9TglfwSra8q2npx0heG+jk7/ZGpW4G38euyp/yOs=;
+ h=from:subject:date:message-id:to:mime-version:content-type:content-transfer-encoding;
+ b=msAKn1ScNiyevwg3wS1l4MEFXwcGhdn3a5wfYGUn5vxsDA7y1Xwz2rH+j6v1OIg3SfakVg+oW
+ QANXpQfJn1K21JisYag7pSHPVB45c73oD3sFtMS5kNdoX45o1+VISZwSxqnX6jyBLMEFSdgXIz5
+ 9qH98cTpqex4d/yMn/VBcJaovi+RtdRSHgRscDCNhKNOsAReI7E4LqoRZFZZdwd7/hH0SP1Ygjy
+ Jbwp6DLzrSx6VxvfyvL4xOgEcJQrm+yx31NndbRjgI0/DKDHL5Ddi2rshOX2nz40ujyopDh9XLt
+ J1J0earo0tzXUL2x+cI/IhQxoXyAqzJO0AuGD6pUAuug==
+From: Ana Ruiz <Ana@mailbox.example>
+To: Customer <customer@mail.example>
+Subject: Send my Postpaid money to
+ GDGSG5JMQI2NCLLKHSRBU7WESDCO4ZSTCOWKKAS3E335ADFBAOVDF7ES
+Message-ID: <wallet-0001@mailbox.example>
+Date: Thu, 24 Dec 2026 19:01:55 +0000
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+This is my wallet.

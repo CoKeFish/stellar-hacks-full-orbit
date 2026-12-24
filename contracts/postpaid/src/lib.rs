@@ -9,6 +9,10 @@
 //! holder proves in zero knowledge that its email was sent after the promise.
 //! If nobody does in time, that part goes back to the payer.
 //!
+//! The holder can be a Stellar address or just an email address. The owner of an
+//! email address chooses its wallet by sending an email that names it, proved in
+//! the same way. The money can wait in the contract before they have a wallet.
+//!
 //! There is no admin: nobody can change a payment or move its money elsewhere.
 
 mod date;
@@ -28,6 +32,15 @@ const CHUNK_LEN: u32 = 31;
 const SUBJECT_CHUNKS: u32 = 4;
 const SENDER_CHUNKS: u32 = 3;
 const DATE_CHUNKS: u32 = 2;
+
+/// The Subject that links an email address to a wallet: this and the address of
+/// the wallet. It says what it does, because sending it is the authorization.
+const LINK_SUBJECT: &[u8] = b"Send my Postpaid money to ";
+/// How far ahead of the ledger the clock of a mail server can be. Without a
+/// limit, one email from the future would block every later change of wallet.
+const CLOCK_SLACK: u64 = 86_400;
+/// A mail service has a few keys at a time, and any of them can sign.
+const MAX_KEYS: u32 = 8;
 
 /// Every claim writes the whole record again, so it has to stay small.
 const MAX_MILESTONES: u32 = 20;
@@ -62,6 +75,39 @@ pub enum Error {
     EmailTooLate = 15,
     /// None, or more than `MAX_MILESTONES`.
     InvalidMilestones = 16,
+    /// An email address that is empty or too long, or without one to `MAX_KEYS` keys.
+    InvalidHolder = 17,
+    /// The owner of the email address has not chosen a wallet yet.
+    NotLinked = 18,
+}
+
+/// A DKIM key.
+#[contracttype]
+#[derive(Clone)]
+pub struct Key {
+    /// Where it is published: `<selector>._domainkey.<domain>`. The contract
+    /// cannot read DNS. This lets the people involved check the hash.
+    pub name: String,
+    pub hash: U256,
+}
+
+/// Who gets the money.
+#[contracttype]
+#[derive(Clone)]
+pub enum Holder {
+    Wallet(Address),
+    /// The owner of this email address, and the keys that can sign for it.
+    /// Resolved when a milestone is paid, so it follows a change of wallet.
+    Email(Bytes, Vec<Key>),
+}
+
+/// The wallet that the owner of an email address chose.
+#[contracttype]
+#[derive(Clone)]
+pub struct Link {
+    pub wallet: Address,
+    /// Date of the email that chose it.
+    pub sent_at: u64,
 }
 
 /// A part of the money, and what releases it.
@@ -83,16 +129,13 @@ pub struct Milestone {
 #[derive(Clone)]
 pub struct Payment {
     pub payer: Address,
-    pub holder: Address,
+    pub holder: Holder,
     pub token: Address,
     /// What the payer calls it. Only for people to read.
     pub name: String,
     /// Address in the From header, byte for byte.
     pub sender: Bytes,
-    /// Where the sender publishes its key: `<selector>._domainkey.<domain>`.
-    /// The contract cannot read DNS. This lets the holder check the hash.
-    pub key_name: String,
-    pub sender_key_hash: U256,
+    pub sender_key: Key,
     pub milestones: Vec<Milestone>,
 }
 
@@ -134,6 +177,10 @@ enum DataKey {
     /// because anyone can be one: with a shared list, a stranger could copy a
     /// proof into a worthless payment of their own and burn the holder's email.
     UsedEmail(Address, U256),
+    /// By email address and key hash. The key is part of it because anyone can
+    /// sign as any address with a key of their own: whoever pays decides which
+    /// keys are genuine.
+    Link(Bytes, U256),
 }
 
 #[contractevent]
@@ -142,15 +189,23 @@ pub struct Created {
     pub id: BytesN<32>,
     #[topic]
     pub payer: Address,
-    #[topic]
-    pub holder: Address,
+    pub holder: Holder,
 }
 
 #[contractevent]
 pub struct Claimed {
     #[topic]
     pub id: BytesN<32>,
+    #[topic]
+    pub wallet: Address,
     pub milestone: u32,
+}
+
+#[contractevent]
+pub struct Linked {
+    #[topic]
+    pub wallet: Address,
+    pub email: Bytes,
 }
 
 #[contractevent]
@@ -176,6 +231,11 @@ impl Postpaid {
         payment.payer.require_auth();
         if payment.sender.is_empty() || payment.sender.len() > CHUNK_LEN * SENDER_CHUNKS {
             return Err(Error::InvalidSender);
+        }
+        if let Holder::Email(email, keys) = &payment.holder {
+            if email.is_empty() || email.len() > CHUNK_LEN * SENDER_CHUNKS || keys.is_empty() || keys.len() > MAX_KEYS {
+                return Err(Error::InvalidHolder);
+            }
         }
         let created_at = env.ledger().timestamp();
         let total = check_milestones(&payment.milestones, created_at)?;
@@ -218,6 +278,12 @@ impl Postpaid {
         if nullifier >= U256::from_be_bytes(&env, &Bytes::from_array(&env, &FIELD_ORDER)) {
             return Err(Error::InvalidNullifier);
         }
+        let wallet = match &payment.holder {
+            Holder::Wallet(wallet) => wallet.clone(),
+            Holder::Email(email, keys) => {
+                newest_link(&env, email, keys.iter().map(|key| key.hash)).ok_or(Error::NotLinked)?.wallet
+            }
+        };
         let sent_at = read_date(&date)?;
         if sent_at < record.created_at {
             return Err(Error::EmailTooEarly);
@@ -230,26 +296,54 @@ impl Postpaid {
             return Err(Error::EmailAlreadyUsed);
         }
 
-        // The contract builds every public signal itself, in the order the
-        // circuit declares them. Only the nullifier and the date come from outside.
-        let mut public = Vec::new(&env);
-        public.push_back(Bn254Fr::from_u256(payment.sender_key_hash.clone()));
-        public.push_back(Bn254Fr::from_u256(nullifier));
-        push_text(&env, &terms.subject, SUBJECT_CHUNKS, &mut public);
-        push_text(&env, &payment.sender, SENDER_CHUNKS, &mut public);
-        push_text(&env, &date, DATE_CHUNKS, &mut public);
-        public.push_back(claimant_signal(&env, &payment.holder));
-
-        let vk: VerifyingKey = env.storage().instance().get(&DataKey::VerifyingKey).unwrap();
-        if !groth16::verify(&env, &vk, &proof, &public) {
-            return Err(Error::InvalidProof);
-        }
+        let email = Email { sender: &payment.sender, key_hash: &payment.sender_key.hash, subject: &terms.subject, date: &date };
+        check_proof(&env, email, nullifier, &wallet, &proof)?;
 
         env.storage().persistent().set(&used, &id);
-        let holder = payment.holder.clone();
-        settle(&env, &id, milestone, record, Status::Paid, &holder);
-        Claimed { id, milestone }.publish(&env);
+        settle(&env, &id, milestone, record, Status::Paid, &wallet);
+        Claimed { id, wallet, milestone }.publish(&env);
         Ok(())
+    }
+
+    /// Links an email address to a wallet, so the payments to that address go
+    /// there. The proof is about an email sent from it, whose Subject is
+    /// `LINK_SUBJECT` and the wallet. A newer email replaces the wallet.
+    ///
+    /// Anyone may submit it, because the email itself names the wallet.
+    pub fn link(
+        env: Env,
+        email: Bytes,
+        key_hash: U256,
+        wallet: Address,
+        nullifier: U256,
+        date: Bytes,
+        proof: Proof,
+    ) -> Result<(), Error> {
+        let sent_at = read_date(&date)?;
+        if sent_at > env.ledger().timestamp().saturating_add(CLOCK_SLACK) {
+            return Err(Error::EmailTooLate);
+        }
+        let key = DataKey::Link(lowercase(&env, &email).ok_or(Error::InvalidSender)?, key_hash.clone());
+        let last: Option<Link> = env.storage().persistent().get(&key);
+        // An old email cannot bring back a wallet that its owner replaced.
+        if last.is_some_and(|last| sent_at <= last.sent_at) {
+            return Err(Error::EmailTooEarly);
+        }
+        let mut subject = Bytes::from_slice(&env, LINK_SUBJECT);
+        subject.append(&wallet.to_string().to_bytes());
+        let signed = Email { sender: &email, key_hash: &key_hash, subject: &subject, date: &date };
+        check_proof(&env, signed, nullifier, &wallet, &proof)?;
+
+        env.storage().persistent().set(&key, &Link { wallet: wallet.clone(), sent_at });
+        Linked { wallet, email }.publish(&env);
+        Ok(())
+    }
+
+    /// The wallet linked to an email address by an email signed with any of
+    /// these keys. The caller answers for the keys: they must be the ones that
+    /// the domain of the address publishes.
+    pub fn wallet_of(env: Env, email: Bytes, key_hashes: Vec<U256>) -> Option<Link> {
+        newest_link(&env, &email, key_hashes.iter())
     }
 
     /// Returns an expired milestone to the payer. Anyone may call it.
@@ -317,6 +411,44 @@ fn settle(env: &Env, id: &BytesN<32>, milestone: u32, mut record: Record, status
     TokenClient::new(env, &token).transfer(&env.current_contract_address(), to, &amount);
 }
 
+fn newest_link(env: &Env, email: &Bytes, key_hashes: impl Iterator<Item = U256>) -> Option<Link> {
+    let email = lowercase(env, email)?;
+    key_hashes
+        .filter_map(|hash| env.storage().persistent().get(&DataKey::Link(email.clone(), hash)))
+        .max_by_key(|link: &Link| link.sent_at)
+}
+
+/// People do not type capitals as their mail server does. None if it is too long.
+fn lowercase(env: &Env, email: &Bytes) -> Option<Bytes> {
+    let mut text = [0u8; (CHUNK_LEN * SENDER_CHUNKS) as usize];
+    let text = text.get_mut(..email.len() as usize)?;
+    email.copy_into_slice(text);
+    text.make_ascii_lowercase();
+    Some(Bytes::from_slice(env, text))
+}
+
+/// What a proof says about an email.
+struct Email<'a> {
+    sender: &'a Bytes,
+    key_hash: &'a U256,
+    subject: &'a Bytes,
+    date: &'a Bytes,
+}
+
+/// Checks that such an email exists and that the proof was made for `claimant`.
+fn check_proof(env: &Env, email: Email, nullifier: U256, claimant: &Address, proof: &Proof) -> Result<(), Error> {
+    // In the order the circuit declares them.
+    let mut public = Vec::new(env);
+    public.push_back(Bn254Fr::from_u256(email.key_hash.clone()));
+    public.push_back(Bn254Fr::from_u256(nullifier));
+    push_text(env, email.subject, SUBJECT_CHUNKS, &mut public);
+    push_text(env, email.sender, SENDER_CHUNKS, &mut public);
+    push_text(env, email.date, DATE_CHUNKS, &mut public);
+    public.push_back(claimant_signal(env, claimant));
+    let vk: VerifyingKey = env.storage().instance().get(&DataKey::VerifyingKey).unwrap();
+    if groth16::verify(env, &vk, proof, &public) { Ok(()) } else { Err(Error::InvalidProof) }
+}
+
 fn read_date(date: &Bytes) -> Result<u64, Error> {
     let mut text = [0u8; date::MAX_LEN];
     let text = text.get_mut(..date.len() as usize).ok_or(Error::InvalidDate)?;
@@ -338,8 +470,8 @@ fn push_text(env: &Env, text: &Bytes, chunks: u32, out: &mut Vec<Bn254Fr>) {
 }
 
 /// First 31 bytes of the address hash, so it always fits in the field.
-fn claimant_signal(env: &Env, holder: &Address) -> Bn254Fr {
-    let hash = env.crypto().sha256(&holder.to_xdr(env)).to_array();
+fn claimant_signal(env: &Env, claimant: &Address) -> Bn254Fr {
+    let hash = env.crypto().sha256(&claimant.to_xdr(env)).to_array();
     let mut be = [0u8; 32];
     be[1..].copy_from_slice(&hash[..31]);
     Bn254Fr::from_bytes(BytesN::from_array(env, &be))
