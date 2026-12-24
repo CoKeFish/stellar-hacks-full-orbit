@@ -1,17 +1,24 @@
 import { newCode, pack, signerOf, subjectHash, type Details } from './details'
 import { depositLink, emailDrop, forget, formatAmount, formatDate, get, message, myWallet, parseAmount, remember, shortKey, showAddress } from './dom'
+import { showFileHelp } from './files'
 import { localize, t, translate } from './i18n'
 import { decodeWords, domainOf, isSimulated, keyHash, MAX_SUBJECT, readEmail, signsForItself, SIMULATED, type SignedEmail } from './mail'
-import { passkeyWallet } from './passkey'
+import { hasPasskeys, passkeyWallet } from './passkey'
 import { approverNote, findApprover, findReceiver, receiverNote, type Mailbox } from './people'
 import { balanceOf, depositEscrow, getEscrow, MAX_MILESTONES, testWallet, varial, type Wallet } from './stellar'
 import { getWallet } from './wallet'
 
-// The payer's page: who approves, who gets paid, what for, and one signature.
+// The payer's form, one question at a time: who, how much and until when, and
+// one signature.
 const name = get<HTMLInputElement>('#name')
 const list = get('#milestones')
 const deposit = get<HTMLButtonElement>('#deposit')
-const wallets = get<HTMLDialogElement>('#wallets')
+const stages = [...document.querySelectorAll<HTMLElement>('[data-stage]')]
+const marks = [...document.querySelectorAll<HTMLButtonElement>('#stages button')]
+const REVIEW = 2
+let stage = 0
+/** The form of the demo comes filled in and pays with a test wallet. */
+let demo: boolean | undefined
 const result = get('#deposit-result')
 /** An email from the approver, for the services whose keys cannot be found from an address. */
 let sample: SignedEmail | undefined
@@ -127,14 +134,25 @@ function addMilestone() {
   row.querySelector('.remove')!.addEventListener('click', () => {
     if (given?.field === subject) given = undefined
     row.remove()
-    rows().at(-1)!.subject.focus()
+    rows().at(-1)!.amount.focus()
     update()
   })
   return subject
 }
 get('#add').addEventListener('click', () => {
-  addMilestone().focus()
+  addMilestone()
+  rows().at(-1)!.amount.focus()
   update()
+})
+/** The app writes the subjects. They only show when somebody wants another. */
+function showSubjects(open: boolean) {
+  list.classList.toggle('subjects', open)
+  get('#subject-help').hidden = !open
+  get('#edit-subjects').hidden = open
+}
+get('#edit-subjects').addEventListener('click', () => {
+  showSubjects(true)
+  rows()[0].subject.focus()
 })
 
 /**
@@ -147,21 +165,57 @@ function propose() {
 }
 function reset(milestones = 1) {
   edited = false
+  showSubjects(false)
   list.replaceChildren()
   addMilestone().value = propose()
   while (list.children.length < milestones) addMilestone()
 }
 
-export function openDeposit(milestones: boolean) {
+const chosen = (who: string) => get<HTMLInputElement>(`#who [value=${who}]`)
+/** Empties the form, or writes the example of the demo. */
+function start() {
+  if (sample) useSample()
+  reset()
+  chosen(demo ? 'other' : 'me').checked = true
+  name.value = demo ? t('Bakery website') : ''
+  approver.set(demo ? addressOf(SIMULATED.approver) : '')
+  receiver.set(demo ? addressOf(SIMULATED.receiver) : '')
+  if (demo) rows()[0].amount.value = '100'
+  edited = demo === true
+  go(0)
+}
+
+export function openDeposit(milestones: boolean, simulated: boolean) {
+  if (demo !== simulated) {
+    demo = simulated
+    start()
+  }
   if (!edited && !sample) reset(milestones ? 3 : 1)
   result.hidden = true
   showSigner()
-  update()
+  go(stage)
   for (const person of [approver, receiver]) { // the notes are in the language of their moment
     person.clear()
     person.lookUp()
   }
 }
+
+/** Shows one step of the form. The ones before it stay a click away. */
+function go(next: number) {
+  stage = next
+  for (const [i, part] of stages.entries()) part.hidden = i !== stage
+  for (const [i, mark] of marks.entries()) {
+    mark.disabled = i >= stage
+    mark.parentElement!.dataset.state = i < stage ? 'done' : i === stage ? 'current' : 'next'
+    if (i === stage) mark.ariaCurrent = 'step'
+    else mark.removeAttribute('aria-current')
+  }
+  get('#back').hidden = !stage
+  update()
+  describeWallet()
+}
+for (const [i, mark] of marks.entries()) mark.addEventListener('click', () => go(i))
+get('#back').addEventListener('click', () => go(stage - 1))
 
 function showSigner() {
   if (!sample) return
@@ -190,7 +244,6 @@ function suggest(subject: string) {
 function useSample(next?: SignedEmail) {
   sample = next
   get('#by-address').hidden = !!next
-  get('#sample-help').hidden = !!next
   get('#by-sample').hidden = !next
   approver.error.textContent = ''
   if (given) {
@@ -202,6 +255,7 @@ function useSample(next?: SignedEmail) {
     if (written && !next) suggest(proposed)
   }
   if (next) {
+    showSubjects(true)
     showAddress(get('#sample-sender'), next.sender)
     showSigner()
     suggest(next.subject)
@@ -212,19 +266,15 @@ function useSample(next?: SignedEmail) {
 async function open(raw: Uint8Array) {
   try {
     useSample(await readEmail(raw))
-    rows()[0].subject.focus()
   } catch (reason) {
     approver.error.textContent = translate(reason instanceof Error ? reason.message : String(reason))
   }
 }
-emailDrop(get<HTMLButtonElement>('#sample'), get<HTMLInputElement>('#sample-file'), open)
+emailDrop([get('#sample')], get<HTMLInputElement>('#sample-file'), open)
 get('#other-approver').addEventListener('click', () => {
   useSample()
   approver.input.focus()
 })
-get('#simulate-approver').addEventListener('click', () => approver.set(addressOf(SIMULATED.approver)))
-get('#simulate-receiver').addEventListener('click', () => receiver.set(addressOf(SIMULATED.receiver)))
-
 /** What will happen, in words. What is missing shows as a blank. */
 function summary() {
   const all = rows()
@@ -246,31 +296,25 @@ function update() {
   const all = rows()
   for (const [index, { row }] of all.entries()) row.querySelector('.place')!.textContent = String(index + 1)
   get<HTMLButtonElement>('#add').disabled = all.length >= MAX_MILESTONES
+  get('#add span').textContent = all.length > 1 ? t('Add a milestone') : t('Split it into milestones')
+  get('#total-line').hidden = all.length === 1
+  get('#approver-label').textContent = chosen('me').checked ? t('Your email') : t('Their email')
+  // Only a few mail services need more than the address.
+  get('#sample-help').hidden = !!sample || !approver.problem() || !/@/.test(approver.input.value)
+  showFileHelp(get('#sample-help'), approver.input.value)
   const vague = all.some(({ subject }) => subject.value && !/\d/.test(subject.value))
   get('#subject-hint').textContent = [
     all[0]?.subject.readOnly && t('The first subject has accents or symbols, so the escrow needs exactly that one.'),
     vague && t('Better with a reference that only this job has, such as an invoice number. Any email from this person with the same subject can release the money.'),
   ].filter(Boolean).join(' ')
   get('#total').textContent = `${formatAmount(total())} XLM`
-  get('#summary').textContent = summary()
-  get('#deposit span').textContent = total() ? t('Deposit {amount} XLM', { amount: formatAmount(total()) }) : t('Deposit')
+  for (const agreement of document.querySelectorAll('.agreement')) agreement.textContent = summary()
+  if (!deposit.disabled) showAction()
 }
 get('#deposit-form').addEventListener('input', () => {
   edited = true
   result.hidden = true
   update()
-})
-
-get('#pay-myself').addEventListener('click', async ({ currentTarget }) => {
-  const button = currentTarget as HTMLButtonElement
-  button.disabled = true
-  receiver.error.textContent = ''
-  try {
-    await receiver.set((await testWallet()).address)
-  } catch {
-    receiver.error.textContent = t('Could not create a test address. Check your connection and try again.')
-  }
-  button.disabled = false
 })
 
 function subjectProblem(row: Row) {
@@ -282,17 +326,17 @@ function subjectProblem(row: Row) {
   return ''
 }
 
-/** Shows every problem and moves to the first one. */
+/** Shows every problem of this step and moves to the first one. */
 function validate() {
-  const checks: [HTMLElement, Element, string][] = [
+  const checks: [HTMLElement, Element, string][] = stage === 0 ? [
+    [receiver.input, receiver.error, receiver.found() ? '' : receiver.problem() ?? t('Write who receives the money.')],
     [approver.input, approver.error, approves() ? '' : approver.problem() ?? t('Write the email of who approves.')],
-    [receiver.input, receiver.error, receiver.found() ? '' : receiver.problem() ?? t('Write who gets paid.')],
-    ...rows().flatMap((row): typeof checks => [
-      [row.subject, row.error, subjectProblem(row)],
-      [row.due, row.error, emailBy(row) * 1000 > Date.now() ? '' : t('Choose a future date.')],
-      [row.amount, row.error, parseAmount(row.amount.value) ? '' : t('Write an amount above zero, such as 12.5.')],
-    ]),
-  ]
+  ] : rows().flatMap((row): typeof checks => [
+    [row.subject, row.error, subjectProblem(row)],
+    [row.amount, row.error, parseAmount(row.amount.value) ? '' : t('Write an amount above zero, such as 12.5.')],
+    [row.due, row.error, emailBy(row) * 1000 > Date.now() ? '' : t('Choose a future date.')],
+  ])
+  if (stage === 1 && rows().some(subjectProblem)) showSubjects(true)
   for (const output of new Set(checks.map(([, output]) => output))) {
     output.textContent = checks.filter(check => check[1] === output).map(([, , text]) => text).filter(Boolean).join(' ')
   }
@@ -308,41 +352,64 @@ function busy(text?: string) {
   else update()
 }
 
+const walletStatus = get('#wallets-status')
+/** What the button of the last step does: a first tap may have to create the wallet. */
+const way = () => demo ? 'test' : myWallet() ? 'passkey' : hasPasskeys() ? 'create' : 'varial'
+function showAction() {
+  const review = stage === REVIEW
+  get('#deposit span').textContent = !review ? t('Continue')
+    : way() === 'create' ? t('Create my wallet') : way() === 'varial' ? t('Pay with Varial')
+      : t('Deposit {amount} XLM', { amount: formatAmount(total()) })
+  get('#find-passkey').hidden = !review || way() !== 'create'
+  get('#use-varial').hidden = !review || way() === 'test' || way() === 'varial'
+}
+/** Says where the money comes from. */
+async function describeWallet() {
+  if (stage !== REVIEW) return
+  const address = myWallet()
+  walletStatus.textContent = {
+    test: () => t('The demo pays with test money.'),
+    passkey: () => t('From your wallet {wallet}.', { wallet: shortKey(address!) }),
+    create: () => t('To pay, create a wallet with your fingerprint or face. Nothing to install.'),
+    varial: () => t('This browser cannot use fingerprints or faces.'),
+  }[way()]()
+  if (way() !== 'passkey') return
+  const balance = await balanceOf(address!).catch(() => undefined)
+  if (balance !== undefined) walletStatus.textContent = t('From your wallet {wallet}, which has {amount} XLM.', { wallet: shortKey(address!), amount: formatAmount(balance) })
+}
+
 get('#deposit-form').addEventListener('submit', async event => {
   event.preventDefault()
-  await Promise.all([approver.lookUp(), receiver.lookUp()])
-  if (!validate()) return
-  get('#wallets-title').textContent = t('Deposit {amount} XLM', { amount: formatAmount(total()) })
-  walletStatus.textContent = ''
-  describeWallet()
-  wallets.showModal()
-})
-
-const usePasskey = get<HTMLButtonElement>('#use-passkey')
-const walletStatus = get('#wallets-status')
-/** The wallet that opens with a fingerprint: what tapping it does now. */
-async function describeWallet() {
-  const address = myWallet()
-  const words = usePasskey.querySelector('span')!
-  get('#find-passkey').hidden = !!address
-  if (!address) return void (words.textContent = t('Creates your wallet in seconds, with test XLM. Nothing to install.'))
-  words.textContent = t('Pay with your wallet {wallet}.', { wallet: shortKey(address) })
-  const balance = await balanceOf(address).catch(() => undefined)
-  if (balance !== undefined) words.textContent = t('Pay with your wallet {wallet}. It has {amount} XLM.', { wallet: shortKey(address), amount: formatAmount(balance) })
-}
-usePasskey.addEventListener('click', async () => {
-  if (myWallet()) return pay(passkeyWallet, t('Confirm with your fingerprint or face…'))
-  if (!(await getWallet(usePasskey, walletStatus, 'create', true))) return
-  // The device only asks for a fingerprint right after a tap.
-  walletStatus.textContent = t('Your wallet is ready. Tap it again to deposit.')
-  await describeWallet()
+  if (deposit.disabled) return
+  if (stage < REVIEW) {
+    busy(t('Checking…'))
+    await Promise.all([approver.lookUp(), receiver.lookUp()])
+    busy()
+    if (validate()) {
+      go(stage + 1)
+      stages[stage].querySelector('input')?.focus()
+    }
+    return
+  }
+  switch (way()) {
+    case 'test': return pay(testWallet, t('Depositing…'))
+    case 'passkey': return pay(passkeyWallet, t('Confirm with your fingerprint or face…'))
+    case 'varial': return pay(varial, t('Confirm in Varial…'))
+  }
+  // The device only asks for a fingerprint right after a tap, so paying is another one.
+  if (await getWallet(deposit, walletStatus, 'create', true)) {
+    showAction()
+    describeWallet()
+  }
 })
 get('#find-passkey').addEventListener('click', async ({ currentTarget }) => {
-  if (await getWallet(currentTarget as HTMLButtonElement, walletStatus, 'find')) await describeWallet()
+  if (!(await getWallet(currentTarget as HTMLButtonElement, walletStatus, 'find'))) return
+  showAction()
+  describeWallet()
 })
+get('#use-varial').addEventListener('click', () => pay(varial, t('Confirm in Varial…')))
 
 async function pay(connect: () => Promise<Wallet>, waiting: string) {
-  wallets.close()
   const [from, to] = [approves(), receiver.found()]
   if (!from || !to) return
   result.hidden = true
@@ -356,12 +423,8 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
   const packed = pack(details)
   let id = ''
   const finish = () => {
-    useSample()
-    approver.set('')
-    receiver.set('')
-    name.value = ''
-    reset()
     location.hash = depositLink(id, packed)
+    start()
   }
   try {
     busy(t('Opening the wallet…'))
@@ -376,7 +439,7 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     }, wallet, accepted => {
       // Before the money moves: only this browser has the code that the receiver needs.
       id = accepted
-      remember({ id, title: `${details.name}, ${formatAmount(total())} XLM`, details: packed, receipts: {}, mine: true })
+      remember({ id, title: `${details.name}, ${formatAmount(total())} XLM`, details: packed, receipts: {}, mine: true, demo, self: !demo && chosen('me').checked })
     })
     finish()
   } catch (reason) {
@@ -395,5 +458,3 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
   }
   busy()
 }
-get('#use-test').addEventListener('click', () => pay(testWallet, t('Depositing…')))
-get('#use-varial').addEventListener('click', () => pay(varial, t('Confirm in Varial…')))

@@ -2,31 +2,39 @@ import { contract, explorer, samples } from './claims'
 import { approvalLink, depositLink, escrowLink, get, myWallet, remembered } from './dom'
 import { openExample, showSubject } from './example'
 import { locale, localize, switchLanguage, t } from './i18n'
+import { renameButtons } from './scenes'
 
 for (const link of document.querySelectorAll<HTMLAnchorElement>('.contract-link')) {
   link.href = `${explorer}/contract/${contract}`
 }
 
-type Heading = [title: string, intro: string]
+/** What a page is about, and if its people are simulated. */
+type Heading = [title: string, intro: string, demo?: boolean]
 
 function openHome() {
   const list = remembered()
   get('#recent').hidden = !list.length
-  get('#recent ul').replaceChildren(...list.map(({ id, title, details, mine }) => {
+  get('#recent ul').replaceChildren(...list.map(({ id, title, details, mine, demo }) => {
     const item = document.createElement('li')
     const link = document.createElement('a')
     link.href = (mine ? depositLink : escrowLink)(id, details)
     link.textContent = title
+    if (demo) {
+      const mark = document.createElement('span')
+      mark.textContent = 'Demo'
+      link.append(' ', mark)
+    }
     item.append(link)
     return item
   }))
 }
 
-/** Whoever made the deposit can also see the pages of the other two people. */
+/** In the demo, whoever made the deposit can also see the pages of the other two people. */
 function showRoles(view: string, id?: string) {
-  const entry = remembered().find(entry => entry.id === id && entry.mine)
+  const entry = remembered().find(entry => entry.id === id && entry.mine && entry.demo)
   const links = { deposit: depositLink, approve: approvalLink, escrow: escrowLink }
   get('#roles').hidden = !entry || !(view in links)
+  if (view !== 'escrow') get('#simulate').hidden = get('#simulated-download').hidden = true
   if (entry) for (const [role, link] of Object.entries(links)) {
     const tab = get<HTMLAnchorElement>(`#roles [data-role=${role}]`)
     tab.href = link(entry.id, entry.details)
@@ -37,13 +45,15 @@ function showRoles(view: string, id?: string) {
 
 // Each view loads its code when it is first opened.
 async function open(view: string, argument = '', details = ''): Promise<[section: string, heading: Heading]> {
-  if (view === 'new') {
-    (await import('./deposit')).openDeposit(argument === 'milestones')
-    return ['deposit-form', [t('Deposit in escrow'), t('You pay. The money waits in escrow until the approver sends the email.')]]
+  if (view === 'new' || view === 'demo') {
+    const demo = view === 'demo'
+    ;(await import('./deposit')).openDeposit(argument === 'milestones', demo)
+    return ['deposit-form', [t('Deposit in escrow'),
+      demo ? t('You pay. The example is already filled in: follow the steps.') : t('You pay. The money waits until the approver sends an email.'), demo]]
   }
   if (view === 'receive') {
     await import('./receive')
-    return ['receive', [t('Get paid'), t('You receive the money. All you need is the link that the payer sends you.')]]
+    return ['receive', [t('Open your link'), t('The payer sent it to you.')]]
   }
   if (view === 'escrow' || view === 'deposit') {
     const heading = await (await import('./escrow')).openEscrow(argument, details, view === 'deposit')
@@ -57,7 +67,7 @@ async function open(view: string, argument = '', details = ''): Promise<[section
   }
   if (view === 'wallet') return ['my-wallet', await (await import('./wallet')).openWallet()]
   if (view === 'example' && openExample(argument)) {
-    return ['detail', [t('Paid example'), t('A synthetic email that already released money on testnet.')]]
+    return ['detail', [t('Paid example'), t('A made-up email that already released money on testnet.'), true]]
   }
   openHome()
   return ['home', ['', '']]
@@ -70,9 +80,10 @@ let visit = 0
 async function route(event?: Event) {
   const turn = ++visit
   const [view, argument, details] = location.hash.replace(/^#\/?/, '').split('/')
-  const show = (section: string, [name, intro]: Heading) => {
+  const show = (section: string, [name, intro, demo = false]: Heading) => {
     const home = section === 'home'
     document.body.dataset.view = section
+    get('#demo').hidden = !demo
     get('#home').hidden = !home
     get('#app').hidden = home
     get('#postcard').hidden = !section
@@ -101,6 +112,7 @@ async function route(event?: Event) {
 }
 
 function showLanguage() {
+  renameButtons()
   document.documentElement.lang = locale()
   const button = get<HTMLButtonElement>('#language')
   button.lang = locale() === 'es' ? 'en' : 'es'
@@ -115,6 +127,10 @@ get('#language').addEventListener('click', () => {
   route()
 })
 addEventListener('hashchange', route)
+// The other people may have done their part while this page was in the background.
+document.addEventListener('visibilitychange', async () => {
+  if (!document.hidden && document.body.dataset.view === 'escrow') (await import('./escrow')).renew()
+})
 route()
 
 for (const sample of Object.values(samples)) {

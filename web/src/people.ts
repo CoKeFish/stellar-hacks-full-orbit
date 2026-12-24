@@ -12,7 +12,7 @@ export type Receiver = Mailbox | {
 }
 
 const hostOf = (email: string) => email.split('@').pop()!
-const isEmail = (text: string) => /^[\x21-\x7e]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(text) && text.length <= MAX_ADDRESS
+export const isEmail = (text: string) => /^[\x21-\x7e]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(text) && text.length <= MAX_ADDRESS
 
 export async function findApprover(text: string): Promise<Mailbox> {
   const email = text.toLowerCase()
@@ -65,7 +65,7 @@ export const approverNote = ({ email, keys }: Mailbox): Note => isSimulated(keys
   : ['success', t('Signature key of {domain} found', { domain: hostOf(email) })]
 
 export async function receiverNote(receiver: Receiver, short: (key: string) => string): Promise<Note> {
-  if ('email' in receiver) return ['', t('{email} chooses a wallet from your link. You can deposit now: the money waits for them.', { email: receiver.email })]
+  if ('email' in receiver) return ['', t('They choose their wallet later, from your link.')]
   const { wallet, source } = receiver
   // The deposit does not depend on this answer.
   if (!(await isAccount(wallet).catch(() => true))) return ['warning', t('{wallet} has no account on Testnet. It needs one before it can get paid.', { wallet: short(wallet) })]

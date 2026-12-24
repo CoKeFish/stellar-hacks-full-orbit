@@ -10,7 +10,7 @@ import { balanceOf, isAccount, isAddress, sendXlm } from './stellar'
  * @returns its address, or undefined if the person did not finish
  */
 export async function getWallet(button: HTMLButtonElement, status: HTMLElement, way: 'create' | 'find', withMoney = false) {
-  if (!hasPasskeys()) return void (status.textContent = t('This browser cannot use fingerprints or faces. Choose another option.'))
+  if (!hasPasskeys()) return void (status.textContent = t('This browser cannot use fingerprints or faces.'))
   button.disabled = true
   status.textContent = way === 'create' ? t('Creating your wallet. Follow your device and wait a few seconds…') : t('Follow your device…')
   try {
@@ -36,7 +36,8 @@ const receipt = get<HTMLAnchorElement>('#send-receipt')
 
 export async function openWallet(): Promise<[title: string, intro: string]> {
   const address = myWallet()
-  get('#no-wallet').hidden = get('#new-wallet').hidden = !!address
+  get('#my-wallet').classList.toggle('single', !address)
+  get('#new-wallet').hidden = !!address
   get('#has-wallet').hidden = form.hidden = !address
   status.textContent = ''
   result.hidden = receipt.hidden = true
@@ -44,7 +45,7 @@ export async function openWallet(): Promise<[title: string, intro: string]> {
     get('#wallet-address').textContent = shortKey(address)
     balance.textContent = `${formatAmount(await balanceOf(address))} XLM`
   }
-  return [t('My wallet'), t('Only your fingerprint, your face or the PIN of your device opens it.')]
+  return [t('My wallet'), t('Only your fingerprint or face opens it.')]
 }
 
 for (const way of ['create', 'find'] as const) {

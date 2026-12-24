@@ -57,39 +57,74 @@ export function copyButton(button: HTMLButtonElement, text: () => string) {
 }
 
 /** A control that opens a file picker and accepts a dropped email. */
-export function emailDrop(button: HTMLButtonElement, input: HTMLInputElement, onEmail: (raw: Uint8Array) => void) {
+export function emailDrop(buttons: Iterable<HTMLElement>, input: HTMLInputElement, onEmail: (raw: Uint8Array) => void) {
   const open = async (files?: FileList | null) => {
     const file = files?.[0]
     input.value = ''
-    if (file && !button.disabled) onEmail(new Uint8Array(await file.slice(0, 5e6).arrayBuffer()))
+    if (file) onEmail(new Uint8Array(await file.slice(0, 5e6).arrayBuffer()))
   }
-  button.addEventListener('click', () => input.click())
   input.addEventListener('change', async () => {
     const { files } = input
     if (files?.length) await open(files)
   })
-  button.addEventListener('dragover', event => {
-    event.preventDefault()
-    button.classList.add('dragging')
-  })
-  button.addEventListener('dragleave', () => button.classList.remove('dragging'))
-  button.addEventListener('drop', event => {
-    event.preventDefault()
-    button.classList.remove('dragging')
-    open(event.dataTransfer?.files)
-  })
+  for (const button of buttons) {
+    button.addEventListener('click', () => input.click())
+    button.addEventListener('dragover', event => {
+      event.preventDefault()
+      button.classList.add('dragging')
+    })
+    button.addEventListener('dragleave', () => button.classList.remove('dragging'))
+    button.addEventListener('drop', event => {
+      event.preventDefault()
+      button.classList.remove('dragging')
+      open(event.dataTransfer?.files)
+    })
+  }
+}
+
+/**
+ * Shows how far someone is in a list of steps. Only the current one is open.
+ * @param done one answer for each step, or undefined if this person skips it
+ */
+export function walk(list: HTMLElement, done: (boolean | undefined)[]) {
+  const now = done.indexOf(false)
+  for (const [i, item] of ([...list.children] as HTMLElement[]).entries()) {
+    item.hidden = done[i] === undefined
+    item.dataset.state = done[i] ? 'done' : i === now ? 'current' : 'next'
+    if (i === now) item.setAttribute('aria-current', 'step')
+    else item.removeAttribute('aria-current')
+  }
+  list.classList.toggle('single', done.filter(step => step !== undefined).length === 1)
 }
 
 /**
  * What this browser remembers of an escrow: a title, its private details, the
- * transaction that closed each milestone, and if the deposit was made here.
+ * transaction that closed each milestone, and what its payer did here.
  */
-type Remembered = { id: string, title: string, details: string, receipts: { [milestone: number]: string }, mine?: boolean }
+type Remembered = {
+  id: string, title: string, details: string, receipts: { [milestone: number]: string }
+  /** The deposit was made here. */
+  mine?: boolean
+  /** The payer also approves. */
+  self?: boolean
+  /** Its people are simulated. */
+  demo?: boolean
+  /** The emails that the payer already opened. Whether they left, only their mailbox knows. */
+  sent?: Invited[]
+}
+export type Invited = 'receiver' | 'approver'
 const STORE = `postpaid:escrows:${contract}`
 export const remembered = (): Remembered[] => JSON.parse(localStorage.getItem(STORE) ?? '[]')
 export function remember(entry: Remembered) {
   forget(entry.id)
   localStorage.setItem(STORE, JSON.stringify([entry, ...remembered()].slice(0, 50)))
+}
+export function rememberSent(id: string, to: Invited) {
+  const list = remembered()
+  const entry = list.find(entry => entry.id === id)
+  if (!entry?.mine) return
+  entry.sent = [...new Set([...entry.sent ?? [], to])]
+  localStorage.setItem(STORE, JSON.stringify(list))
 }
 export const forget = (id: string) => localStorage.setItem(STORE, JSON.stringify(remembered().filter(other => other.id !== id)))
 

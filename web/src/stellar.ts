@@ -179,14 +179,15 @@ async function browserAccount(store: string): Promise<Wallet> {
   const keypair = Keypair.fromSecret(secret)
   return { address: keypair.publicKey(), signTransaction: keypair }
 }
+/** The payer of the demo, and its receiver. */
 export const testWallet = () => browserAccount('postpaid:test-wallet')
-export const hasTestWallet = () => localStorage.getItem('postpaid:test-wallet') !== null
+export const receiverWallet = () => browserAccount('postpaid:receiver-wallet')
 /** Pays the network fee of releases and refunds, so nobody needs a wallet for them. */
 export const feeAccount = () => browserAccount('postpaid:fee-account')
 
 export async function varial(): Promise<Wallet> {
   const { isConnected, requestAccess, signTransaction } = (await import('@stellar/varial-sdk')).default
-  if (!(await isConnected()).isConnected) throw new Error('Varial is not installed in this browser. Install it, or use the test wallet.')
+  if (!(await isConnected()).isConnected) throw new Error('Varial is not installed in this browser. Install it, or create a wallet here.')
   const { address, error } = await requestAccess()
   if (error || !address) throw new Error('Varial did not share an address. Unlock it and try again.')
   return {

@@ -118,7 +118,7 @@ Rokkitt, a slab serif from the age of posters and post offices, carries the bran
 
 ### Hierarchy
 
-- **Display** opens the landing in 600, with an italic (500) for “by email”. It scales to 3.5rem at 650px and 2.9rem at 370px.
+- **Display** opens the landing in 600, with a lighter 500 for “by email”. It scales to 3.5rem at 650px and 2.9rem at 370px.
 - **Title** opens a section or a dialog. **Subject** names a milestone in a list.
 - **Typed** never labels anything: labels are Familjen Grotesk in print blue.
 - **Body** sets the reading rhythm. **Action** and **Link** distinguish the main step from supporting controls.
@@ -127,7 +127,7 @@ Rokkitt, a slab serif from the age of posters and post offices, carries the bran
 
 Content runs to 1168px. The landing alternates two columns so that both sides carry content: text with an example beside it, never a narrow column in the middle.
 
-App pages put a title over the postcard, which has a flexible work side and a 408px address side with a dashed fold between them. Below 940px the sides stack, with the address side first when it identifies the escrow.
+App pages put a title over the postcard, which has a flexible work side and a 408px address side with a dashed fold between them. Below 940px they become one column: the amount, what to do now, and the facts at the end.
 
 At 650px and below, use 20px page gutters and card insets, and one cell per line in forms. At 370px the gutters shrink to 16px. Let the page scroll on short screens.
 
@@ -146,13 +146,17 @@ Round the paper corners and follow their curve with the 7px diagonal stripe. A d
 - **Postcard.** Keep the stamp on the address side, beside the approver or the total. Pair the striped redaction with “Private”.
 - **Money order.** Join the cells in one frame. Highlight the whole cell on focus, and tint it red with the reason below its row when something is wrong.
 - **Agreement.** One sentence in the display face says what will happen. Blanks show what is missing.
-- **Milestones.** Each has a place for its stamp, the exact subject, its state in words and its amount.
+- **Path.** Every page of an escrow is a list of numbered steps. All the titles show, only the current step opens, and it has one main button. Finished steps turn green and keep one line, with a way to change them. Round numbers are steps; places for stamps are milestones.
+- **Form.** One question per step, with a bar of three parts on top. Finished parts are links back. The agreement fills in beside it.
+- **Milestones.** Each has a place for its stamp, its state in words and its amount. The list only shows when there is more than one.
 - **Seal.** A tilted double frame says whether the signature of the sender was checked. Warnings stay straight, to be read.
+- **Animated example.** Five scenes in the letter of the landing. Each part rests in its last state and only arrives with a movement, so without motion the scenes are still pictures. The bar of a step tells when it ends. It can be paused and waits until it is in view.
+- **Demo bar.** Flat navy with amber, above the header and outside the stationery, so nobody takes it for the service. Every simulated control lives there, one at a time.
 - **Examples.** Call them examples, and mix industries. The rest of the page explains escrow without assuming a use case.
 - **Email control.** A dashed control opens or receives an email file. Give the reason next to it when an email cannot be used.
 - **Steps.** Number the pending ones, spin the current one and check the finished ones in green. Only the download shows a bar.
 - **Actions.** The main button darkens on hover and press. While disabled it shows a spinner and the current step. Its minimum height falls from 54px to 50px on phones. Supporting links underline on hover.
-- **Navigation.** Place help and the language switch beside the translucent network link. The link brightens on hover and disappears at 650px, leaving the footer contract link available.
+- **Navigation.** The amber tag of the test network stays beside the name on every page and size, and opens what it means. Help and the wallet sit on the right, as icons on phones. The language is in the footer.
 - **Results.** Place status above the next action. A matching receipt reveals the transaction link. A warning offers a retry.
 - **Dialogs.** Limit the sheet to 540px wide and 88svh tall. Keep the circular close control at the upper right. Show file errors below the chooser.
 
@@ -166,4 +170,6 @@ Round the paper corners and follow their curve with the 7px diagonal stripe. A d
 ### Don't:
 
 - **Don't** imply network confirmation when only the local proof has passed.
-- **Don't** animate the spinner or success mark when reduced motion is requested.
+- **Don't** animate anything when reduced motion is requested.
+- **Don't** open help before it is needed, or say the same thing twice.
+- **Don't** move a button while someone is about to press it: keep the place of the messages above it.

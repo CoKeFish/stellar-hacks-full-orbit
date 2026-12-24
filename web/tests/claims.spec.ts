@@ -31,6 +31,8 @@ async function accessible(page: Page) {
 }
 
 async function chooseExample(page: Page, sample: typeof samples.flight) {
+  // They belong to the demo.
+  if (!(await page.locator('#demo').isVisible())) await page.goto('/#/demo')
   await page.locator('[data-dialog=picker]').click()
   await page.getByRole('dialog').getByRole('button').filter({ hasText: sample.sender }).click()
   await expect(page.locator('#detail')).toBeVisible()
@@ -50,8 +52,65 @@ test('the landing explains a general product and calls its examples examples', a
     if (/flight|airline|concert/i.test(text)) expect(text).toContain('These are examples')
   }
   await accessible(page)
+})
+
+test('the example of the home moves alone, stops and also works without motion', async ({ page }) => {
+  await page.goto('/')
+  const step = page.locator('#scenes [aria-current]')
+  const title = page.locator('.reel h2:visible')
+  await page.locator('#example').scrollIntoViewIfNeeded()
+  await expect(title).toHaveText('The payer fills in three things')
+  await expect(step).toHaveText('Send', { timeout: 12_000 })
+  await expect(title).toHaveText('One tap sends the link')
+  await page.getByRole('button', { name: 'Pause' }).click()
+  const bar = () => page.evaluate(async () => {
+    // A browser takes one frame to pause or play.
+    await Promise.all(document.getAnimations().map(animation => animation.ready))
+    return getComputedStyle(document.querySelector('#scenes [aria-current]')!, '::before').transform
+  })
+  const stopped = await bar()
+  await page.waitForTimeout(700)
+  expect(await bar()).toBe(stopped)
+  await page.getByRole('button', { name: 'Play' }).click()
+  await page.waitForTimeout(200)
+  expect(await bar()).not.toBe(stopped)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('#scenes').getByRole('button', { name: 'Paid' }).click()
+  await expect(title).toHaveText('That email brings the money, and it is all in writing')
+  await accessible(page)
+})
+
+test('the service and the demo do not mix', async ({ page }) => {
+  await offline(page)
+  for (const view of ['', 'new', 'receive', 'wallet']) {
+    await page.goto(`/#/${view}`)
+    await expect(page.locator(view ? '.sheet:visible' : '#home:visible')).toHaveCount(1)
+    await expect(page.locator('#demo')).toBeHidden()
+    await expect(page.locator('main'), view).not.toContainText(/simulat/i, { useInnerText: true })
+    await expect(page.locator('.network')).toBeInViewport() // the money is never taken for real
+  }
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Try the demo' }).click()
+  await expect(page.locator('#demo')).toContainText('Simulated people')
+  await expect(page.locator('#receiver')).toHaveValue('ana@studio.example')
+  await accessible(page)
   await page.locator('[data-dialog=picker]').click()
   await accessible(page)
+  await page.keyboard.press('Escape')
+  // The example is already filled in: three taps reach the payment.
+  for (const step of ['#name', '#wallets-status']) {
+    await page.locator('#deposit').click()
+    await expect(page.locator(step)).toBeVisible()
+  }
+  await expect(page.locator('#deposit')).toHaveText('Deposit 100 XLM')
+  await expect(page.locator('#wallets-status')).toHaveText('The demo pays with test money.')
+  await expect(page.locator('#use-varial')).toBeHidden()
+  // The service starts empty.
+  await page.locator('#demo').getByRole('link', { name: 'Leave' }).click()
+  await page.getByRole('link', { name: 'Deposit in escrow' }).click()
+  await expect(page.locator('#receiver')).toHaveValue('')
+  await expect(page.locator('#demo')).toBeHidden()
 })
 
 for (const sample of Object.values(samples)) {
@@ -121,47 +180,68 @@ test('switching examples cancels an outstanding lookup', async ({ page }) => {
   await expect(page.locator('#verify')).toBeEnabled()
 })
 
-test('a payer learns what is missing, then what will happen', async ({ page }) => {
+test('a payer answers one question at a time, learns what is missing, then what will happen', async ({ page }) => {
   await offline(page)
   await page.goto('/#/new')
+  const next = page.locator('#deposit')
+  const step = page.locator('#stages [aria-current]')
+  await expect(step).toHaveText('People')
+  await expect(page.locator('#name')).toBeHidden()
   await accessible(page)
-  await page.locator('#deposit').click()
+  await next.click()
   await expect(page.locator('#approver-error')).toHaveText('Write the email of who approves.')
-  await expect(page.locator('#receiver-error')).toHaveText('Write who gets paid.')
-  await expect(page.locator('#approver')).toBeFocused()
+  await expect(page.locator('#receiver-error')).toHaveText('Write who receives the money.')
+  await expect(page.locator('#receiver')).toBeFocused()
+  await accessible(page)
+  await expect(page.locator('#approver-label')).toHaveText('Your email')
+  await page.getByRole('radio', { name: 'Someone else' }).check()
+  await expect(page.locator('#approver-label')).toHaveText('Their email')
+  await page.locator('#receiver').fill('GABC')
+  await page.locator('#approver').fill('dana@studio.example')
+  await next.click()
+  await expect(page.locator('#receiver-error')).toContainText('Write an email address, a Stellar address or a name')
+  await page.locator('#receiver').fill(WALLET)
+  // One click is enough, even if it is also what ends the writing.
+  await next.click()
+  await expect(step).toHaveText('Amount')
   await accessible(page)
 
-  await page.locator('#simulate-approver').click()
-  await expect(page.locator('#approver-note')).toHaveText('Simulated sender')
   const [subject, amount, due] = ['subject', 'amount', 'due'].map(name => page.locator(`[name=${name}]`))
-  await subject.fill('Approved: diseño 1')
-  await page.locator('#receiver').fill('GABC')
+  await expect(page.locator('#name')).toBeFocused()
+  await expect(subject).toBeHidden() // the app wrote it
   await amount.fill('0')
-  await page.locator('#deposit').click()
-  await expect(page.locator('#milestones .error')).toContainText('without accents')
+  await next.click()
   await expect(page.locator('#milestones .error')).toContainText('above zero')
-  await expect(page.locator('#receiver')).toBeFocused()
-  await expect(page.locator('#receiver-error')).toContainText('Write an email address, a Stellar address or a name')
-
+  await page.locator('#edit-subjects').click()
+  await subject.fill('Approved: diseño 1')
+  await next.click()
+  await expect(page.locator('#milestones .error')).toContainText('without accents')
   await subject.fill('Approved')
   await expect(page.locator('#subject-hint')).toContainText('Better with a reference')
   await subject.fill('Approved: invoice 1')
   await expect(page.locator('#subject-hint')).toBeEmpty()
-  await page.locator('#receiver').fill(WALLET)
   await amount.fill('12.5')
   await due.fill('2099-01-31')
-  await expect(page.locator('#summary')).toHaveText(
-    `If dana@studio.example sends “Approved: invoice 1” by the end of January 31, 2099, 12.5 XLM go to ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}. If not, you can get a refund from February 7, 2099.`)
-  await page.getByRole('button', { name: 'Deposit 12.5 XLM' }).click()
-  await expect(page.locator('#wallets')).toBeVisible()
-  await expect(page.locator('.error:not(:empty)')).toHaveCount(0)
   await accessible(page)
+  await next.click()
+  await expect(step).toHaveText('Review')
+  await expect(page.locator('.agreement:visible')).toHaveText(
+    `If dana@studio.example sends “Approved: invoice 1” by the end of January 31, 2099, 12.5 XLM go to ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}. If not, you can get a refund from February 7, 2099.`)
+  await expect(page.locator('.error:not(:empty)')).toHaveCount(0)
+  await expect(next).toHaveText('Create my wallet')
+  await accessible(page)
+  // What was answered stays a tap away.
+  await page.getByRole('button', { name: 'People' }).click()
+  await expect(page.locator('#receiver')).toHaveValue(WALLET)
 })
 
 test('a long job is one deposit with a milestone per email', async ({ page }) => {
   await offline(page)
   await page.goto('/#/new/milestones')
-  await page.locator('#simulate-approver').click()
+  await page.locator('#receiver').fill(WALLET)
+  await page.locator('#approver').fill('dana@studio.example')
+  const next = page.locator('#deposit')
+  await next.click()
   const subjects = page.locator('[name=subject]')
   // The first milestone has a number, and the others follow it.
   await expect(subjects).toHaveCount(3)
@@ -170,22 +250,21 @@ test('a long job is one deposit with a milestone per email', async ({ page }) =>
   for (const i of [1, 2]) await expect(subjects.nth(i)).toHaveValue(`${reference}${i + 1}`)
   await page.locator('#add').click()
   await expect(subjects.nth(3)).toHaveValue(`${reference}4`)
-  await expect(subjects.nth(3)).toBeFocused()
+  await expect(page.locator('[name=amount]').nth(3)).toBeFocused()
   await page.locator('.remove').nth(1).click()
   await expect(subjects).toHaveCount(3)
   await expect(page.locator('#milestones .place')).toHaveText(['1', '2', '3'])
 
-  await page.locator('#receiver').fill(WALLET)
   for (const [i, amount] of ['50', '100.25', '0.75'].entries()) await page.locator('[name=amount]').nth(i).fill(amount)
   await expect(page.locator('#total')).toHaveText('151 XLM')
+  await page.locator('#edit-subjects').click()
   await subjects.nth(2).fill(` ${reference.replace(' ', '  ')}1 `) // mail servers join the spaces
-  await page.locator('#deposit').click()
+  await next.click()
   await expect(page.locator('#milestones .error').nth(2)).toContainText('its own subject')
-  await expect(page.locator('#wallets')).toBeHidden()
   await subjects.nth(2).fill(`${reference}5`)
-  await page.locator('#deposit').click()
-  await expect(page.locator('#wallets-title')).toHaveText('Deposit 151 XLM')
-  await page.keyboard.press('Escape')
+  await next.click()
+  await expect(page.locator('.agreement:visible')).toContainText('151 XLM in all')
+  await page.locator('#back').click()
 
   while (await page.locator('#add').isEnabled()) await page.locator('#add').click()
   await expect(subjects).toHaveCount(20)
@@ -229,6 +308,8 @@ test('people can go by an email or a Stellar name, and never by a doubtful one',
   for (const [name, reason] of [['dana@unknown-mail.com', 'Choose an email that you have from this person'], [WALLET, 'Write an email address']]) {
     await page.locator('#approver').fill(name)
     await expect(page.locator('#approver-error'), name).toContainText(reason)
+    // Only then the app asks for a past email.
+    await expect(page.locator('#sample')).toBeVisible({ visible: name.includes('@') })
   }
 })
 
@@ -246,7 +327,7 @@ test('an address is enough when its mail service publishes a known key', async (
   await page.locator('#approver').fill('Dana.Reyes@Gmail.com')
   await expect(page.locator('#approver-note')).toHaveText('Signature key of gmail.com found')
   await page.locator('#receiver').fill('ana@gmail.com')
-  await expect(page.locator('#receiver-note')).toContainText('ana@gmail.com chooses a wallet from your link')
+  await expect(page.locator('#receiver-note')).toContainText('They choose their wallet later')
   await expect(page.locator('#summary')).toContainText('dana.reyes@gmail.com')
   expect(asked.length).toBeGreaterThan(0)
   expect(asked.filter(name => /dana|ana\b|@/i.test(name))).toEqual([]) // only the domain is asked
@@ -276,6 +357,13 @@ test('a browser without passkeys offers other ways', async ({ page }) => {
   await expect(page.locator('#send')).toBeHidden()
   await page.locator('#create-wallet').click()
   await expect(page.locator('#wallet-status')).toContainText('cannot use fingerprints')
+  await page.goto('/#/new')
+  await page.locator('#receiver').fill(WALLET)
+  await page.locator('#approver').fill('dana@studio.example')
+  await page.locator('#deposit').click()
+  await page.locator('[name=amount]').fill('1')
+  await page.locator('#deposit').click()
+  await expect(page.locator('#deposit')).toHaveText('Pay with Varial')
 })
 
 test('every style that names an element finds it in the page', () => {
@@ -306,19 +394,22 @@ test('a link carries its private details whole or not at all', () => {
 
 test('the language changes in place and stays', async ({ page }) => {
   await page.goto('/#/new')
-  await page.locator('#simulate-approver').click()
-  await page.locator('[name=amount]').fill('12.5')
+  await page.locator('#receiver').fill(WALLET)
+  await page.locator('#approver').fill('dana@studio.example')
+  await expect(page.locator('#approver-note')).toHaveText('Simulated sender')
   const subject = await page.locator('[name=subject]').inputValue()
   await page.locator('#language').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'es')
   await expect(page.locator('#title')).toHaveText('Depositar en garantía')
-  await expect(page.locator('[name=subject]')).toHaveValue(subject) // what the payer wrote is theirs
+  await expect(page.locator('[name=subject]')).toHaveValue(subject) // what the payer has seen stays
   await expect(page.locator('#approver-note')).toHaveText('Remitente simulado')
+  await page.locator('#deposit').click()
   await page.locator('[name=amount]').fill('1.000') // a thousand here, one in English
   await page.locator('#deposit').click()
   await expect(page.locator('#milestones .error')).toContainText('mayor que cero, como 12,5')
   await page.locator('[name=amount]').fill('1000,5')
-  await expect(page.locator('#deposit')).toHaveText('Depositar 1000,5 XLM')
+  await expect(page.locator('#summary')).toContainText('1000,5 XLM van a')
+  await page.locator('#back').click()
   await page.locator('#sample-file').setInputFiles(eml(samples.flight.raw.replace('WR123', 'WR124')))
   await expect(page.locator('#approver-error')).toHaveText('La firma de regional-air.example no coincide. El correo se cambió después de enviarse.')
   await accessible(page)
@@ -427,7 +518,7 @@ test('help is keyboard accessible and layout fits narrow screens', async ({ page
   await accessible(page)
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-dialog=guide]')).toBeFocused()
-  for (const view of ['', 'new/milestones', 'receive', 'wallet', 'example/concert']) {
+  for (const view of ['', 'new', 'demo', 'receive', 'wallet', 'example/concert']) {
     await page.goto(`/#/${view}`)
     await expect(page.locator(view ? '.sheet:visible' : '#home:visible')).toHaveCount(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth), view).toBe(320)

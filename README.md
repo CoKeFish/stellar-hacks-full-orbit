@@ -66,17 +66,18 @@ cd web && npm ci && npm run prover && npm run dev
 
 `npm run prover` downloads the proving files once (244 MB). Without them everything works except using an email.
 
-Open the local URL that Vite prints. No wallet, keys or environment variables are needed: the app creates a funded testnet wallet, either with the fingerprint, face or PIN of your device or kept in the browser. Varial (formerly Freighter) can also sign the deposit. Use `localhost` and not `127.0.0.1`, where browsers do not allow passkeys. The app is in English and Spanish.
+Open the local URL that Vite prints. No wallet, keys or environment variables are needed. Use `localhost` and not `127.0.0.1`, where browsers do not allow passkeys. The app is in English and Spanish.
 
-**Try the whole flow alone:**
+**Try the whole flow alone.** Press **Try the demo** on the home. A dark bar at the top marks everything that is simulated and lets you see the page of each person.
 
-1. **Deposit in escrow**, then *Use a simulated approver*. The browser signs emails as a made-up person.
-2. Write an amount. *Add a milestone* if you want more than one.
-3. As the receiver, *Use a simulated email*, then **Deposit**. *Fingerprint or face* creates the wallet with the first tap and pays with the second. *Test wallet* works without a fingerprint.
-4. The escrow has a page for each person, and three tabs let you see them all. In **The receiver**, *Simulate this email*: the browser proves that the receiver chose that wallet, and the contract stores it.
-5. **Simulate the next approval**. The browser makes the proof and the contract pays that milestone. Steps 4 and 5 need the prover files.
+1. The deposit is already filled in: *Continue*, *Continue*, **Deposit 100 XLM**. A test wallet pays.
+2. **See it as the receiver**, then *Simulate the email of Ana* in the bar. The browser proves which wallet Ana chose, and the contract stores it.
+3. In the bar, open the page of **The approver** and press **Approve 100 XLM**.
+4. **See it as the receiver** again, then *Simulate the approval of Dana*. The browser makes the proof and the contract pays Ana.
 
-To see what everyone else sees, open the link without its last part: `#/escrow/<id>`. To use a real approver, write their address, or choose an `.eml` file of an email that you received from them. **Paid examples**, at the foot of the page, checks two saved proofs and their transactions without the prover files.
+Steps 2 and 4 need the prover files. **Paid examples**, in the bar when the demo starts, checks two saved proofs and their transactions without them.
+
+**Use it with real people.** Press **Deposit in escrow**. The form asks who receives and who approves, then how much and until when, and then shows the agreement in words. It pays from a wallet that opens with your fingerprint, face or PIN and that starts with test XLM, or with Varial (formerly Freighter). After the deposit, the page of each person shows one step at a time. If you approve yourself, choose *Me*. To see what everyone else sees, open a link without its last part: `#/escrow/<id>`.
 
 ### Prover files
 
@@ -124,7 +125,7 @@ Two independent payers on the same contract, [`CBU4KGFF…`](https://stellar.exp
 - **Someone else's email can release the money.** The proof does not cover the recipient. With a generic subject, the receiver could use an email that the approver sent to another person in the same period. The app suggests a subject with a unique reference. Avoid approvers that let the receiver choose the subject, such as automatic replies.
 - **An approval is all or nothing.** There is no way to dispute or change a milestone after the deposit: it is paid by its email or it is refunded to the payer.
 - **The link is the key to the private data.** Whoever has it can read the addresses and subjects of that escrow. Without it nobody can collect, although the payer can still get a refund when the time ends. The browser of the payer keeps a copy.
-- **The fingerprint wallet is for the demo.** The kit [has not had an independent audit](https://github.com/stellar/smart-account-kit#readme). There is no recovery: if the passkey is lost, so is the wallet. The passkey belongs to the address of the site, so a wallet made on `localhost` does not open on another domain. It was tested with Chrome's simulated reader, also on a second device, but not on real phones.
+- **The fingerprint wallet is only for testnet.** The kit [has not had an independent audit](https://github.com/stellar/smart-account-kit#readme). There is no recovery: if the passkey is lost, so is the wallet. The passkey belongs to the address of the site, so a wallet made on `localhost` does not open on another domain. It was tested with Chrome's simulated reader, also on a second device, but not on real phones.
 - **Collecting is still manual.** The receiver has to download the approval as a file and drop it on the page. A mailbox that collects on its own is the next step.
 - **Wallets are public.** Stellar shows which wallet paid which, as in any payment. Two escrows that pay the same wallet can be related.
 - **An email address is as safe as its mailbox.** Whoever can send from it, or runs its mail service, can choose its wallet or approve.
@@ -137,7 +138,7 @@ Two independent payers on the same contract, [`CBU4KGFF…`](https://stellar.exp
 - **Only the sender, the subject and the date are proved**, not the message. Subjects with accents or symbols must match a past email exactly.
 - **Someone pays the network fee.** On testnet it is a throwaway account that the browser creates. Mainnet would need a sponsor or the receiver's own wallet.
 - **Proving needs a computer.** The browser uses hundreds of megabytes of memory. Phones are not tested.
-- **Varial is integrated but only the test wallet has automated tests.**
+- **Varial is integrated but has no automated tests.** They pay with the fingerprint wallet and with the test wallet of the demo.
 - **Single-contributor trusted setup.** Whoever ran it could forge proofs. Not for real funds.
 - **Limits:** RSA-2048 keys, "relaxed" DKIM headers up to 1,015 bytes, sender addresses up to 93 and subjects up to 124.
 - **Selling insurance needs a license.** This is a technical demo.

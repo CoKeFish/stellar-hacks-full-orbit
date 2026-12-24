@@ -1,3 +1,11 @@
+/** The mail services that this app knows by their addresses. */
+export function serviceOf(email = '') {
+  const host = email.split('@').pop()!.toLowerCase()
+  return /^(gmail|googlemail)\.com$/.test(host) ? 'gmail'
+    : /^(outlook|hotmail|live|msn)\.com$/.test(host) ? 'outlook'
+      : /^(icloud|me|mac)\.com$/.test(host) ? 'apple' : undefined
+}
+
 type Draft = { to?: string, subject: string, body?: string }
 
 /**
@@ -6,11 +14,10 @@ type Draft = { to?: string, subject: string, body?: string }
  * @param from who will send it, if it is known
  */
 export function composeLink({ to = '', subject, body = '' }: Draft, from = '') {
-  const host = from.split('@').pop()!.toLowerCase()
   const query = (fields: { [name: string]: string }) => Object.entries(fields).map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('&')
   if (!matchMedia('(pointer: coarse)').matches) {
-    if (/^(gmail|googlemail)\.com$/.test(host)) return `https://mail.google.com/mail/?${query({ view: 'cm', fs: '1', authuser: from, to, su: subject, body })}`
-    if (/^(outlook|hotmail|live|msn)\.com$/.test(host)) return `https://outlook.live.com/mail/0/deeplink/compose?${query({ to, subject, body })}`
+    if (serviceOf(from) === 'gmail') return `https://mail.google.com/mail/?${query({ view: 'cm', fs: '1', authuser: from, to, su: subject, body })}`
+    if (serviceOf(from) === 'outlook') return `https://outlook.live.com/mail/0/deeplink/compose?${query({ to, subject, body })}`
   }
   return `mailto:${encodeURIComponent(to).replace('%40', '@')}?${query({ subject, body })}`
 }
