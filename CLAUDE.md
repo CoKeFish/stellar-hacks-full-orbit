@@ -13,9 +13,10 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Llave de prueba:** `build/circuit/subject_proof.zkey` y `web/public/prover/` corresponden al contrato desplegado y solo existen en el Mac. Volver a correr `setup.sh keys` crea otra y obliga a desplegar de nuevo.
 - **Archivos de la llave:** van en un release de GitHub llamado `prover-<8 primeras letras del contrato>`; `npm run prover` los baja. Con cada contrato nuevo hay que publicar otro. `web/Dockerfile` arma la demo.
 - **Web:** en `web/`, en inglés. Arranca con `cd web && npm ci && npm run dev`. `LIVE_TESTNET=1 npm test` recorre todo contra testnet.
-- **Falta:** publicar la demo y los archivos de la llave (243 MB), probar Varial a mano, probar con un correo real de una empresa de principio a fin.
+- **Publicado (2026-12-23):** el código y el release `prover-CA44EXFQ`. Un clon limpio de GitHub baja la llave y cobra en testnet.
+- **Falta:** publicar la demo, probar Varial a mano, probar con un correo real de una empresa de principio a fin.
 - **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, público, con licencia GPL-3.0. Antes de cada push se pregunta.
-- **Inscripción en DoraHacks:** hecha el 2026-12-14. Falta crear el BUIDL y enviarlo.
+- **Inscripción en DoraHacks:** hecha el 2026-12-14. Falta crear la ficha ("Create", pide un contacto) y entregarla ("Submit for Review"), que son dos pasos distintos.
 
 Actualiza esta sección cuando cambie algo de lo anterior.
 
