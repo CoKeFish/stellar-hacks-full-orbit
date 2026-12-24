@@ -185,7 +185,7 @@ footer div { display: flex; gap: 26px; color: var(--ink); font-weight: 500; }
 }
 .place[data-state='paid']::after { content: ''; position: absolute; inset: 7px; border: 1px solid #fff6e1; }
 .place[data-state='expired'] { border-color: var(--amber); color: var(--amber); }
-.place[data-state='returned'] { opacity: .6; }
+.place[data-state='refunded'] { opacity: .6; }
 .redacted { display: block; height: 14px; border-radius: 2px; background: repeating-linear-gradient(124deg, #dae1e9 0 3px, #f2f5f9 3px 5px); }
 .typed { font: 700 1.1rem/1.35 var(--type); overflow-wrap: anywhere; }
 
@@ -233,15 +233,15 @@ footer div { display: flex; gap: 26px; color: var(--ink); font-weight: 500; }
 .cell:hover { background: #f5f9fe; }
 .cell:focus-within { background: #eef5ff; box-shadow: inset 0 0 0 2.5px var(--blue); }
 .cell:has([aria-invalid='true']) { background: #fdf2ef; box-shadow: inset 0 0 0 2px var(--red); }
-#new .columns, #new .row { display: grid; grid-template-columns: 62px 1fr 168px 96px 46px; }
+#deposit-form .columns, #deposit-form .row { display: grid; grid-template-columns: 62px 1fr 168px 96px 46px; }
 .columns { background: var(--tint); border-top: 1.5px solid var(--print); }
 .columns span { padding: 6px 14px; }
-#new .row { align-items: stretch; border-top: 1px solid var(--rule); }
-#new .row .place { width: 34px; height: 40px; margin: 10px auto; font-size: 1.15rem; }
-#new .row .cell { display: flex; align-items: center; padding-block: 0; border-left: 1px solid #d3e0f1; }
-#new .row .cell > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-#new .row .cell:first-of-type input { font-weight: 700; }
-#new .row [name='amount'] { text-align: right; }
+#deposit-form .row { align-items: stretch; border-top: 1px solid var(--rule); }
+#deposit-form .row .place { width: 34px; height: 40px; margin: 10px auto; font-size: 1.15rem; }
+#deposit-form .row .cell { display: flex; align-items: center; padding-block: 0; border-left: 1px solid #d3e0f1; }
+#deposit-form .row .cell > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#deposit-form .row .cell:first-of-type input { font-weight: 700; }
+#deposit-form .row [name='amount'] { text-align: right; }
 .remove { display: grid; place-items: center; color: var(--muted); }
 .remove:hover { color: var(--red); background: #fdf2ef; }
 .row:only-child .remove { visibility: hidden; }
@@ -250,8 +250,8 @@ footer div { display: flex; gap: 26px; color: var(--ink); font-weight: 500; }
 .total { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 16px; min-height: 58px; border-top: 1.5px solid var(--print); background: #f5f9fe; }
 .total strong { margin-left: 10px; font: 700 1.75rem/1 var(--display); white-space: nowrap; }
 #add:disabled { color: var(--muted); cursor: default; text-decoration: none; }
-/* The promise in words. It fills in as the payer writes. */
-.promise { margin-top: 24px; padding-top: 20px; border-top: 1px dashed var(--line); font: 500 1.3rem/1.32 var(--display); text-wrap: pretty; overflow-wrap: anywhere; }
+/* The agreement in words. It fills in as the payer writes. */
+.agreement { margin-top: 24px; padding-top: 20px; border-top: 1px dashed var(--line); font: 500 1.3rem/1.32 var(--display); text-wrap: pretty; overflow-wrap: anywhere; }
 .note { margin-top: 14px; color: var(--print); font-weight: 600; text-wrap: pretty; overflow-wrap: anywhere; }
 .note:empty { display: none; }
 .note[data-state='success'] { color: var(--green); }
@@ -279,9 +279,10 @@ footer div { display: flex; gap: 26px; color: var(--ink); font-weight: 500; }
 .who legend { float: left; font: 600 1.85rem/1.08 var(--display); letter-spacing: -.015em; word-spacing: -.07em; }
 .who legend + * { clear: both; }
 .beside-stamp { padding-right: 118px; }
-#no-email p.beside-stamp, .worth + p { padding-right: 152px; }
-#no-email p.beside-stamp { padding-top: 6px; color: var(--body); min-height: 92px; }
-#with-email { padding-top: 66px; }
+#by-address p.beside-stamp, .worth + p { padding-right: 152px; }
+#by-address p.beside-stamp { padding-top: 6px; color: var(--body); min-height: 92px; }
+#by-sample { padding-top: 66px; }
+#sample-help { margin-top: 10px; }
 .action .primary, .action .secondary, .who .primary { width: 100%; }
 .drop {
   display: flex;
@@ -308,8 +309,8 @@ summary { min-height: 44px; line-height: 44px; color: var(--blue); font-weight: 
 .worth { font: 700 2.9rem/1 var(--display); letter-spacing: -.02em; word-spacing: -.1em; padding-right: 118px; overflow-wrap: anywhere; }
 .worth + p { min-height: 46px; color: var(--body); }
 .who .facts { margin-top: 14px; }
-#payment-token { color: var(--red); }
-#payment-token a { color: inherit; }
+#escrow-token { color: var(--red); }
+#escrow-token a { color: inherit; }
 #ledger .row, .order > .row {
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr) auto;
@@ -385,7 +386,7 @@ progress { display: none; grid-column: 2; width: 100%; height: 7px; margin-top: 
 .result p { color: var(--body); font-size: .97rem; text-wrap: pretty; }
 .result[data-state='success'] > svg { animation: seal .3s cubic-bezier(.22, 1, .36, 1); }
 .result[data-state='warning'] { color: var(--amber); }
-#payment .result { padding: 22px 0 0; }
+#escrow .result { padding: 22px 0 0; }
 @keyframes seal {
   from { transform: rotate(-14deg) scale(1.6); opacity: .25; }
   to { transform: rotate(0) scale(1); opacity: 1; }
@@ -396,10 +397,10 @@ progress { display: none; grid-column: 2; width: 100%; height: 7px; margin-top: 
 .lines :nth-child(3) { width: 58%; }
 #detail .lines { margin-block: 28px 18px; }
 time { white-space: nowrap; }
-#unlinked { margin-top: 26px; }
-#unlinked > p { margin: 6px 0 18px; color: var(--body); }
 
 /* Choosing the wallet of an email: three rows of the same printed form */
+#choose { margin-top: 30px; }
+#choose h2 { margin-bottom: 16px; }
 #choose .row { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 0; padding: 0; }
 #choose .row:first-child { border-top: 0; }
 #choose .place { margin: 12px auto; }
@@ -410,7 +411,6 @@ time { white-space: nowrap; }
 #choose .drop { min-height: 96px; margin-top: 6px; }
 .tools { display: grid; justify-items: end; }
 .tools button:disabled { color: var(--muted); cursor: default; text-decoration: none; }
-#linked { margin-bottom: 24px; }
 #receive .who p { margin-top: 14px; color: var(--body); }
 #receive h2.beside-stamp { min-height: 92px; }
 #loading { padding: 60px var(--side); color: var(--body); }
@@ -540,22 +540,22 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
   .work { padding: 24px 20px 6px; }
   .action { padding: 18px 20px 22px; }
   .beside-stamp, .worth { padding-right: 104px; }
-  .worth + p, #no-email p.beside-stamp { padding-right: 122px; }
+  .worth + p, #by-address p.beside-stamp { padding-right: 122px; }
   .worth { font-size: 2.45rem; }
-  #with-email { padding-top: 58px; }
-  #no-email p.beside-stamp { min-height: 74px; }
+  #by-sample { padding-top: 58px; }
+  #by-address p.beside-stamp { min-height: 74px; }
   .facts > div { grid-template-columns: 78px 1fr; }
   .cells { grid-template-columns: 1fr; }
   .cell + .cell { border-left: 0; border-top: 1px solid var(--rule); }
-  #new .columns { display: none; }
-  #new ol { border-top: 1.5px solid var(--print); }
-  #new .row { grid-template-columns: 1fr 96px 44px; }
-  #new .row + .row { border-top: 1.5px solid var(--print); }
-  #new .row .place { display: none; }
-  #new .row .cell { display: block; padding: 8px 14px 6px; border: 0; }
-  #new .row .cell > span { position: static; width: auto; height: auto; clip-path: none; }
-  #new .row .cell:first-of-type { grid-column: 1 / -1; border-bottom: 1px solid var(--rule); }
-  #new .row .cell:nth-of-type(3) { border-left: 1px solid var(--rule); }
+  #deposit-form .columns { display: none; }
+  #deposit-form ol { border-top: 1.5px solid var(--print); }
+  #deposit-form .row { grid-template-columns: 1fr 96px 44px; }
+  #deposit-form .row + .row { border-top: 1.5px solid var(--print); }
+  #deposit-form .row .place { display: none; }
+  #deposit-form .row .cell { display: block; padding: 8px 14px 6px; border: 0; }
+  #deposit-form .row .cell > span { position: static; width: auto; height: auto; clip-path: none; }
+  #deposit-form .row .cell:first-of-type { grid-column: 1 / -1; border-bottom: 1px solid var(--rule); }
+  #deposit-form .row .cell:nth-of-type(3) { border-left: 1px solid var(--rule); }
   .row .error { padding: 6px 14px 10px; }
   .total { padding: 4px 14px; }
   .total p { text-align: right; line-height: 1.15; font-size: .94rem; }

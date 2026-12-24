@@ -33,9 +33,12 @@ function textSignals(text: string, words: number) {
     .reduceRight((word, byte) => word * 256n + BigInt(byte), 0n).toString())
 }
 
+/** Computes the fingerprints again from the email, and checks the proof about them. */
 export async function verifyProof({ claim, claimant }: Claim) {
-  const { groth16 } = await import('snarkjs')
-  const signals = [claim.senderKeyHash, claim.nullifier, ...textSignals(claim.subject, 4), ...textSignals(claim.sender, 3), ...textSignals(claim.date, 2), claimant]
+  const [{ groth16 }, { keysOf }, { signerOf, subjectHash }] = await Promise.all([import('snarkjs'), import('./mail'), import('./details')])
+  const code = BigInt(claim.code)
+  const [key] = await keysOf(claim.sender)
+  const signals = [claim.nullifier, signerOf(claim.sender, key.hash, code), subjectHash(claim.subject, code), 0, 0, 0, 0, ...textSignals(claim.date, 2), claimant, 0].map(String)
   const { a, b, c } = claim.proof
   return groth16.verify(verifyingKey, signals, {
     protocol: 'groth16', curve: 'bn128', pi_a: g1(a), pi_b: g2(b), pi_c: g1(c),
@@ -50,7 +53,7 @@ type Operation = {
   asset_balance_changes?: { type: string; asset_type: string; from?: string; to?: string; amount: string }[] | null
 }
 
-// The record must be this exact claim and must show the money reaching the holder.
+// The record must be this exact release and must show the money reaching the receiver.
 export async function checkRecord({ transaction, parameters, claim }: Claim, signal: AbortSignal) {
   const response = await fetch(
     `https://horizon-testnet.stellar.org/transactions/${transaction}/operations`,

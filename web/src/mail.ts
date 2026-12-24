@@ -2,9 +2,8 @@ import { poseidon1 } from 'poseidon-lite/poseidon1'
 import { poseidon9 } from 'poseidon-lite/poseidon9'
 import exampleRecords from '../../circuits/fixtures/dns.json'
 import { domainOf, hashInput, publishedModuli, readEmail as read, signEmail, type Lookup } from '../../circuits/lib/email.ts'
-import type { Key } from './stellar'
 
-export { circuitInput, decodeWords, domainOf, EmailError, LINK_SUBJECT, linkedWallet, MAX_SUBJECT, type SignedEmail } from '../../circuits/lib/email.ts'
+export { circuitInput, decodeWords, domainOf, MAX_ADDRESS, MAX_SUBJECT, WALLET_SUBJECT, walletIn, type SignedEmail } from '../../circuits/lib/email.ts'
 
 export const keyHash = (modulus: bigint) => poseidon9(hashInput(modulus))
 /** Identifies an email without revealing it. The contract accepts each once. */
@@ -33,7 +32,7 @@ async function dns(name: string) {
   throw new Error('Could not look up the sender. Check your connection and try again.')
 }
 
-// The .example domains are reserved, so they can never belong to a real sender.
+// The .example domains are reserved, so they can never belong to a real person.
 // Their keys come from this repository or from the simulated email itself.
 export const isSimulated = (keyName: string) => domainOf(keyName)?.endsWith('.example') === true
 const DEMO_HEADER = 'X-Simulated-Sender-Key'
@@ -48,10 +47,14 @@ const lookup = (raw?: Uint8Array): Lookup => async name => {
 
 export const readEmail = (raw: Uint8Array) => read(raw, lookup(raw))
 
-/** Does the sender publish the key that a payment names? */
-export async function publishesKey(keyName: string, hash: bigint) {
-  if (!domainOf(keyName)) return false
-  return (await publishedModuli(keyName, lookup())).some(modulus => keyHash(modulus) === hash)
+/** A DKIM key and where it is published. */
+export type Key = { name: string, hash: bigint }
+
+/** The keys that are published today under some names. */
+export async function publishedKeys(names: string[]): Promise<Key[]> {
+  const keys = await Promise.all(names.filter(domainOf).map(async name =>
+    (await publishedModuli(name, lookup())).filter(modulus => modulus.toString(2).length === 2048).map(modulus => ({ name, hash: keyHash(modulus) }))))
+  return keys.flat()
 }
 
 // DNS does not list the keys of a domain, so these are the names that mail
@@ -67,21 +70,19 @@ const COMMON = ['google', 'selector1', 'selector2', 'protonmail', 'protonmail2',
 const MAX_KEYS = 8
 
 /** The keys that can sign for an email address, found from the address alone. */
-export async function keysOf(email: string): Promise<Key[]> {
+export async function keysOf(email: string) {
   const host = email.split('@').pop()!.toLowerCase()
   const names = host.endsWith('.example') ? [...Object.keys(exampleRecords), DEMO.keyName].filter(name => domainOf(name) === host)
     : (SERVICES.find(([domains]) => domains.test(host))?.[1] ?? COMMON).map(selector => `${selector}._domainkey.${host}`)
-  const keys = await Promise.all(names.map(async name =>
-    (await publishedModuli(name, lookup())).filter(modulus => modulus.toString(2).length === 2048).map(modulus => ({ name, hash: keyHash(modulus) }))))
-  return keys.flat().slice(0, MAX_KEYS)
+  return (await publishedKeys(names)).slice(0, MAX_KEYS)
 }
 
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
 const DEMO = { keyName: 'demo._domainkey.studio.example', store: 'postpaid:simulated-sender' }
 export const SIMULATED = { approver: 'Dana Reyes <dana@studio.example>', receiver: 'Ana Ruiz <ana@studio.example>' }
 
-/** Can this browser write emails as the sender of a payment? */
-export const canSimulate = (keyName: string) => keyName === DEMO.keyName && localStorage.getItem(DEMO.store) !== null
+/** Can this browser write emails as this person? */
+export const canSimulate = (keys: string[] = []) => keys.includes(DEMO.keyName) && localStorage.getItem(DEMO.store) !== null
 
 /** The key of the made-up senders, kept in this browser. Made once, even if two of them need it at the same time. */
 let demo: Promise<{ key: JsonWebKey, published: string }> | undefined

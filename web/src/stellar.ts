@@ -10,42 +10,38 @@ export const XLM = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC'
 
 export type Milestone = {
   amount: bigint
-  subject: Uint8Array
+  /** Fingerprint of the subject, as everything that identifies people: see details.ts. */
+  subject: bigint
   email_by: bigint
-  claim_by: bigint
+  refund_from: bigint
 }
-/** A DKIM key and where it is published. */
-export type Key = { name: string, hash: bigint }
-/** An email address stands for the wallet that its owner chooses. */
-export type Holder = { tag: 'Wallet', values: [string] } | { tag: 'Email', values: [Uint8Array, Key[]] }
-export type Payment = {
+export type Receiver = { tag: 'Wallet', values: [string] } | { tag: 'Email', values: [signers: bigint[]] }
+export type Escrow = {
   payer: string
-  holder: Holder
+  receiver: Receiver
   token: string
-  name: string
-  sender: Uint8Array
-  sender_key: Key
+  approver: bigint[]
   milestones: Milestone[]
 }
-/** As the contract has it. A payment has at least one milestone. */
+/** As the contract has it. An escrow has at least one milestone. */
 export const MAX_MILESTONES = 20
 export const enum Status { Open, Paid, Refunded }
 export type Outcome = { status: Status, at: bigint }
-export type Record = { payment: Payment, created_at: bigint, outcomes: Outcome[] }
-type Proof = { a: Uint8Array, b: Uint8Array, c: Uint8Array }
+/** The wallet is missing while a receiver who goes by email has not named one. */
+export type Record = { escrow: Escrow, created_at: bigint, wallet?: string, named_at: bigint, outcomes: Outcome[] }
+type Email = { signer: bigint, nullifier: bigint, date: Uint8Array, proof: { a: Uint8Array, b: Uint8Array, c: Uint8Array } }
 
 type Call<Args, Result> = (args: Args) => Promise<AssembledTransaction<{ unwrap(): Result }>>
 type Contract = Client & {
-  create: Call<{ payment: Payment }, Uint8Array>
-  claim: Call<{ id: Uint8Array, milestone: number, nullifier: bigint, date: Uint8Array, proof: Proof }, void>
+  deposit: Call<{ escrow: Escrow }, Uint8Array>
+  set_wallet: Call<{ id: Uint8Array, wallet: string, email: Email }, void>
+  release: Call<{ id: Uint8Array, milestone: number, email: Email }, void>
   refund: Call<{ id: Uint8Array, milestone: number }, void>
   get: Call<{ id: Uint8Array }, Record>
-  link: Call<{ email: Uint8Array, key_hash: bigint, wallet: string, nullifier: bigint, date: Uint8Array, proof: Proof }, void>
-  wallet_of(args: { email: Uint8Array, key_hashes: bigint[] }): Promise<AssembledTransaction<{ wallet: string, sent_at: bigint } | undefined>>
 }
 
 /** Numbers of the contract's Error enum that the app reacts to. */
-export const enum Failure { NotFound = 1, Closed = 3, Expired = 4, NotExpired = 5, EmailAlreadyUsed = 11, InvalidProof = 12, EmailTooEarly = 14, EmailTooLate = 15, NotLinked = 18 }
+export const enum Failure { NotFound = 1, Closed = 3, Expired = 4, NotExpired = 5, EmailAlreadyUsed = 11, InvalidProof = 12, EmailTooEarly = 14, EmailTooLate = 15, NoWallet = 18, UnknownSigner = 19 }
 export const failureOf = (reason: unknown) => {
   const code = String(reason).match(/Error\(Contract, #(\d+)\)/)?.[1]
   return code ? Number(code) as Failure : undefined
@@ -68,13 +64,14 @@ async function simulated<T>(call: Promise<AssembledTransaction<{ unwrap(): T }>>
   return { transaction, result: transaction.result.unwrap() }
 }
 
-async function send<T>(call: Promise<AssembledTransaction<{ unwrap(): T }>>) {
-  const { transaction } = await simulated(call)
+async function send<T>(call: Promise<AssembledTransaction<{ unwrap(): T }>>, before?: (result: T) => void) {
+  const { transaction, result } = await simulated(call)
+  before?.(result)
   const sent = await transaction.signAndSend()
   return { result: sent.result.unwrap(), transaction: sent.sendTransactionResponse!.hash }
 }
 
-export async function getPayment(id: string): Promise<Record | undefined> {
+export async function getEscrow(id: string): Promise<Record | undefined> {
   try {
     return (await simulated((await contract()).get({ id: fromHex(id) }))).result
   } catch (reason) {
@@ -83,20 +80,17 @@ export async function getPayment(id: string): Promise<Record | undefined> {
   }
 }
 
-export async function createPayment(payment: Omit<Payment, 'payer' | 'token'>, wallet: Wallet) {
+/** @param before gets the id when the contract accepts the escrow, before any money moves */
+export async function depositEscrow(escrow: Omit<Escrow, 'payer' | 'token'>, wallet: Wallet, before: (id: string) => void) {
   const client = await connect(wallet)
-  const { result, transaction } = await send(client.create({ payment: { ...payment, payer: wallet.address, token: XLM } }))
-  return { id: toHex(result), transaction }
+  await send(client.deposit({ escrow: { ...escrow, payer: wallet.address, token: XLM } }), id => before(toHex(id)))
 }
 
 export type EncodedProof = { a: string, b: string, c: string }
-/** What a claim says about the email in the open. */
-export type Shown = { nullifier: bigint, date: string }
-const toBytes = (text: string) => new TextEncoder().encode(text)
-const proofArgs = ({ nullifier, date }: Shown, { a, b, c }: EncodedProof) =>
-  ({ nullifier, date: toBytes(date), proof: { a: fromHex(a), b: fromHex(b), c: fromHex(c) } })
-const claimArgs = (id: string, milestone: number, shown: Shown, proof: EncodedProof) =>
-  ({ id: fromHex(id), milestone, ...proofArgs(shown, proof) })
+/** What a proof says about an email in the open. */
+export type Shown = { signer: bigint, nullifier: bigint, date: string }
+const emailArg = ({ date, ...shown }: Shown, { a, b, c }: EncodedProof): Email =>
+  ({ ...shown, date: new TextEncoder().encode(date), proof: { a: fromHex(a), b: fromHex(b), c: fromHex(c) } })
 
 /** The contract looks at the proof last, so a valid proof of something else gets every other answer. */
 async function rejectedOnlyByProof(call: Promise<AssembledTransaction<{ unwrap(): void }>>) {
@@ -107,33 +101,23 @@ async function rejectedOnlyByProof(call: Promise<AssembledTransaction<{ unwrap()
   }
 }
 
-/** Asks the contract if this email could still release the milestone, before spending time on a proof. */
-export async function checkEmail(id: string, milestone: number, shown: Shown, anyProof: EncodedProof) {
-  await rejectedOnlyByProof((await contract()).claim(claimArgs(id, milestone, shown, anyProof)))
+/** What an email does in an escrow: name the wallet of the receiver, or release a milestone. */
+export type Action = { wallet: string } | { milestone: number }
+const callFor = async (client: Promise<Contract>, id: string, action: Action, shown: Shown, proof: EncodedProof) => {
+  const args = { id: fromHex(id), email: emailArg(shown, proof) }
+  return 'wallet' in action ? (await client).set_wallet({ ...args, ...action }) : (await client).release({ ...args, ...action })
 }
 
-export async function claimMilestone(id: string, milestone: number, shown: Shown, proof: EncodedProof, wallet: Wallet) {
-  return (await send((await connect(wallet)).claim(claimArgs(id, milestone, shown, proof)))).transaction
+/** Asks the contract if it could still accept this email, before spending time on a proof. */
+export const checkEmail = (id: string, action: Action, shown: Shown, anyProof: EncodedProof) =>
+  rejectedOnlyByProof(callFor(contract(), id, action, shown, anyProof))
+
+export async function sendEmail(id: string, action: Action, shown: Shown, proof: EncodedProof, wallet: Wallet) {
+  return (await send(callFor(connect(wallet), id, action, shown, proof))).transaction
 }
 
 export async function refundMilestone(id: string, milestone: number, wallet: Wallet) {
   return (await send((await connect(wallet)).refund({ id: fromHex(id), milestone }))).transaction
-}
-
-/** The wallet that the owner of an email address chose, if any of these keys signed the choice. */
-export async function walletOf(email: string, keys: Key[]) {
-  const { result } = await (await contract()).wallet_of({ email: toBytes(email), key_hashes: keys.map(({ hash }) => hash) })
-  return result?.wallet
-}
-
-/** An email that chooses a wallet, as the contract needs it. */
-export type Choice = { email: string, key_hash: bigint, wallet: string }
-const linkArgs = ({ email, ...choice }: Choice, shown: Shown, proof: EncodedProof) => ({ email: toBytes(email), ...choice, ...proofArgs(shown, proof) })
-export async function checkLink(choice: Choice, shown: Shown, anyProof: EncodedProof) {
-  await rejectedOnlyByProof((await contract()).link(linkArgs(choice, shown, anyProof)))
-}
-export async function linkWallet(choice: Choice, shown: Shown, proof: EncodedProof, wallet: Wallet) {
-  return (await send((await connect(wallet)).link(linkArgs(choice, shown, proof)))).transaction
 }
 
 /** Can it hold money? An account has to exist first, and a contract always can. */
@@ -165,7 +149,7 @@ async function browserAccount(name: string, store: string): Promise<Wallet> {
 }
 export const testWallet = () => browserAccount('Test wallet', 'postpaid:test-wallet')
 export const hasTestWallet = () => localStorage.getItem('postpaid:test-wallet') !== null
-/** Pays the network fee of claims and refunds, so nobody needs a wallet for them. */
+/** Pays the network fee of releases and refunds, so nobody needs a wallet for them. */
 export const feeAccount = () => browserAccount('Fees', 'postpaid:fee-account')
 
 export async function varial(): Promise<Wallet> {

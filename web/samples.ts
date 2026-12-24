@@ -7,8 +7,8 @@ import concert from '../circuits/fixtures/concert.claim.json' with { type: 'json
 
 // Only these two public samples enter the web build. Keep the SDK, proving
 // artifacts and the rest of the workspace out of the browser.
-function sample(kind: keyof typeof deployment.claims, claim: typeof flight) {
-  const { id, claim: transaction } = deployment.claims[kind]
+function sample(kind: keyof typeof deployment.escrows, claim: typeof flight) {
+  const { id, release: transaction } = deployment.escrows[kind]
   const raw = readFileSync(new URL(`../circuits/fixtures/${kind}.eml`, import.meta.url), 'utf8')
     .replace(/\r?\n/g, '\r\n')
   const { subject } = claim
@@ -26,12 +26,12 @@ function sample(kind: keyof typeof deployment.claims, claim: typeof flight) {
   )
   const parameters = [
     new Address(deployment.contract).toScVal(),
-    nativeToScVal('claim', { type: 'symbol' }),
+    nativeToScVal('release', { type: 'symbol' }),
     nativeToScVal(Buffer.from(id, 'hex')),
     nativeToScVal(0, { type: 'u32' }), // the first milestone
-    nativeToScVal(claim.nullifier, { type: 'u256' }),
-    nativeToScVal(Buffer.from(claim.date)),
-    nativeToScVal(proof, { type: { a: ['symbol'], b: ['symbol'], c: ['symbol'] } }),
+    nativeToScVal({ date: Buffer.from(claim.date), nullifier: claim.nullifier, proof, signer: claim.signer }, { type: {
+      date: ['symbol'], nullifier: ['symbol', 'u256'], proof: ['symbol', { a: ['symbol'], b: ['symbol'], c: ['symbol'] }], signer: ['symbol', 'u256'],
+    } } as never), // the types of the SDK do not cover a struct inside another
   ].map(value => value.toXDR('base64'))
 
   return {

@@ -2,7 +2,7 @@ import { amount, checkRecord, explorer, samples, verifyProof, type Claim } from 
 import { get, message } from './dom'
 import { t } from './i18n'
 
-// Payments that were already released, with their emails and saved proofs.
+// Milestones that were already released, with their emails and saved proofs.
 const verify = get<HTMLButtonElement>('#verify')
 const transaction = get<HTMLAnchorElement>('#transaction')
 const result = get('#result')
@@ -16,7 +16,7 @@ export function openExample(kind: string) {
   current = sample
   result.hidden = transaction.hidden = true
   verify.hidden = verify.disabled = false
-  get('#verify span').textContent = t('Verify claim')
+  get('#verify span').textContent = t('Verify payment')
   get('#example-amount').textContent = `${amount} XLM`
   get('#sender').textContent = sample.sender
   get('#email').textContent = sample.email
@@ -85,9 +85,9 @@ verify.addEventListener('click', async () => {
   try {
     const matched = await checkRecord(sample, request.signal)
     if (request.signal.aborted) return
-    if (!matched) return retry(t('Transaction mismatch'), t('The proof is valid, but the testnet record does not match this claim.'))
-    message(result, 'success', t('Claim paid on Stellar Testnet'),
-      t('The holder received {amount} test XLM in transaction {transaction}.', { amount: String(amount), transaction: `${sample.transaction.slice(0, 8)}…${sample.transaction.slice(-8)}` }))
+    if (!matched) return retry(t('Transaction mismatch'), t('The proof is valid, but the testnet record does not match this payment.'))
+    message(result, 'success', t('Payment confirmed on Stellar Testnet'),
+      t('The receiver got {amount} test XLM in transaction {transaction}.', { amount: String(amount), transaction: `${sample.transaction.slice(0, 8)}…${sample.transaction.slice(-8)}` }))
     verify.hidden = true
     transaction.hidden = false
     revealAction(transaction)

@@ -19,7 +19,7 @@ export function showAddress(target: HTMLElement, address: string) {
 export const formatDate = (seconds: number | bigint) =>
   new Date(Number(seconds) * 1000).toLocaleDateString(locale(), { year: 'numeric', month: 'long', day: 'numeric' })
 
-/** With the hour and the time zone, for the moments that decide a payment. */
+/** With the hour and the time zone, for the moments that decide who gets the money. */
 export const formatMoment = (seconds: number | bigint) => new Date(Number(seconds) * 1000).toLocaleString(locale(),
   { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
   .replace('-', '\u2011') // keeps GMT-5 in one piece
@@ -80,11 +80,17 @@ export function emailDrop(button: HTMLButtonElement, input: HTMLInputElement, on
   })
 }
 
-/** What this browser remembers of its payments: a title and the transaction that closed each milestone. */
-type Remembered = { id: string, title: string, receipts: { [milestone: number]: string } }
-const STORE = `postpaid:payments:${contract}`
+/**
+ * What this browser remembers of an escrow: a title, its private details, the
+ * transaction that closed each milestone, and if the deposit was made here.
+ */
+type Remembered = { id: string, title: string, details: string, receipts: { [milestone: number]: string }, mine?: boolean }
+const STORE = `postpaid:escrows:${contract}`
 export const remembered = (): Remembered[] => JSON.parse(localStorage.getItem(STORE) ?? '[]')
 export function remember(entry: Remembered) {
-  const others = remembered().filter(other => other.id !== entry.id)
-  localStorage.setItem(STORE, JSON.stringify([entry, ...others].slice(0, 20)))
+  forget(entry.id)
+  localStorage.setItem(STORE, JSON.stringify([entry, ...remembered()].slice(0, 50)))
 }
+export const forget = (id: string) => localStorage.setItem(STORE, JSON.stringify(remembered().filter(other => other.id !== id)))
+
+export const escrowLink = (id: string, details: string) => `#/escrow/${id}/${details}`

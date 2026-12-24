@@ -1,35 +1,39 @@
-import { MAX_ADDRESS } from '../../circuits/lib/email.ts'
 import { t } from './i18n'
-import { keysOf } from './mail'
-import { isAccount, isAddress, walletOf, type Holder } from './stellar'
+import { isSimulated, keysOf, MAX_ADDRESS, type Key } from './mail'
+import { isAccount, isAddress } from './stellar'
 
-/** Who gets paid, from what the payer wrote. */
-export type Receiver = {
-  holder: Holder
-  /** Where the money goes today. An email address may not have a wallet yet. */
-  wallet?: string
-  email?: string
+/** An email address and the keys that sign for it today. */
+export type Mailbox = { email: string, keys: Key[] }
+/** Who gets paid: a wallet, or an email address whose owner names one later. */
+export type Receiver = Mailbox | {
+  wallet: string
   /** Who says that a name belongs to the wallet. */
   source?: string
 }
 
-/** Finds the wallet behind an email address, a name such as ana*lobstr.co or a Stellar address. */
+const hostOf = (email: string) => email.split('@').pop()!
+const isEmail = (text: string) => /^[\x21-\x7e]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(text) && text.length <= MAX_ADDRESS
+
+export async function findApprover(text: string): Promise<Mailbox> {
+  const email = text.toLowerCase()
+  if (!isEmail(email)) throw new Error(t('Write an email address.'))
+  const keys = await keysOf(email)
+  if (!keys.length) throw new Error(t('Could not find the key that signs the emails of {domain}. Choose an email that you have from this person.', { domain: hostOf(email) }))
+  return { email, keys }
+}
+
+/** Reads an email address, a name such as ana*lobstr.co or a Stellar address. */
 export async function findReceiver(text: string): Promise<Receiver> {
-  if (isAddress(text)) return { holder: { tag: 'Wallet', values: [text] }, wallet: text }
+  if (isAddress(text)) return { wallet: text }
   if (text.includes('*')) {
     const source = text.slice(text.lastIndexOf('*') + 1).toLowerCase()
-    const wallet = await federated(text, source)
-    return { holder: { tag: 'Wallet', values: [wallet] }, wallet, source }
+    return { wallet: await federated(text, source), source }
   }
   const email = text.toLowerCase()
-  if (!/^[\x21-\x7e]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(email) || email.length > MAX_ADDRESS) {
-    throw new Error(t('Write an email address, a Stellar address or a name such as ana*lobstr.co.'))
-  }
+  if (!isEmail(email)) throw new Error(t('Write an email address, a Stellar address or a name such as ana*lobstr.co.'))
   const keys = await keysOf(email)
-  if (!keys.length) {
-    throw new Error(t('Could not find the key that signs the emails of {domain}. Ask this person for a Stellar address.', { domain: email.split('@').pop()! }))
-  }
-  return { holder: { tag: 'Email', values: [new TextEncoder().encode(email), keys] }, wallet: await walletOf(email, keys), email }
+  if (!keys.length) throw new Error(t('Could not find the key that signs the emails of {domain}. Ask this person for a Stellar address.', { domain: hostOf(email) }))
+  return { email, keys }
 }
 
 /** Stellar's own names (SEP-2): the domain after the * says whose wallet it is. */
@@ -55,11 +59,15 @@ async function federated(name: string, domain: string) {
   return account_id
 }
 
+type Note = [state: string, text: string]
 /** What the payer should know before the deposit. */
-export async function noteOf({ wallet, email, source }: Receiver, short: (key: string) => string): Promise<[state: string, text: string]> {
-  if (!wallet) return ['', t('{email} has no wallet here yet. You can deposit now: they choose one with an email, and the money waits for them.', { email: email! })]
+export const approverNote = ({ email, keys }: Mailbox): Note => isSimulated(keys[0].name) ? ['', t('Simulated sender')]
+  : ['success', t('Signature key of {domain} found', { domain: hostOf(email) })]
+
+export async function receiverNote(receiver: Receiver, short: (key: string) => string): Promise<Note> {
+  if ('email' in receiver) return ['', t('{email} chooses a wallet from your link. You can deposit now: the money waits for them.', { email: receiver.email })]
+  const { wallet, source } = receiver
   // The deposit does not depend on this answer.
   if (!(await isAccount(wallet).catch(() => true))) return ['warning', t('{wallet} has no account on Testnet. It needs one before it can get paid.', { wallet: short(wallet) })]
-  if (email) return ['success', t('{email} gets paid in {wallet}, the wallet that its owner chose.', { email, wallet: short(wallet) })]
   return source ? ['success', t('{domain} says that this name is {wallet}.', { domain: source, wallet: short(wallet) })] : ['', '']
 }

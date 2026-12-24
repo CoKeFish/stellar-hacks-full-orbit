@@ -6,12 +6,12 @@ import { claimantSignal, type EncodedProof, type Shown } from './stellar'
 
 // What every proof shares: one at a time, and a list that shows how far it is.
 
-/** A payment or an email address, while its proof is being made. */
+/** The escrow whose proof is being made. */
 let current: string | undefined
 export const working = () => current
-export function setWorking(what?: string) {
-  current = what
-  get<HTMLButtonElement>('#language').disabled = !!what
+export function setWorking(id?: string) {
+  current = id
+  get<HTMLButtonElement>('#language').disabled = !!id
 }
 // Closing the page in the middle loses the proof, not the money.
 addEventListener('beforeunload', event => { if (current) event.preventDefault() })
@@ -25,15 +25,15 @@ export function step(list: HTMLElement, index: number) {
   }
 }
 
-/** Proves an email for one wallet: the second and third steps of the list. */
-export async function proveEmail(email: SignedEmail, wallet: string, list: HTMLElement): Promise<{ shown: Shown, proof: EncodedProof }> {
+/** Proves an email of an escrow for one wallet: the second and third steps of the list. */
+export async function proveEmail(email: SignedEmail, wallet: string, code: bigint, list: HTMLElement): Promise<{ shown: Shown, proof: EncodedProof }> {
   step(list, 1)
   const progress = list.querySelector('progress')!
-  const { proof, publicSignals } = await prove(circuitInput(email, await claimantSignal(wallet)), state => {
+  const { proof, publicSignals } = await prove(circuitInput(email, await claimantSignal(wallet), code), state => {
     if (state.step === 'prove') return step(list, 2)
     progress.value = state.done / state.total
     progress.textContent = `${Math.round(100 * state.done / state.total)}%`
   })
   step(list, 3)
-  return { shown: { nullifier: BigInt(publicSignals[1]), date: email.date }, proof: encodeProof(proof) }
+  return { shown: { nullifier: BigInt(publicSignals[0]), signer: BigInt(publicSignals[1]), date: email.date }, proof: encodeProof(proof) }
 }

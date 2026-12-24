@@ -3,11 +3,12 @@ import AxeBuilder from '@axe-core/playwright'
 import { createSign, generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { samples } from '../samples'
+import { newCode, pack, signerOf, subjectHash, unpack } from '../src/details'
 import { es } from '../src/es'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
 
 const horizon = 'https://horizon-testnet.stellar.org/transactions/*/operations'
-const HOLDER = samples.flight.claim.claimant
+const WALLET = samples.flight.claim.claimant
 
 // Mock the network boundary only. Run LIVE_TESTNET=1 to exercise real receipts.
 function operations(sample: typeof samples.flight) {
@@ -42,7 +43,7 @@ const eml = (raw: string) => ({ name: 'mail.eml', mimeType: 'message/rfc822', bu
 test('the landing explains a general product and calls its examples examples', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('#home h1')).toHaveText('Approve payments by email')
-  await expect(page.locator('.hero').getByRole('link', { name: 'Create a payment' })).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.hero').getByRole('link', { name: 'Deposit in escrow' })).toBeInViewport({ ratio: 1 })
   for (const section of await page.locator('#home > section').all()) {
     const text = await section.innerText()
     if (/flight|airline|concert/i.test(text)) expect(text).toContain('These are examples')
@@ -63,7 +64,7 @@ for (const sample of Object.values(samples)) {
     const request = page.waitForRequest(horizon)
     await page.locator('#verify').click()
     expect((await request).url()).toContain(sample.transaction)
-    await expect(page.locator('#status')).toContainText('The holder received 50 test XLM', { timeout: 12000 })
+    await expect(page.locator('#status')).toContainText('The receiver got 50 test XLM', { timeout: 12000 })
     await expect(page.locator('#transaction')).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${sample.transaction}`)
     await accessible(page)
     await page.locator('#detail [data-dialog=original]').click()
@@ -77,7 +78,7 @@ test('a failed lookup can be retried, and a mismatched or unpaid operation never
   if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 568 })
   let tries = 0
   const bad = operations(samples.flight)
-  bad._embedded.records[0].parameters[6].value = samples.concert.parameters[6]
+  bad._embedded.records[0].parameters[4].value = samples.concert.parameters[4]
   const unpaid = operations(samples.flight)
   unpaid._embedded.records[0].asset_balance_changes = []
   await page.route(horizon, route => ++tries === 1
@@ -124,32 +125,32 @@ test('a payer learns what is missing, then what will happen', async ({ page }) =
   await page.goto('/#/new')
   await accessible(page)
   await page.locator('#deposit').click()
-  await expect(page.locator('#email-error')).toContainText('Choose an email')
-  await expect(page.locator('#holder-error')).toHaveText('Write who gets paid.')
-  await expect(page.locator('#sample')).toBeFocused()
+  await expect(page.locator('#approver-error')).toHaveText('Write the email of who approves.')
+  await expect(page.locator('#receiver-error')).toHaveText('Write who gets paid.')
+  await expect(page.locator('#approver')).toBeFocused()
   await accessible(page)
 
-  await page.locator('#simulate-sender').click()
-  await expect(page.locator('#new-signer')).toHaveText('Simulated sender')
+  await page.locator('#simulate-approver').click()
+  await expect(page.locator('#approver-note')).toHaveText('Simulated sender')
   const [subject, amount, due] = ['subject', 'amount', 'due'].map(name => page.locator(`[name=${name}]`))
   await subject.fill('Approved: diseño 1')
-  await page.locator('#holder').fill('GABC')
+  await page.locator('#receiver').fill('GABC')
   await amount.fill('0')
   await page.locator('#deposit').click()
   await expect(page.locator('#milestones .error')).toContainText('without accents')
   await expect(page.locator('#milestones .error')).toContainText('above zero')
-  await expect(page.locator('#holder')).toBeFocused()
-  await expect(page.locator('#holder-error')).toContainText('Write an email address, a Stellar address or a name')
+  await expect(page.locator('#receiver')).toBeFocused()
+  await expect(page.locator('#receiver-error')).toContainText('Write an email address, a Stellar address or a name')
 
   await subject.fill('Approved')
   await expect(page.locator('#subject-hint')).toContainText('Better with a reference')
   await subject.fill('Approved: invoice 1')
   await expect(page.locator('#subject-hint')).toBeEmpty()
-  await page.locator('#holder').fill(HOLDER)
+  await page.locator('#receiver').fill(WALLET)
   await amount.fill('12.5')
   await due.fill('2099-01-31')
   await expect(page.locator('#summary')).toHaveText(
-    `If dana@studio.example sends “Approved: invoice 1” by the end of January 31, 2099, 12.5 XLM go to ${HOLDER.slice(0, 5)}…\u2060${HOLDER.slice(-5)}. If not, you can take them back from February 7, 2099.`)
+    `If dana@studio.example sends “Approved: invoice 1” by the end of January 31, 2099, 12.5 XLM go to ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}. If not, you can get a refund from February 7, 2099.`)
   await page.getByRole('button', { name: 'Deposit 12.5 XLM' }).click()
   await expect(page.locator('#wallets')).toBeVisible()
   await expect(page.locator('.error:not(:empty)')).toHaveCount(0)
@@ -158,10 +159,10 @@ test('a payer learns what is missing, then what will happen', async ({ page }) =
 
 test('a long job is one deposit with a milestone per email', async ({ page }) => {
   await offline(page)
-  await page.goto('/#/new/stages')
-  await page.locator('#simulate-sender').click()
+  await page.goto('/#/new/milestones')
+  await page.locator('#simulate-approver').click()
   const subjects = page.locator('[name=subject]')
-  // One email names the first milestone, and the others follow its number.
+  // The first milestone has a number, and the others follow it.
   await expect(subjects).toHaveCount(3)
   for (const [i, subject] of ['Approved: BK41-1', 'Approved: BK41-2', 'Approved: BK41-3'].entries()) await expect(subjects.nth(i)).toHaveValue(subject)
   await page.locator('#add').click()
@@ -171,7 +172,7 @@ test('a long job is one deposit with a milestone per email', async ({ page }) =>
   await expect(subjects).toHaveCount(3)
   await expect(page.locator('#milestones .place')).toHaveText(['1', '2', '3'])
 
-  await page.locator('#holder').fill(HOLDER)
+  await page.locator('#receiver').fill(WALLET)
   for (const [i, amount] of ['50', '100.25', '0.75'].entries()) await page.locator('[name=amount]').nth(i).fill(amount)
   await expect(page.locator('#total')).toHaveText('151 XLM')
   await subjects.nth(2).fill('Approved:  BK41-1 ') // mail servers join the spaces
@@ -187,12 +188,12 @@ test('a long job is one deposit with a milestone per email', async ({ page }) =>
   await expect(subjects).toHaveCount(20)
 })
 
-test('the receiver can go by a Stellar name, and never by a doubtful one', async ({ page }) => {
+test('people can go by an email or a Stellar name, and never by a doubtful one', async ({ page }) => {
   await offline(page)
   const cors = { 'access-control-allow-origin': '*' }
   const answers: { [name: string]: object } = {
-    'ana*names.example': { stellar_address: 'ana*names.example', account_id: HOLDER },
-    'exchange*names.example': { account_id: HOLDER, memo_type: 'id', memo: '7' },
+    'ana*names.example': { stellar_address: 'ana*names.example', account_id: WALLET },
+    'exchange*names.example': { account_id: WALLET, memo_type: 'id', memo: '7' },
     'broken*names.example': { account_id: 'GABC' },
   }
   await page.route('https://names.example/.well-known/stellar.toml', route =>
@@ -206,59 +207,93 @@ test('the receiver can go by a Stellar name, and never by a doubtful one', async
   await page.route(/dns\.google|cloudflare-dns/, route => route.fulfill({ json: { Status: 3 } }))
 
   await page.goto('/#/new')
-  const holder = page.locator('#holder')
-  await holder.fill('ana*names.example')
-  await expect(page.locator('#holder-note')).toHaveText(`names.example says that this name is ${HOLDER.slice(0, 5)}…\u2060${HOLDER.slice(-5)}.`)
-  await expect(page.locator('#summary')).toContainText(HOLDER.slice(-5))
+  const receiver = page.locator('#receiver')
+  await receiver.fill('ana*names.example')
+  await expect(page.locator('#receiver-note')).toHaveText(`names.example says that this name is ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}.`)
+  await expect(page.locator('#summary')).toContainText(WALLET.slice(-5))
   await accessible(page)
   for (const [name, reason] of [
     ['exchange*names.example', 'needs a memo'], ['broken*names.example', 'does not know this name'], ['bob*names.example', 'does not know this name'],
     ['ana*silent.example', 'silent.example did not answer'], ['ana@unknown-mail.com', 'Could not find the key that signs the emails of unknown-mail.com'],
     ['ana', 'Write an email address'],
   ]) {
-    await holder.fill(name)
-    await expect(page.locator('#holder-error'), name).toContainText(reason)
-    await expect(page.locator('#holder-note')).toBeEmpty()
-    await expect(page.locator('#summary')).not.toContainText(HOLDER.slice(-5))
+    await receiver.fill(name)
+    await expect(page.locator('#receiver-error'), name).toContainText(reason)
+    await expect(page.locator('#receiver-note')).toBeEmpty()
+    await expect(page.locator('#summary')).not.toContainText(WALLET.slice(-5))
+  }
+  // The approver has no wallet: only an email address will do.
+  for (const [name, reason] of [['dana@unknown-mail.com', 'Choose an email that you have from this person'], [WALLET, 'Write an email address']]) {
+    await page.locator('#approver').fill(name)
+    await expect(page.locator('#approver-error'), name).toContainText(reason)
   }
 })
 
-test('the email that chooses a wallet says so in its subject', async ({ page }) => {
+test('an address is enough when its mail service publishes a known key', async ({ page }) => {
   await offline(page)
-  await page.goto('/#/receive')
-  await expect(page.locator('#link-subject')).toHaveText('Send my Postpaid money to ____')
-  await expect(page.locator('#copy-subject')).toBeDisabled()
-  await expect(page.locator('#write')).toBeHidden()
-  await page.locator('#wallet').fill(HOLDER)
-  await expect(page.locator('#link-subject')).toHaveText(`Send my Postpaid money to ${HOLDER}`)
-  await expect(page.locator('#write')).toHaveAttribute('href', `mailto:?subject=Send%20my%20Postpaid%20money%20to%20${HOLDER}`)
-  await accessible(page)
-  await page.locator('#choice-file').setInputFiles(eml(samples.flight.raw))
-  await expect(page.locator('#receive-result')).toContainText('It has to be exactly the one in step 2')
-  await expect(page.locator('#choose')).toBeVisible()
-  await expect(page.locator('#language')).toBeEnabled()
+  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const published = publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+  const asked: string[] = []
+  await page.route(/dns\.google|cloudflare-dns/, route => {
+    const name = new URL(route.request().url()).searchParams.get('name')!
+    asked.push(name)
+    return route.fulfill({ json: name === '20251104._domainkey.gmail.com' ? { Answer: [{ type: 16, data: `"v=DKIM1; k=rsa; p=${published}"` }] } : { Status: 3 } })
+  })
+  await page.goto('/#/new')
+  await page.locator('#approver').fill('Dana.Reyes@Gmail.com')
+  await expect(page.locator('#approver-note')).toHaveText('Signature key of gmail.com found')
+  await page.locator('#receiver').fill('ana@gmail.com')
+  await expect(page.locator('#receiver-note')).toContainText('ana@gmail.com chooses a wallet from your link')
+  await expect(page.locator('#summary')).toContainText('dana.reyes@gmail.com')
+  expect(asked.length).toBeGreaterThan(0)
+  expect(asked.filter(name => /dana|ana\b|@/i.test(name))).toEqual([]) // only the domain is asked
+})
+
+test('every style that names an element finds it in the page', () => {
+  const [html, css] = ['../index.html', '../src/style.css'].map(path => readFileSync(new URL(path, import.meta.url), 'utf8'))
+  const named = new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap(rule => [...rule[1].matchAll(/#([a-z][\w-]*)/g)].map(id => id[1])))
+  expect(named.size).toBeGreaterThan(10)
+  expect([...named].filter(id => !html.includes(`id="${id}"`))).toEqual([])
+})
+
+test('a link carries its private details whole or not at all', () => {
+  const details = {
+    name: 'Web de la panadería', code: newCode(), subjects: ['Approved: 1', '=?utf-8?q?dise=C3=B1o?='],
+    approver: { email: 'dana@studio.example', keys: ['a._domainkey.b.example'] }, receiver: { email: 'ana@gmail.com', keys: [] },
+  }
+  const packed = pack(details)
+  expect(packed).toMatch(/^[\w-]+$/)
+  expect(unpack(packed)).toEqual(details)
+  for (const damaged of [packed.slice(0, -9), 'hello', '', btoa('{"a":1}'), btoa('["a","zz",["b"],["c"]]'), btoa('["a","1",[],["c"]]')]) expect(unpack(damaged)).toBeUndefined()
+
+  // The same person or subject cannot be recognized in another escrow.
+  expect(signerOf('Dana@Studio.example', 7n, 1n)).toBe(signerOf('dana@studio.example', 7n, 1n))
+  expect(signerOf('dana@studio.example', 7n, 1n)).not.toBe(signerOf('dana@studio.example', 7n, 2n))
+  expect(subjectHash('Approved', 1n)).not.toBe(subjectHash('Approved', 2n))
+  // They are what the circuit computed for the example emails.
+  const { code, subject, subjectHash: proved } = samples.concert.claim
+  expect(subjectHash(subject, BigInt(code)).toString()).toBe(proved)
 })
 
 test('the language changes in place and stays', async ({ page }) => {
   await page.goto('/#/new')
-  await page.locator('#simulate-sender').click()
+  await page.locator('#simulate-approver').click()
   await page.locator('[name=amount]').fill('12.5')
   await page.locator('#language').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'es')
-  await expect(page.locator('#title')).toHaveText('Crear un pago')
+  await expect(page.locator('#title')).toHaveText('Depositar en garantía')
   await expect(page.locator('[name=subject]')).toHaveValue('Approved: BK41-1') // what the payer wrote is theirs
-  await expect(page.locator('#new-signer')).toHaveText('Remitente simulado')
+  await expect(page.locator('#approver-note')).toHaveText('Remitente simulado')
   await page.locator('[name=amount]').fill('1.000') // a thousand here, one in English
   await page.locator('#deposit').click()
   await expect(page.locator('#milestones .error')).toContainText('mayor que cero, como 12,5')
   await page.locator('[name=amount]').fill('1000,5')
   await expect(page.locator('#deposit')).toHaveText('Depositar 1000,5 XLM')
-  await page.locator('#other-email').click()
   await page.locator('#sample-file').setInputFiles(eml(samples.flight.raw.replace('WR123', 'WR124')))
-  await expect(page.locator('#email-error')).toHaveText('La firma de regional-air.example no coincide. El correo se cambió después de enviarse.')
+  await expect(page.locator('#approver-error')).toHaveText('La firma de regional-air.example no coincide. El correo se cambió después de enviarse.')
   await accessible(page)
   await page.reload()
-  await expect(page.locator('#title')).toHaveText('Crear un pago')
+  await expect(page.locator('#title')).toHaveText('Depositar en garantía')
   await page.goto('/#/')
   await expect(page.locator('#home h1')).toHaveText('Aprueba pagos por correo')
   await page.locator('#language').click()
@@ -289,7 +324,7 @@ test('every text has a translation with the same values', async ({ page }) => {
 
 test('an email is checked on the device, and a changed one is refused with the reason', async ({ page }) => {
   await page.goto('/#/new')
-  await expect(page.locator('#new')).toBeVisible()
+  await expect(page.locator('#deposit-form')).toBeVisible()
   const requests: string[] = []
   page.on('request', request => requests.push(request.url()))
   const attempts: [string, string][] = [
@@ -301,14 +336,14 @@ test('an email is checked on the device, and a changed one is refused with the r
   ]
   for (const [raw, reason] of attempts) {
     await page.locator('#sample-file').setInputFiles(eml(raw))
-    await expect(page.locator('#email-error')).toContainText(reason)
-    await expect(page.locator('#with-email')).toBeHidden()
+    await expect(page.locator('#approver-error')).toContainText(reason)
+    await expect(page.locator('#by-sample')).toBeHidden()
   }
   await page.locator('#sample-file').setInputFiles(eml(samples.flight.raw))
-  await expect(page.locator('#new-sender')).toHaveText(samples.flight.email)
+  await expect(page.locator('#sample-sender')).toHaveText(samples.flight.email)
   await expect(page.locator('[name=subject]')).toHaveValue(samples.flight.subject)
-  await expect(page.locator('#email-error')).toBeEmpty()
-  expect(requests).toEqual([])
+  await expect(page.locator('#approver-error')).toBeEmpty()
+  expect(requests.filter(url => !url.endsWith('.woff2'))).toEqual([]) // the page only loads its own letters
 })
 
 test('a domain made to look like another one is refused', async ({ page }) => {
@@ -323,30 +358,30 @@ test('a domain made to look like another one is refused', async ({ page }) => {
     return eml(`DKIM-Signature: ${signature}${b}\r\n${headers}\r\nHi`)
   }
   await page.goto('/#/new')
-  await expect(page.locator('#new')).toBeVisible()
+  await expect(page.locator('#deposit-form')).toBeVisible()
   for (const tags of [
     'd=big-company.com._domainkey.attacker.net; s=s1',
     'd=big-company.com._DOMAINKEY.attacker.net; s=s1',
     'd=attacker.net; s=s1._domainkey.big-company.com',
   ]) {
     await page.locator('#sample-file').setInputFiles(forged(tags))
-    await expect(page.locator('#email-error'), tags).toContainText('Do not trust it')
-    await expect(page.locator('#with-email')).toBeHidden()
+    await expect(page.locator('#approver-error'), tags).toContainText('Do not trust it')
+    await expect(page.locator('#by-sample')).toBeHidden()
   }
   // The same key under its real domain is accepted, with a warning.
   await page.locator('#sample-file').setInputFiles(forged('d=attacker.net; s=s1'))
-  await expect(page.locator('#new-signer')).toContainText('Signed by attacker.net, a different domain')
-  await expect(page.locator('#new-signer')).toHaveAttribute('data-state', 'warning')
+  await expect(page.locator('#sample-signer')).toContainText('Signed by attacker.net, a different domain')
+  await expect(page.locator('#sample-signer')).toHaveAttribute('data-state', 'warning')
 })
 
-test('a broken payment link says what to do', async ({ page }) => {
+test('a broken link says what to do', async ({ page }) => {
   await page.goto('/#/receive')
   await accessible(page)
   await page.locator('#link').fill('hello')
   await page.getByRole('button', { name: 'Open' }).click()
-  await expect(page.locator('#link-error')).toContainText('not a payment link')
+  await expect(page.locator('#link-error')).toContainText('not the whole link')
   await page.route('https://soroban-testnet.stellar.org/**', route => route.abort())
-  await page.locator('#link').fill(`https://example.com/#/p/${deployment.claims.flight.id}`)
+  await page.locator('#link').fill(`https://example.com/#/escrow/${deployment.escrows.flight.id}/abc`)
   await page.getByRole('button', { name: 'Open' }).click()
   await expect(page.locator('#title')).toHaveText('No answer from Stellar')
 })
@@ -360,7 +395,7 @@ test('help is keyboard accessible and layout fits narrow screens', async ({ page
   await accessible(page)
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-dialog=guide]')).toBeFocused()
-  for (const view of ['', 'new/stages', 'receive', 'example/concert']) {
+  for (const view of ['', 'new/milestones', 'receive', 'example/concert']) {
     await page.goto(`/#/${view}`)
     await expect(page.locator(view ? '.sheet:visible' : '#home:visible')).toHaveCount(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth), view).toBe(320)

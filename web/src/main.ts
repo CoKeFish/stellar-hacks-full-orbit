@@ -1,5 +1,5 @@
 import { contract, explorer, samples } from './claims'
-import { get, remembered } from './dom'
+import { escrowLink, get, remembered } from './dom'
 import { openExample, showSubject } from './example'
 import { locale, localize, switchLanguage, t } from './i18n'
 
@@ -12,10 +12,10 @@ type Heading = [title: string, intro: string]
 function openHome() {
   const list = remembered()
   get('#recent').hidden = !list.length
-  get('#recent ul').replaceChildren(...list.map(({ id, title }) => {
+  get('#recent ul').replaceChildren(...list.map(({ id, title, details }) => {
     const item = document.createElement('li')
     const link = document.createElement('a')
-    link.href = `#/p/${id}`
+    link.href = escrowLink(id, details)
     link.textContent = title
     item.append(link)
     return item
@@ -23,22 +23,22 @@ function openHome() {
 }
 
 // Each view loads its code when it is first opened.
-async function open(view: string, argument = ''): Promise<[section: string, heading: Heading]> {
+async function open(view: string, argument = '', details = ''): Promise<[section: string, heading: Heading]> {
   if (view === 'new') {
-    (await import('./new')).openNew(argument === 'stages')
-    return ['new', [t('Create a payment'), t('Deposit once. Each email you describe here releases its amount.')]]
+    (await import('./deposit')).openDeposit(argument === 'milestones')
+    return ['deposit-form', [t('Deposit in escrow'), t('Deposit once. Each email you describe here releases its amount.')]]
   }
   if (view === 'receive') {
-    await (await import('./receive')).openReceive(argument)
-    return ['receive', [t('Get paid'), t('Choose your wallet once. After that, your email address is enough to pay you.')]]
+    await import('./receive')
+    return ['receive', [t('Get paid'), t('All you need is the link that the payer sends you.')]]
   }
-  if (view === 'p') {
-    const heading = await (await import('./payment')).openPayment(argument)
-    return heading ? ['payment', heading]
-      : ['', [t('Payment not found'), t('Check that the link is complete, or ask the payer to copy it again.')]]
+  if (view === 'escrow') {
+    const heading = await (await import('./escrow')).openEscrow(argument, details)
+    return heading ? ['escrow', heading]
+      : ['', [t('Escrow not found'), t('Check that the link is complete, or ask the payer to copy it again.')]]
   }
   if (view === 'example' && openExample(argument)) {
-    return ['detail', [t('Paid example'), t('A synthetic email that already released a payment on testnet.')]]
+    return ['detail', [t('Paid example'), t('A synthetic email that already released money on testnet.')]]
   }
   openHome()
   return ['home', ['', '']]
@@ -48,7 +48,7 @@ const title = get('#title')
 let visit = 0
 async function route(event?: Event) {
   const turn = ++visit
-  const [view, argument] = location.hash.replace(/^#\/?/, '').split('/')
+  const [view, argument, details] = location.hash.replace(/^#\/?/, '').split('/')
   const show = (section: string, [name, intro]: Heading) => {
     const home = section === 'home'
     document.body.dataset.view = section
@@ -62,7 +62,7 @@ async function route(event?: Event) {
   }
   get('#loading').hidden = false
   try {
-    const [section, heading] = await open(view, argument)
+    const [section, heading] = await open(view, argument, details)
     if (turn === visit) show(section, heading)
   } catch {
     if (turn === visit) show('', [t('No answer from Stellar'), t('Check your connection and reload the page.')])
