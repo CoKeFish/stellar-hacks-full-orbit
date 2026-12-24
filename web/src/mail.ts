@@ -2,8 +2,9 @@ import { poseidon1 } from 'poseidon-lite/poseidon1'
 import { poseidon9 } from 'poseidon-lite/poseidon9'
 import exampleRecords from '../../circuits/fixtures/dns.json'
 import { domainOf, hashInput, publishedModuli, readEmail as read, signEmail, type Lookup } from '../../circuits/lib/email.ts'
+import type { Key } from './stellar'
 
-export { circuitInput, decodeWords, domainOf, EmailError, MAX_ADDRESS, MAX_SUBJECT, type SignedEmail } from '../../circuits/lib/email.ts'
+export { circuitInput, decodeWords, domainOf, EmailError, LINK_SUBJECT, linkedWallet, MAX_SUBJECT, type SignedEmail } from '../../circuits/lib/email.ts'
 
 export const keyHash = (modulus: bigint) => poseidon9(hashInput(modulus))
 /** Identifies an email without revealing it. The contract accepts each once. */
@@ -40,7 +41,8 @@ const lookup = (raw?: Uint8Array): Lookup => async name => {
   if (!isSimulated(name)) return dns(name)
   const known = (exampleRecords as Record<string, string>)[name]
   if (known) return [known]
-  const head = raw ? new TextDecoder('latin1').decode(raw.subarray(0, 20_000)) : ''
+  if (!raw) return name === DEMO.keyName ? [`p=${(await demoKey()).published}`] : []
+  const head = new TextDecoder('latin1').decode(raw.subarray(0, 20_000))
   return [...head.matchAll(new RegExp(`^${DEMO_HEADER}: (.+?)\r?$`, 'gm'))].map(match => `p=${match[1]}`)
 }
 
@@ -52,29 +54,58 @@ export async function publishesKey(keyName: string, hash: bigint) {
   return (await publishedModuli(keyName, lookup())).some(modulus => keyHash(modulus) === hash)
 }
 
+// DNS does not list the keys of a domain, so these are the names that mail
+// services give them. The domain of the address has to publish the key itself.
+const SERVICES: [domains: RegExp, selectors: string[]][] = [
+  [/^(gmail|googlemail)\.com$/, ['20251104', '20230601']],
+  [/^(icloud|me|mac)\.com$/, ['1a1hai']],
+  [/^(yahoo|ymail)\./, ['s2048']],
+  [/^aol\.com$/, ['a2048']],
+]
+const COMMON = ['google', 'selector1', 'selector2', 'protonmail', 'protonmail2', 'protonmail3', 'fm1', 'fm2', 'fm3', 'zoho', 'zmail', 'default', 'dkim', 'mail', 's1', 's2', 'k1', 'k2', 'k3']
+/** As many as the contract accepts. */
+const MAX_KEYS = 8
+
+/** The keys that can sign for an email address, found from the address alone. */
+export async function keysOf(email: string): Promise<Key[]> {
+  const host = email.split('@').pop()!.toLowerCase()
+  const names = host.endsWith('.example') ? [...Object.keys(exampleRecords), DEMO.keyName].filter(name => domainOf(name) === host)
+    : (SERVICES.find(([domains]) => domains.test(host))?.[1] ?? COMMON).map(selector => `${selector}._domainkey.${host}`)
+  const keys = await Promise.all(names.map(async name =>
+    (await publishedModuli(name, lookup())).filter(modulus => modulus.toString(2).length === 2048).map(modulus => ({ name, hash: keyHash(modulus) }))))
+  return keys.flat().slice(0, MAX_KEYS)
+}
+
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
-const DEMO = { keyName: 'demo._domainkey.studio.example', from: 'Dana Reyes <dana@studio.example>', store: 'postpaid:simulated-sender' }
+const DEMO = { keyName: 'demo._domainkey.studio.example', store: 'postpaid:simulated-sender' }
+export const SIMULATED = { approver: 'Dana Reyes <dana@studio.example>', receiver: 'Ana Ruiz <ana@studio.example>' }
 
 /** Can this browser write emails as the sender of a payment? */
 export const canSimulate = (keyName: string) => keyName === DEMO.keyName && localStorage.getItem(DEMO.store) !== null
 
+/** The key of the made-up senders, kept in this browser. Made once, even if two of them need it at the same time. */
+let demo: Promise<{ key: JsonWebKey, published: string }> | undefined
+const demoKey = () => (demo ??= (async () => {
+  const saved = localStorage.getItem(DEMO.store)
+  if (saved) return JSON.parse(saved)
+  const pair = await crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign', 'verify'])
+  const published = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey))))
+  const made = { key: await crypto.subtle.exportKey('jwk', pair.privateKey), published }
+  localStorage.setItem(DEMO.store, JSON.stringify(made))
+  return made
+})())
+
 /**
- * Writes and signs an email as a made-up sender, with a key kept in this browser.
+ * Writes and signs an email as a made-up sender.
  * @param after a moment in seconds, in case this clock runs behind the network
  */
-export async function simulateEmail(subject: string, after = 0n) {
-  let saved: { key: JsonWebKey, published: string } | null = JSON.parse(localStorage.getItem(DEMO.store) ?? 'null')
-  if (!saved) {
-    const pair = await crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign', 'verify'])
-    const published = String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey)))
-    saved = { key: await crypto.subtle.exportKey('jwk', pair.privateKey), published: btoa(published) }
-    localStorage.setItem(DEMO.store, JSON.stringify(saved))
-  }
+export async function simulateEmail(subject: string, after = 0n, from = SIMULATED.approver) {
+  const { key, published } = await demoKey()
   const eml = await signEmail({
-    from: DEMO.from, to: 'you@mail.example', subject,
+    from, to: 'you@mail.example', subject,
     date: new Date(Math.max(Date.now(), Number(after) * 1000)).toUTCString().replace('GMT', '+0000'), keyName: DEMO.keyName,
-    key: await crypto.subtle.importKey('jwk', saved.key, RSA, false, ['sign']),
-    body: 'This is a simulated email. Nobody sent it.', extra: [`${DEMO_HEADER}: ${saved.published}`],
+    key: await crypto.subtle.importKey('jwk', key, RSA, false, ['sign']),
+    body: 'This is a simulated email. Nobody sent it.', extra: [`${DEMO_HEADER}: ${published}`],
   })
   return Uint8Array.from(eml, char => char.charCodeAt(0))
 }

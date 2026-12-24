@@ -1,7 +1,8 @@
 import { emailDrop, formatAmount, formatDate, get, message, parseAmount, remember, shortKey, showAddress } from './dom'
 import { localize, t, translate } from './i18n'
-import { decodeWords, domainOf, isSimulated, keyHash, MAX_SUBJECT, readEmail, signsForItself, simulateEmail, type SignedEmail } from './mail'
-import { createPayment, isAddress, MAX_MILESTONES, testWallet, varial, type Wallet } from './stellar'
+import { decodeWords, domainOf, isSimulated, keyHash, MAX_SUBJECT, readEmail, signsForItself, SIMULATED, simulateEmail, type SignedEmail } from './mail'
+import { findReceiver, noteOf, type Receiver } from './receiver'
+import { createPayment, MAX_MILESTONES, testWallet, varial, type Wallet } from './stellar'
 
 // The payer's page: who approves, who gets paid, what for, and one signature.
 const name = get<HTMLInputElement>('#name')
@@ -73,6 +74,9 @@ export function openNew(stages: boolean) {
   result.hidden = true
   showSigner()
   update()
+  receiver = undefined // they may have chosen another wallet since
+  note.textContent = ''
+  lookUp()
 }
 
 function showSigner() {
@@ -129,13 +133,59 @@ get('#other-email').addEventListener('click', () => {
   get('#sample').focus()
 })
 
+/** What the payer wrote as the receiver, and who that is once it is known. */
+let receiver: { text: string, found?: Receiver, problem?: string, search: Promise<void> } | undefined
+const note = get('#holder-note')
+let typing: ReturnType<typeof setTimeout>
+
+/** Looks for the receiver, once for each text. */
+function lookUp() {
+  clearTimeout(typing)
+  const text = holder.value.trim()
+  if (receiver?.text === text && !receiver.problem) return receiver.search
+  const mine: typeof receiver = receiver = { text, search: Promise.resolve() }
+  const show = (state: string, words: string) => {
+    if (receiver !== mine) return
+    note.dataset.state = state
+    note.textContent = words
+    update()
+  }
+  if (!text) return mine.search
+  if (/[@*]/.test(text)) show('', t('Looking for their wallet…'))
+  return mine.search = (async () => {
+    try {
+      mine.found = await findReceiver(text)
+      show(...await noteOf(mine.found, shortKey))
+    } catch (reason) {
+      mine.found = undefined
+      mine.problem = reason instanceof Error && !/HostError|HTTP|fetch/i.test(reason.message) ? translate(reason.message)
+        : t('Stellar Testnet did not answer. Try again.')
+      show('', '')
+      if (receiver === mine) get('#holder-error').textContent = mine.problem
+    }
+  })()
+}
+function setReceiver(text: string) {
+  holder.value = text
+  get('#holder-error').textContent = ''
+  return lookUp()
+}
+holder.addEventListener('input', () => {
+  receiver = undefined
+  note.textContent = get('#holder-error').textContent = ''
+  clearTimeout(typing)
+  typing = setTimeout(lookUp, 700)
+})
+holder.addEventListener('change', lookUp)
+get('#simulate-receiver').addEventListener('click', () => setReceiver(SIMULATED.receiver.match(/<(.+)>/)![1]))
+
 /** What will be promised, in words. What is missing shows as a blank. */
 function summary() {
   const all = rows()
   const blank = '____'
-  const address = holder.value.trim()
+  const found = receiver?.found
   const values = {
-    sender: email?.sender ?? blank, holder: isAddress(address) ? shortKey(address) : blank, amount: total() ? formatAmount(total()) : blank,
+    sender: email?.sender ?? blank, holder: found?.email ?? (found?.wallet ? shortKey(found.wallet) : blank), amount: total() ? formatAmount(total()) : blank,
   }
   if (all.length > 1) return t('Each email from {sender} releases its part to {holder}, {amount} XLM in all. What nobody collects, you can take back a week after its date.', values)
   const [row] = all
@@ -168,8 +218,7 @@ get('#pay-myself').addEventListener('click', async ({ currentTarget }) => {
   button.disabled = true
   get('#holder-error').textContent = ''
   try {
-    holder.value = (await testWallet()).address
-    update()
+    await setReceiver((await testWallet()).address)
   } catch {
     get('#holder-error').textContent = t('Could not create a test address. Check your connection and try again.')
   }
@@ -189,7 +238,7 @@ function subjectProblem(row: Row) {
 function validate() {
   const checks: [HTMLElement, Element, string][] = [
     [get('#sample'), get('#email-error'), email ? '' : t('Choose an email, or use the simulated sender.')],
-    [holder, get('#holder-error'), isAddress(holder.value.trim()) ? '' : t('Write a Stellar address. It starts with G and has 56 characters.')],
+    [holder, get('#holder-error'), receiver?.found ? '' : receiver?.problem ?? t('Write who gets paid.')],
     ...rows().flatMap((row): typeof checks => [
       [row.subject, row.error, subjectProblem(row)],
       [row.due, row.error, emailBy(row) * 1000 > Date.now() ? '' : t('Choose a future date.')],
@@ -211,8 +260,9 @@ function busy(text?: string) {
   else update()
 }
 
-get('#new').addEventListener('submit', event => {
+get('#new').addEventListener('submit', async event => {
   event.preventDefault()
+  await lookUp()
   if (!validate()) return
   get('#wallets-title').textContent = t('Deposit {amount} XLM', { amount: formatAmount(total()) })
   wallets.showModal()
@@ -220,7 +270,8 @@ get('#new').addEventListener('submit', event => {
 
 async function pay(connect: () => Promise<Wallet>, waiting: string) {
   wallets.close()
-  if (!email) return
+  const found = receiver?.found
+  if (!email || !found) return
   result.hidden = true
   try {
     busy(t('Opening the wallet…'))
@@ -230,7 +281,7 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     const title = name.value.trim() || decodeWords(subjectOf(rows()[0]))
     const amount = formatAmount(total())
     const { id } = await createPayment({
-      holder: holder.value.trim(), name: title, sender: latin(email.sender), key_name: email.keyName, sender_key_hash: keyHash(email.modulus),
+      holder: found.holder, name: title, sender: latin(email.sender), sender_key: { name: email.keyName, hash: keyHash(email.modulus) },
       milestones: rows().map(row => ({
         amount: parseAmount(row.amount.value), subject: latin(subjectOf(row)), email_by: BigInt(emailBy(row)), claim_by: BigInt(claimBy(row)),
       })),
@@ -239,6 +290,7 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     showEmail()
     name.value = ''
     list.replaceChildren()
+    addMilestone()
     location.hash = `#/p/${id}`
   } catch (reason) {
     const text = String(reason)

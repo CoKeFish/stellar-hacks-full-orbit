@@ -29,8 +29,8 @@ async function open(view: string, argument = ''): Promise<[section: string, head
     return ['new', [t('Promise a payment'), t('Deposit once. Each email you describe here releases its amount.')]]
   }
   if (view === 'receive') {
-    await (await import('./receive')).openReceive()
-    return ['receive', [t('Get paid'), t('You need two things: the link from the payer and, one day, the email.')]]
+    await (await import('./receive')).openReceive(argument)
+    return ['receive', [t('Get paid'), t('Choose your wallet once. After that, your email address is enough to pay you.')]]
   }
   if (view === 'p') {
     const heading = await (await import('./payment')).openPayment(argument)

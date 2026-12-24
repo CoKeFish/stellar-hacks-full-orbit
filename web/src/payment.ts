@@ -1,12 +1,11 @@
-import { encodeProof } from '../../circuits/lib/proof.ts'
 import deployment from '../../deployments/testnet.json'
 import { contract, explorer, samples } from './claims'
 import { copyButton, emailDrop, formatAmount, formatDate, formatMoment, get, message, remember, remembered, shortKey, showAddress } from './dom'
 import { showSubject } from './example'
 import { localize, t, translate } from './i18n'
-import { canSimulate, circuitInput, decodeWords, domainOf, isSimulated, keyHash, nullifierOf, publishesKey, readEmail, signsForItself, simulateEmail, type SignedEmail } from './mail'
-import { prove } from './prover'
-import { checkEmail, claimantSignal, claimMilestone, Failure, failureOf, feeAccount, getPayment, refundMilestone, Status, XLM, type Payment, type Record } from './stellar'
+import { canSimulate, decodeWords, domainOf, isSimulated, keyHash, nullifierOf, publishesKey, readEmail, signsForItself, simulateEmail, type SignedEmail } from './mail'
+import { proveEmail, setWorking, step, working } from './proving'
+import { checkEmail, claimMilestone, Failure, failureOf, feeAccount, getPayment, refundMilestone, Status, walletOf, XLM, type Holder, type Payment, type Record } from './stellar'
 
 // The page behind a payment link: its milestones, and the way to collect them.
 const result = get('#payment-result')
@@ -14,12 +13,12 @@ const steps = get('#steps')
 const claim = get('#claim')
 const refund = get<HTMLButtonElement>('#refund')
 const receipt = get<HTMLAnchorElement>('#receipt')
-const progress = get<HTMLProgressElement>('#steps progress')
-let current: { id: string, record: Record } | undefined
-/** The payment that is being collected, if any. */
-let working: string | undefined
+/** The wallet is missing while the owner of an email address has not chosen one. */
+let current: { id: string, record: Record, wallet?: string } | undefined
 
 const text = (bytes: Uint8Array) => Array.from(bytes, byte => String.fromCharCode(byte)).join('')
+const emailOf = ({ tag, values }: Holder) => tag === 'Email' ? text(values[0]) : undefined
+const walletFor = async (holder: Holder) => holder.tag === 'Wallet' ? holder.values[0] : walletOf(text(holder.values[0]), holder.values[1])
 /** Anyone can promise any token, so only XLM goes by its name. */
 const money = (amount: bigint, { token }: Payment) => token === XLM
   ? `${formatAmount(amount)} XLM` : t('{amount} units of an unknown token', { amount: String(amount) })
@@ -69,8 +68,9 @@ function showLedger(id: string, record: Record) {
 }
 
 /** Shows a payment and returns the title and introduction for the page. */
-function show(id: string, record: Record): [title: string, intro: string] {
+function show({ id, record, wallet }: NonNullable<typeof current>): [title: string, intro: string] {
   const { payment } = record
+  const email = emailOf(payment.holder)
   const milestones = milestonesOf(record)
   const sum = (...states: State[]) => milestones.filter(({ state }) => states.includes(state)).reduce((all, { amount }) => all + amount, 0n)
   const [paid, waiting, expired, returned] = [sum('paid'), sum('open', 'late'), sum('expired'), sum('returned')]
@@ -79,7 +79,7 @@ function show(id: string, record: Record): [title: string, intro: string] {
     waiting + expired && t('{amount} waiting', { amount: money(waiting + expired, payment) }),
     returned && t('{amount} returned', { amount: money(returned, payment) }),
   ].filter(part => typeof part === 'string')
-  const busy = working === id
+  const busy = working() === id
 
   get('#worth').textContent = money(paid + waiting + expired + returned, payment)
   get('#worth-of').textContent = parts.length > 1 ? parts.join(', ')
@@ -87,21 +87,28 @@ function show(id: string, record: Record): [title: string, intro: string] {
   get('#payment-token').hidden = payment.token === XLM
   get<HTMLAnchorElement>('#payment-token a').href = `${explorer}/contract/${payment.token}`
   showAddress(get('#payment-sender'), text(payment.sender))
-  get('#payment-holder').textContent = shortKey(payment.holder)
-  get('#payment-holder').title = payment.holder
+  const [holder, account] = [get('#payment-holder'), get('#payment-wallet')]
+  if (email) showAddress(holder, email)
+  account.parentElement!.hidden = !email
+  const shown = email ? account : holder
+  shown.textContent = wallet ? shortKey(wallet) : t('Not chosen yet')
+  shown.title = wallet ?? ''
   showLedger(id, record)
   get('#ledger').hidden = busy
   get('#proof').hidden = !busy
-  claim.hidden = !waiting || busy
+  claim.hidden = !waiting || !wallet || busy
+  get('#unlinked').hidden = !waiting || !!wallet
+  get<HTMLAnchorElement>('#unlinked a').href = `#/receive/${id}`
   get('#share').hidden = !waiting || busy || !remembered().some(entry => entry.id === id)
   get<HTMLInputElement>('#share-link').value = location.href
-  get('#simulated').hidden = !canSimulate(payment.key_name) || !milestones.some(({ state }) => state === 'open')
+  get('#simulated').hidden = !canSimulate(payment.sender_key.name) || !milestones.some(({ state }) => state === 'open')
   refund.hidden = !expired || busy
   get('#refund span').textContent = t('Return {amount} to the payer', { amount: money(expired, payment) })
   showReceipt(waiting || expired ? undefined : Object.values(receiptsOf(id)).at(-1) ?? '')
 
   return [payment.name || t('Payment'),
-    waiting ? milestones.length > 1 ? t('Each email releases its amount to the receiver.') : t('This email releases the money to the receiver.')
+    waiting && !wallet ? t('The money is safe in the contract until {email} chooses a wallet.', { email: email ?? '' })
+      : waiting ? milestones.length > 1 ? t('Each email releases its amount to the receiver.') : t('This email releases the money to the receiver.')
       : expired ? t('The time to collect has passed. What is left can go back to the payer.')
         : returned ? t('This payment has ended.') : t('Everything was paid.')]
 }
@@ -110,28 +117,28 @@ function show(id: string, record: Record): [title: string, intro: string] {
 export async function openPayment(id: string) {
   const record = await getPayment(id)
   if (!record) return undefined
-  current = { id, record }
+  current = { id, record, wallet: await walletFor(record.payment.holder) }
   result.hidden = true
-  const heading = show(id, record)
-  if (claim.hidden) get('#payment-signer').textContent = ''
+  const heading = show(current)
+  if (claim.hidden && get('#unlinked').hidden) get('#payment-signer').textContent = ''
   else showSigner(id, record.payment)
   return heading
 }
 
 /** The receiver should not have to trust the payer about whose key this is. */
-async function showSigner(id: string, { sender, key_name, sender_key_hash }: Payment) {
+async function showSigner(id: string, { sender, sender_key: { name, hash } }: Payment) {
   const signer = get('#payment-signer')
-  const domain = domainOf(key_name) ?? t('An unknown sender')
+  const domain = domainOf(name) ?? t('An unknown sender')
   const show = (state: string, words: string) => {
     if (current?.id !== id) return
     signer.dataset.state = state
     signer.textContent = words
   }
-  if (isSimulated(key_name)) return show('', t('Simulated sender'))
+  if (isSimulated(name)) return show('', t('Simulated sender'))
   show('', t('Checking the sender…'))
   try {
-    if (!(await publishesKey(key_name, sender_key_hash))) show('warning', t('{domain} does not publish the key in this payment. It may be impossible to collect.', { domain }))
-    else if (!signsForItself(text(sender), key_name)) show('warning', t('Signed by {domain}, a different domain', { domain }))
+    if (!(await publishesKey(name, hash))) show('warning', t('{domain} does not publish the key in this payment. It may be impossible to collect.', { domain }))
+    else if (!signsForItself(text(sender), name)) show('warning', t('Signed by {domain}, a different domain', { domain }))
     else show('success', t('Signature key of {domain} checked', { domain }))
   } catch {
     show('warning', t('Could not check the key of {domain}', { domain }))
@@ -145,14 +152,6 @@ function showReceipt(transaction?: string) {
   receipt.querySelector('span')!.textContent = transaction ? t('View transaction') : t('View contract on Stellar')
 }
 
-function step(index: number) {
-  for (const [i, item] of [...steps.children].entries()) {
-    item.setAttribute('data-state', i < index ? 'done' : i === index ? 'current' : '')
-    if (i === index) item.setAttribute('aria-current', 'step')
-    else item.removeAttribute('aria-current')
-  }
-}
-
 /** Why the contract said no. Read when it is needed, in the language of that moment. */
 const reasonOf = (failure?: Failure) => failure && ({
   [Failure.Closed]: () => t('This milestone was already paid or returned.'),
@@ -160,6 +159,7 @@ const reasonOf = (failure?: Failure) => failure && ({
   [Failure.NotExpired]: () => t('There is still time to collect it.'),
   [Failure.EmailTooEarly]: () => t('This email was sent before the payment was promised. It needs a newer one.'),
   [Failure.EmailTooLate]: () => t('This email was sent after its last day.'),
+  [Failure.NotLinked]: () => t('The receiver has not chosen a wallet yet.'),
   [Failure.EmailAlreadyUsed]: () => t('This email already released another payment from the same payer. Each email works once.'),
 } as { [code in Failure]?: () => string })[failure]?.()
 
@@ -174,63 +174,53 @@ function match(email: SignedEmail, record: Record) {
     const subjects = milestones.filter(({ state }) => collectable(state)).map(({ subject }) => `“${subject}”`).join(', ')
     throw new Error(t('Its subject is “{actual}”. The payment waits for {subjects}.', { actual: decodeWords(email.subject), subjects }))
   }
-  if (keyHash(email.modulus) !== payment.sender_key_hash) {
+  if (keyHash(email.modulus) !== payment.sender_key.hash) {
     throw new Error(t('{domain} signed it with a different key than the one in this payment. Ask the payer for a new one.', { domain: domainOf(email.keyName) ?? '' }))
   }
   return found
 }
 
-function setWorking(id?: string) {
-  working = id
-  get<HTMLButtonElement>('#language').disabled = !!id
-}
 /** Shows the payment again if the person is still on its page. */
-function refresh(id: string, record: Record) {
+function refresh(id: string) {
   if (current?.id !== id) return false
-  get('#intro').textContent = show(id, record)[1]
+  get('#intro').textContent = show(current)[1]
   return true
 }
 
 async function collect(raw: Uint8Array) {
   if (!current) return
   const { id, record } = current
-  if (working) return message(result, 'warning', t('Not paid yet'), t('Wait until the other payment finishes.'))
+  if (working()) return message(result, 'warning', t('Not paid yet'), t('Wait until the other proof finishes.'))
   setWorking(id)
   result.hidden = true
   get('#proof-subject').textContent = t('Checking the email…')
-  progress.removeAttribute('value')
-  step(0)
-  refresh(id, record)
+  step(steps, 0)
+  refresh(id)
   get('#proof').scrollIntoView({ block: 'nearest' })
   try {
     const email = await readEmail(raw)
     const { index, amount, subject } = match(email, record)
+    // The owner of an email address may have changed the wallet since the page opened.
+    const wallet = current.wallet = await walletFor(record.payment.holder)
+    if (!wallet) throw new Error(t('The receiver has not chosen a wallet yet.'))
     get('#proof-subject').textContent = subject
     await checkEmail(id, index, { nullifier: nullifierOf(email.signature), date: email.date }, samples.flight.claim.proof)
     const fees = feeAccount() // takes a few seconds the first time
     fees.catch(() => {})
 
-    step(1)
-    const input = circuitInput(email, await claimantSignal(record.payment.holder))
-    const { proof, publicSignals } = await prove(input, state => {
-      if (state.step === 'prove') return step(2)
-      progress.value = state.done / state.total
-      progress.textContent = `${Math.round(100 * state.done / state.total)}%`
-    })
-
-    step(3)
-    const transaction = await claimMilestone(id, index, { nullifier: BigInt(publicSignals[1]), date: email.date }, encodeProof(proof), await fees)
+    const { shown, proof } = await proveEmail(email, wallet, steps)
+    const transaction = await claimMilestone(id, index, shown, proof, await fees)
     close(id, record, index, Status.Paid, transaction)
     setWorking()
-    if (!refresh(id, record)) return
+    if (!refresh(id)) return
     message(result, 'success', t('{amount} sent', { amount: money(amount, record.payment) }),
-      t('It is now in {holder}. Stellar only saw the proof, not the email.', { holder: shortKey(record.payment.holder) }))
+      t('It is now in {holder}. Stellar only saw the proof, not the email.', { holder: shortKey(wallet) }))
     showReceipt(transaction)
     result.scrollIntoView({ block: 'nearest' })
     receipt.focus({ preventScroll: true })
   } catch (reason) {
     setWorking()
-    if (!refresh(id, record)) return
+    if (!refresh(id)) return
     message(result, 'warning', t('Not paid yet'), reasonOf(failureOf(reason))
       ?? (reason instanceof Error && !/HostError|HTTP|fetch/i.test(reason.message) ? translate(reason.message)
         : t('Stellar Testnet did not answer. Nothing was spent: try again.')))
@@ -285,11 +275,8 @@ refund.addEventListener('click', async () => {
     problem = reasonOf(failureOf(reason)) ?? t('Stellar Testnet did not answer. Try again.')
   }
   refund.disabled = false
-  if (!refresh(id, record)) return
+  if (!refresh(id)) return
   if (transaction) showReceipt(transaction)
   if (problem) message(result, 'warning', t('Not returned yet'), problem)
   else message(result, 'success', t('Money returned'), t('{amount} went back to {payer}.', { amount: money(returned, record.payment), payer: shortKey(record.payment.payer) }))
 })
-
-// Closing the page in the middle loses the proof, not the money.
-addEventListener('beforeunload', event => { if (working) event.preventDefault() })

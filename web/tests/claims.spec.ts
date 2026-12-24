@@ -34,6 +34,9 @@ async function chooseExample(page: Page, sample: typeof samples.flight) {
   await expect(page.locator('#detail')).toBeVisible()
 }
 
+/** Checks that would leave the page. Stellar stays silent unless a test answers for it. */
+const offline = (page: Page) => page.route('https://soroban-testnet.stellar.org/**', route => route.abort())
+
 const eml = (raw: string) => ({ name: 'mail.eml', mimeType: 'message/rfc822', buffer: Buffer.from(raw) })
 
 test('the landing explains a general product and calls its examples examples', async ({ page }) => {
@@ -117,11 +120,12 @@ test('switching examples cancels an outstanding lookup', async ({ page }) => {
 })
 
 test('a payer learns what is missing, then what will happen', async ({ page }) => {
+  await offline(page)
   await page.goto('/#/new')
   await accessible(page)
   await page.locator('#deposit').click()
   await expect(page.locator('#email-error')).toContainText('Choose an email')
-  await expect(page.locator('#holder-error')).toContainText('Stellar address')
+  await expect(page.locator('#holder-error')).toHaveText('Write who gets paid.')
   await expect(page.locator('#sample')).toBeFocused()
   await accessible(page)
 
@@ -132,9 +136,10 @@ test('a payer learns what is missing, then what will happen', async ({ page }) =
   await page.locator('#holder').fill('GABC')
   await amount.fill('0')
   await page.locator('#deposit').click()
-  await expect(page.locator('.row .error')).toContainText('without accents')
-  await expect(page.locator('.row .error')).toContainText('above zero')
+  await expect(page.locator('#milestones .error')).toContainText('without accents')
+  await expect(page.locator('#milestones .error')).toContainText('above zero')
   await expect(page.locator('#holder')).toBeFocused()
+  await expect(page.locator('#holder-error')).toContainText('Write an email address, a Stellar address or a name')
 
   await subject.fill('Approved')
   await expect(page.locator('#subject-hint')).toContainText('Better with a reference')
@@ -152,6 +157,7 @@ test('a payer learns what is missing, then what will happen', async ({ page }) =
 })
 
 test('a long job is one deposit with a milestone per email', async ({ page }) => {
+  await offline(page)
   await page.goto('/#/new/stages')
   await page.locator('#simulate-sender').click()
   const subjects = page.locator('[name=subject]')
@@ -170,7 +176,7 @@ test('a long job is one deposit with a milestone per email', async ({ page }) =>
   await expect(page.locator('#total')).toHaveText('151 XLM')
   await subjects.nth(2).fill('Approved:  BK41-1 ') // mail servers join the spaces
   await page.locator('#deposit').click()
-  await expect(page.locator('.row .error').nth(2)).toContainText('its own subject')
+  await expect(page.locator('#milestones .error').nth(2)).toContainText('its own subject')
   await expect(page.locator('#wallets')).toBeHidden()
   await subjects.nth(2).fill('Approved: BK41-5')
   await page.locator('#deposit').click()
@@ -179,6 +185,58 @@ test('a long job is one deposit with a milestone per email', async ({ page }) =>
 
   while (await page.locator('#add').isEnabled()) await page.locator('#add').click()
   await expect(subjects).toHaveCount(20)
+})
+
+test('the receiver can go by a Stellar name, and never by a doubtful one', async ({ page }) => {
+  await offline(page)
+  const cors = { 'access-control-allow-origin': '*' }
+  const answers: { [name: string]: object } = {
+    'ana*names.example': { stellar_address: 'ana*names.example', account_id: HOLDER },
+    'exchange*names.example': { account_id: HOLDER, memo_type: 'id', memo: '7' },
+    'broken*names.example': { account_id: 'GABC' },
+  }
+  await page.route('https://names.example/.well-known/stellar.toml', route =>
+    route.fulfill({ headers: cors, body: 'VERSION="2.0"\nFEDERATION_SERVER="https://names.example/federation"\n' }))
+  await page.route('https://names.example/federation?*', route => {
+    const answer = answers[new URL(route.request().url()).searchParams.get('q')!]
+    return route.fulfill({ status: answer ? 200 : 404, headers: cors, json: answer ?? { detail: 'not found' } })
+  })
+  await page.route('https://silent.example/**', route => route.abort())
+  // This mail service publishes no key where the app knows to look.
+  await page.route(/dns\.google|cloudflare-dns/, route => route.fulfill({ json: { Status: 3 } }))
+
+  await page.goto('/#/new')
+  const holder = page.locator('#holder')
+  await holder.fill('ana*names.example')
+  await expect(page.locator('#holder-note')).toHaveText(`names.example says that this name is ${HOLDER.slice(0, 5)}…\u2060${HOLDER.slice(-5)}.`)
+  await expect(page.locator('#summary')).toContainText(HOLDER.slice(-5))
+  await accessible(page)
+  for (const [name, reason] of [
+    ['exchange*names.example', 'needs a memo'], ['broken*names.example', 'does not know this name'], ['bob*names.example', 'does not know this name'],
+    ['ana*silent.example', 'silent.example did not answer'], ['ana@unknown-mail.com', 'Could not find the key that signs the emails of unknown-mail.com'],
+    ['ana', 'Write an email address'],
+  ]) {
+    await holder.fill(name)
+    await expect(page.locator('#holder-error'), name).toContainText(reason)
+    await expect(page.locator('#holder-note')).toBeEmpty()
+    await expect(page.locator('#summary')).not.toContainText(HOLDER.slice(-5))
+  }
+})
+
+test('the email that chooses a wallet says so in its subject', async ({ page }) => {
+  await offline(page)
+  await page.goto('/#/receive')
+  await expect(page.locator('#link-subject')).toHaveText('Send my Postpaid money to ____')
+  await expect(page.locator('#copy-subject')).toBeDisabled()
+  await expect(page.locator('#write')).toBeHidden()
+  await page.locator('#wallet').fill(HOLDER)
+  await expect(page.locator('#link-subject')).toHaveText(`Send my Postpaid money to ${HOLDER}`)
+  await expect(page.locator('#write')).toHaveAttribute('href', `mailto:?subject=Send%20my%20Postpaid%20money%20to%20${HOLDER}`)
+  await accessible(page)
+  await page.locator('#choice-file').setInputFiles(eml(samples.flight.raw))
+  await expect(page.locator('#receive-result')).toContainText('It has to be exactly the one in step 2')
+  await expect(page.locator('#choose')).toBeVisible()
+  await expect(page.locator('#language')).toBeEnabled()
 })
 
 test('the language changes in place and stays', async ({ page }) => {
@@ -192,7 +250,7 @@ test('the language changes in place and stays', async ({ page }) => {
   await expect(page.locator('#new-signer')).toHaveText('Remitente simulado')
   await page.locator('[name=amount]').fill('1.000') // a thousand here, one in English
   await page.locator('#deposit').click()
-  await expect(page.locator('.row .error')).toContainText('mayor que cero, como 12,5')
+  await expect(page.locator('#milestones .error')).toContainText('mayor que cero, como 12,5')
   await page.locator('[name=amount]').fill('1000,5')
   await expect(page.locator('#deposit')).toHaveText('Depositar 1000,5 XLM')
   await page.locator('#other-email').click()
@@ -219,7 +277,7 @@ test('every text has a translation with the same values', async ({ page }) => {
         element.getAttribute('aria-label') ?? '', element.getAttribute('placeholder') ?? '',
       ]))
   }, used('../index.html'))
-  const same = /^[\d.,:…\s]*$|^\d+ XLM$|^XLM$|^G…$|\.example$|^(Gmail|Apple Mail):$|^Stellar Testnet$/
+  const same = /^[\d.,:…\s_]*$|^\d+ XLM$|^XLM$|^G…$|\.example$|^(Gmail|Apple Mail):$|^Stellar Testnet$/
   const errors = [...(used('../../circuits/lib/email.ts') + used('../src/mail.ts')).matchAll(/Error\((['`])(.+?)\1\)/g)]
     .map(match => match[2].replace('${MAX_SUBJECT}', '{max}').replace(/\$\{(\w+\.)?\w+\}/, '{domain}'))
   expect(errors.length).toBeGreaterThan(10)

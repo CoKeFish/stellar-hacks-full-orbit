@@ -6,7 +6,7 @@ import deployment from '../../deployments/testnet.json' with { type: 'json' }
 // The whole product against testnet, with a proof made in the browser. It needs
 // the prover files: see "Prover files" in the README.
 test.skip(!process.env.LIVE_TESTNET, 'Set LIVE_TESTNET=1 to run it')
-test.describe.configure({ timeout: 90_000 })
+test.describe.configure({ timeout: 90_000, mode: 'parallel' })
 
 async function promise(page: Page, first: string, amounts: string[]) {
   await page.goto('/#/new')
@@ -22,8 +22,9 @@ async function promise(page: Page, first: string, amounts: string[]) {
   await expect(page.locator('#holder')).toHaveValue(/^G/, { timeout: 30_000 })
   await page.locator('#deposit').click()
   await page.locator('#use-test').click()
-  await expect(page.locator('#worth-of')).toHaveText('Waiting in the contract', { timeout: 40_000 })
-  await expect(page.locator('#title')).toHaveText('Bakery website')
+  // The title first: the rest may still show the payment before this one.
+  await expect(page.locator('#title')).toHaveText('Bakery website', { timeout: 40_000 })
+  await expect(page.locator('#worth-of')).toHaveText('Waiting in the contract')
 }
 async function simulated(page: Page) {
   const download = page.waitForEvent('download')
@@ -67,6 +68,31 @@ test('someone with only the link collects each milestone with its own email', as
   await expect(page.locator('#ledger .place').last()).toHaveAttribute('data-state', 'open')
   await expect(page.locator('#simulate-arrival')).toBeVisible()
   expect(await page.locator('#simulated').isVisible()).toBe(true)
+})
+
+test('money sent to an email waits until its owner chooses a wallet', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Proving needs a computer')
+  await page.goto('/#/new')
+  await page.locator('#holder').fill('ana@mailbox.example') // linked by scripts/testnet-check.sh
+  await expect(page.locator('#holder-note')).toContainText(`gets paid in ${deployment.link.wallet.slice(0, 5)}`, { timeout: 20_000 })
+
+  await page.locator('#simulate-sender').click()
+  await page.locator('#simulate-receiver').click()
+  await expect(page.locator('#holder-note')).toContainText('ana@studio.example has no wallet here yet', { timeout: 20_000 })
+  await page.locator('[name=amount]').fill('9')
+  await page.locator('#deposit').click()
+  await page.locator('#use-test').click()
+  await expect(page.locator('#payment-holder')).toHaveText('ana@studio.example', { timeout: 40_000 })
+  await expect(page.locator('#payment-wallet')).toHaveText('Not chosen yet')
+  await expect(page.locator('#claim')).toBeHidden()
+
+  await page.getByRole('link', { name: 'Choose my wallet' }).click()
+  await page.locator('#simulate-choice').click()
+  await expect(page.locator('#receive-result')).toContainText('ana@studio.example can get paid', { timeout: 60_000 })
+  await page.getByRole('link', { name: 'Go to the payment' }).click()
+  await expect(page.locator('#payment-wallet')).toHaveText(/^G/, { timeout: 20_000 })
+  await page.locator('#simulate-arrival').click()
+  await expect(page.locator('#payment-result')).toContainText('9 XLM sent', { timeout: 60_000 })
 })
 
 test('the contract decides when the money can go back, not the clock of the browser', async ({ page }) => {

@@ -95,6 +95,18 @@
             </ul>
           </div>
         </section>
+        <section class="band flip">
+          <div class="order" aria-hidden="true">
+            <div class="cell"><span>Who gets paid?</span><p class="typed">ana@mailbox.example</p></div>
+            <div class="row"><span class="place" data-state="paid">1</span><p><strong>Ana chooses a wallet</strong><span class="status">With one email, only the first time</span></p></div>
+            <div class="row"><span class="place" data-state="paid">2</span><p><strong>The money finds it</strong><span class="status" data-state="paid"><svg><use href="#check"/></svg><span>100 XLM to GCELK…W5TZ2</span></span></p></div>
+          </div>
+          <div>
+            <h2>Their email is enough</h2>
+            <p class="lead">Write the email of the person who gets paid. If they have no wallet yet, the money waits in the contract until they choose one.</p>
+            <a class="secondary" href="#/receive">Link my email</a>
+          </div>
+        </section>
         <section class="band tinted">
           <div class="order" aria-hidden="true">
             <div class="order-title"><span>Bakery website</span><b>150 of 200 XLM paid</b></div>
@@ -182,7 +194,7 @@
               <div class="order">
                 <div class="cells">
                   <label class="cell"><span>What is it for?</span><input id="name" autocomplete="off" maxlength="60" placeholder="Bakery website"></label>
-                  <label class="cell"><span>Stellar address of the person who gets paid</span><input id="holder" autocomplete="off" spellcheck="false" placeholder="G…" aria-describedby="holder-hint holder-error"></label>
+                  <label class="cell"><span>Who gets paid? Their email or Stellar address</span><input id="holder" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ana@mailbox.example" aria-describedby="holder-note holder-error holder-hint"></label>
                 </div>
                 <div class="columns" aria-hidden="true"><span></span><span>Exact subject of the email</span><span>Email due</span><span>XLM</span><span></span></div>
                 <ol id="milestones"></ol>
@@ -192,7 +204,8 @@
                 </div>
               </div>
               <p role="alert" class="error" id="holder-error"></p>
-              <p class="hint" id="holder-hint">They can get an address on the <a href="#/receive" target="_blank">Get paid</a> page. Trying it alone? <button type="button" class="text-link" id="pay-myself">Use a test address of mine</button></p>
+              <p class="note" id="holder-note" role="status"></p>
+              <p class="hint" id="holder-hint">With an email, they need no wallet yet. Trying it alone? <button type="button" class="text-link" id="simulate-receiver">Use a simulated email</button> or <button type="button" class="text-link" id="pay-myself">a test address of mine</button></p>
               <p class="hint" id="subject-hint"></p>
               <p class="promise" id="summary"></p>
             </div>
@@ -213,6 +226,7 @@
               <dl class="facts">
                 <div><dt>Approves</dt><dd id="payment-sender"></dd></div>
                 <div><dt>Gets paid</dt><dd id="payment-holder"></dd></div>
+                <div><dt>Wallet</dt><dd id="payment-wallet"></dd></div>
               </dl>
               <p class="seal" id="payment-signer"></p>
               <div class="share stacked" id="share" hidden>
@@ -241,6 +255,16 @@
                   <svg aria-hidden="true"><use href="#check"/></svg>
                   <div><strong></strong><p></p></div>
                 </div>
+              </div>
+              <div id="unlinked" hidden>
+                <h2>Is this your email?</h2>
+                <p>Choose the wallet that gets the money. It takes one email, and it works for every payment to this address.</p>
+                <a class="primary">Choose my wallet</a>
+                <ol class="story small">
+                  <li><span class="place" aria-hidden="true">1</span><div><h3>Choose a wallet</h3><p>With one email, only the first time</p></div></li>
+                  <li><span class="place" aria-hidden="true">2</span><div><h3>Wait for the approval</h3><p>Download it as an .eml file when it arrives.</p></div></li>
+                  <li><span class="place" aria-hidden="true">3</span><div><h3>Drop it on this page</h3><p>Your browser makes the proof and the contract pays you.</p></div></li>
+                </ol>
               </div>
               <div id="claim" hidden>
                 <h2>When an approval arrives</h2>
@@ -277,33 +301,69 @@
 
           <section id="receive" class="sheet" hidden>
             <div class="work">
-              <h2>Have a payment link?</h2>
-              <p>It shows which emails release the money, and it is where you collect it.</p>
-              <form id="open-link" class="share">
-                <label for="link">Payment link</label>
-                <div><input id="link" autocomplete="off" spellcheck="false" aria-describedby="link-error"><button class="primary">Open</button></div>
-                <p role="alert" class="error" id="link-error"></p>
-              </form>
-              <ol class="story small">
-                <li><span class="place" data-state="paid" aria-hidden="true">1</span><div><h3>Open the link</h3><p>Check the amounts, the dates and who has to approve.</p></div></li>
-                <li><span class="place" data-state="paid" aria-hidden="true">2</span><div><h3>Wait for the email</h3><p>Download it as an .eml file when it arrives.</p></div></li>
-                <li><span class="place" data-state="paid" aria-hidden="true">3</span><div><h3>Drop it on the page</h3><p>Your browser makes the proof and the contract pays you.</p></div></li>
-              </ol>
+              <div role="status">
+                <div class="result" id="receive-result" hidden>
+                  <svg aria-hidden="true"><use href="#check"/></svg>
+                  <div><strong></strong><p></p></div>
+                </div>
+              </div>
+              <a class="primary" id="linked" hidden>Go to the payment</a>
+              <div id="choose">
+                <ol class="order">
+                  <li class="row">
+                    <span class="place" aria-hidden="true">1</span>
+                    <label class="cell"><span>Your wallet, the one that gets the money</span><input id="wallet" autocomplete="off" spellcheck="false" placeholder="G…" aria-describedby="wallet-error"></label>
+                    <button type="button" class="text-link" id="use-test-wallet">Use a test one</button>
+                    <p role="alert" class="error" id="wallet-error"></p>
+                  </li>
+                  <li class="row">
+                    <span class="place" aria-hidden="true">2</span>
+                    <div class="cell"><span>Send an email with this subject</span><p class="typed" id="link-subject"></p></div>
+                    <div class="tools"><button type="button" class="text-link" id="copy-subject">Copy</button><a class="text-link" id="write" hidden>Write it</a></div>
+                  </li>
+                  <li class="row">
+                    <span class="place" aria-hidden="true">3</span>
+                    <div class="cell">
+                      <span>Bring here the copy that arrived</span>
+                      <button type="button" class="drop" id="choice">
+                        <svg aria-hidden="true"><use href="#upload"/></svg>
+                        <span>Choose the email (.eml)</span><span class="drop-hint">or drop it here</span>
+                      </button>
+                      <input type="file" id="choice-file" accept=".eml,message/rfc822" aria-label="Email file" hidden>
+                    </div>
+                  </li>
+                </ol>
+                <p class="hint">Send it to another mailbox of yours, or to someone who can give you the file. The copy in your sent folder has no signature. Trying it alone? <button type="button" class="text-link" id="simulate-choice">Simulate this email</button></p>
+                <details class="export">
+                  <summary>How do I get the file?</summary>
+                  <ul>
+                    <li><strong>Gmail:</strong> open the email on a computer, then ⋮ and <em>Download message</em>.</li>
+                    <li><strong>Outlook on the web:</strong> open the email, then ⋯, <em>Save</em> and <em>Save as EML</em>.</li>
+                    <li><strong>Apple Mail:</strong> <em>File</em>, <em>Save As</em> and <em>Raw Message Source</em>.</li>
+                  </ul>
+                  <p>Use the email that was received. Forwarding it breaks the signature.</p>
+                </details>
+              </div>
+              <div id="linking" hidden>
+                <h2>Linking your email</h2>
+                <ol class="steps">
+                  <li><span>Check the email</span></li>
+                  <li><span>Get the proving files</span><progress max="1" value="0" aria-label="Download"></progress></li>
+                  <li><span>Prove it without revealing it</span></li>
+                  <li><span>Save your choice on Stellar</span></li>
+                </ol>
+                <p class="hint">Keep this page open. The email stays on this computer, and Stellar only sees the proof.</p>
+              </div>
             </div>
             <div class="who">
-              <h2 class="beside-stamp">Need an address?</h2>
-              <div id="no-address">
-                <p>Give the payer any Stellar address of yours. To try the app, create a test one here.</p>
-                <button type="button" class="primary" id="create-address"><span>Create a test address</span></button>
-              </div>
-              <div class="share stacked" id="with-address" hidden>
-                <label for="address">Your test address, kept in this browser</label>
-                <div><input id="address" readonly><button type="button" class="secondary" id="copy-address">Copy</button></div>
-              </div>
-              <div class="result" id="receive-result" hidden>
-                <svg aria-hidden="true"><use href="#check"/></svg>
-                <div><strong></strong><p></p></div>
-              </div>
+              <h2 class="beside-stamp">Have a payment link?</h2>
+              <form id="open-link" class="share stacked">
+                <label for="link">Payment link</label>
+                <div><input id="link" autocomplete="off" spellcheck="false" aria-describedby="link-error"><button class="secondary">Open</button></div>
+                <p role="alert" class="error" id="link-error"></p>
+              </form>
+              <p>It shows which emails release the money, and it is where you collect it.</p>
+              <p class="hint">Your email address and your wallet will be public together on Stellar. If you prefer to keep them apart, give the payer a Stellar address.</p>
             </div>
           </section>
 
@@ -384,7 +444,8 @@
         <li><strong>The receiver gets paid.</strong> They drop the email on the payment link. Their browser proves that it is genuine without revealing the recipient or the message, and the contract pays that milestone.</li>
       </ol>
       <p>Only an email sent after the deposit and before its date counts. There is a week more to collect, and then the payer can take that part back. Nobody, including us, can change a payment or move its money elsewhere.</p>
-      <p>The name of the payment, the sender, the subjects, the dates, the amounts and both addresses are public on Stellar.</p>
+      <p>To get paid by email, someone sends one email that names their wallet. The contract checks its signature, so nobody else can choose for them, and a newer email changes it.</p>
+      <p>The name of the payment, the sender, the subjects, the dates, the amounts, both wallets and the email that gets paid are public on Stellar.</p>
     </dialog>
     <dialog id="original" aria-labelledby="original-title">
       <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>

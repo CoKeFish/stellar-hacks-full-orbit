@@ -252,6 +252,10 @@ footer div { display: flex; gap: 26px; color: var(--ink); font-weight: 500; }
 #add:disabled { color: var(--muted); cursor: default; text-decoration: none; }
 /* The promise in words. It fills in as the payer writes. */
 .promise { margin-top: 24px; padding-top: 20px; border-top: 1px dashed var(--line); font: 500 1.3rem/1.32 var(--display); text-wrap: pretty; overflow-wrap: anywhere; }
+.note { margin-top: 14px; color: var(--print); font-weight: 600; text-wrap: pretty; overflow-wrap: anywhere; }
+.note:empty { display: none; }
+.note[data-state='success'] { color: var(--green); }
+.note[data-state='warning'] { color: var(--amber); }
 .hint { color: var(--body); font-size: .95rem; margin-top: 12px; text-wrap: pretty; }
 .hint:empty { display: none; }
 .hint a, .hint button { min-height: 0; color: var(--blue); font-size: inherit; font-weight: 600; text-decoration: underline; }
@@ -392,11 +396,23 @@ progress { display: none; grid-column: 2; width: 100%; height: 7px; margin-top: 
 .lines :nth-child(3) { width: 58%; }
 #detail .lines { margin-block: 28px 18px; }
 time { white-space: nowrap; }
-#receive .work > p { margin-top: 6px; color: var(--body); }
-#receive .share { margin-top: 20px; }
-#receive .who p { margin: 14px 0 18px; color: var(--body); }
+#unlinked { margin-top: 26px; }
+#unlinked > p { margin: 6px 0 18px; color: var(--body); }
+
+/* Choosing the wallet of an email: three rows of the same printed form */
+#choose .row { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 0; padding: 0; }
+#choose .row:first-child { border-top: 0; }
+#choose .place { margin: 12px auto; }
+#choose .cell { align-self: stretch; padding-block: 14px; border-left: 1px solid #d3e0f1; }
+#choose .row:last-child .cell { grid-column: 2 / -1; }
+#choose .row > .text-link, .tools { padding-right: 16px; }
+#choose .typed { font-size: 1.02rem; }
+#choose .drop { min-height: 96px; margin-top: 6px; }
+.tools { display: grid; justify-items: end; }
+.tools button:disabled { color: var(--muted); cursor: default; text-decoration: none; }
+#linked { margin-bottom: 24px; }
+#receive .who p { margin-top: 14px; color: var(--body); }
 #receive h2.beside-stamp { min-height: 92px; }
-#receive .result p { margin: 0; }
 #loading { padding: 60px var(--side); color: var(--body); }
 
 /* Landing */
@@ -427,7 +443,9 @@ time { white-space: nowrap; }
 .band h2, .closing h2 { font-size: 3.1rem; line-height: 1; letter-spacing: -.022em; }
 .band .lead { margin-top: 14px; }
 .band.tinted { grid-template-columns: minmax(0, 1fr) 440px; align-items: center; background: #dcecfb; }
-.band .primary { margin-top: 26px; }
+.band .primary, .band .secondary { margin-top: 26px; }
+.band.flip { grid-template-columns: minmax(0, 1fr) 440px; align-items: center; }
+.band.flip .cell { padding: 14px 20px; }
 .story { display: grid; gap: 24px; margin-top: 30px; }
 .story li { display: flex; gap: 20px; }
 .story h3 { font-size: 1.62rem; }
@@ -491,8 +509,8 @@ dialog .primary { width: 100%; margin-top: 16px; }
 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.45 var(--type); }
 
 @media (max-width: 1140px) {
-  .hero, .band, .band.tinted, .band:has(.compare) { grid-template-columns: minmax(0, 1fr); gap: 40px; }
-  .band.tinted > :last-child { order: -1; }
+  .hero, .band, .band.tinted, .band.flip, .band:has(.compare) { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .band:is(.tinted, .flip) > :last-child { order: -1; }
   .hero { padding-bottom: 80px; }
 }
 @media (max-width: 940px) {
@@ -502,7 +520,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
   .work { padding: 28px 32px 8px; }
   .action { align-self: stretch; padding: 20px 32px 30px; }
   #receive .work { padding-top: 36px; }
-  #receive .work > h2, #receive .work > p { padding-right: 118px; }
+  body[data-view='receive'] .postage { display: none; }
   #receive h2.beside-stamp { min-height: 0; }
   #receive .who { padding-bottom: 30px; }
 }
@@ -549,7 +567,12 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
   .share input { flex-basis: 100%; }
   .share :is(.primary, .secondary) { flex: 1; }
   .ways { flex-direction: column; align-items: stretch; }
-  #receive .work > h2, #receive .work > p { padding-right: 88px; }
+  #receive .work { padding-top: 28px; }
+  #choose .row { grid-template-columns: 54px minmax(0, 1fr); gap: 0; padding: 0; }
+  #choose .cell { padding-inline: 12px; }
+  #choose .row > .text-link, .tools { grid-column: 2; justify-self: start; padding: 0 12px 4px; }
+  #choose .place { grid-row: 1; }
+  .tools { display: flex; gap: 20px; }
   .story.small { grid-template-columns: 1fr; }
   .story.small li { flex-direction: row; }
   #proof h2 { font-size: 1.85rem; }
@@ -565,9 +588,9 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
   .mail .facts .private .redacted { width: 60px; }
   .mail-subject { font-size: 1.95rem; }
   .slip { width: 100%; }
-  .band, .band.tinted { gap: 30px; padding-block: 48px 52px; }
+  .band, .band.tinted, .band.flip { gap: 30px; padding-block: 48px 52px; }
   .band h2, .closing h2 { font-size: 2.45rem; }
-  .band .primary, .closing .primary { width: 100%; }
+  .band :is(.primary, .secondary), .closing .primary { width: 100%; }
   .paper { padding: 22px 20px 8px; }
   .paper h3 { font-size: 1.6rem; }
   .inbox li { flex-direction: column; align-items: start; gap: 3px; }
