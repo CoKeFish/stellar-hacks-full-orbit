@@ -7,7 +7,7 @@ related_targets: ["web/src/style.css","web/src/main.ts"]
 
 # Escrow released by signed email
 
-Mode: Operate. A payer deposits in escrow and shares its link. A receiver opens the link, chooses a wallet and collects with the approval. A judge can play every role with simulated people, or check a paid example.
+Mode: Operate. A payer deposits in escrow, with a fingerprint if they want, and sends each person a link. An approver opens theirs and sends an email that is already written. A receiver opens the link, chooses a wallet and collects with the approval. A judge can play every role with simulated people, or check a paid example.
 
 ## Direction contract
 

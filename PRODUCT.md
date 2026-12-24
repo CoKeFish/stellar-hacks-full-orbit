@@ -16,7 +16,7 @@ Delegated choice for the demo. HTML, CSS and TypeScript with Vite let a judge ru
 - **Receiver:** has a link and, one day, an email. May have no wallet, no XLM and no idea of what a proof is. Their email address is enough to be paid: they choose a wallet later, with an email of their own that works for every escrow.
 - **Hackathon judge:** plays both roles alone in one browser with simulated people.
 
-The approver releases a milestone by writing an email. They need no wallet, no account and nothing to install.
+The approver releases a milestone with an email. Their link opens it already written. They need no wallet, no account and nothing to install.
 
 ## Product Purpose
 
@@ -28,7 +28,7 @@ One circuit and one contract serve any approver and subject. The contract holds 
 
 ## Operating Context
 
-The payer can work from any device. The receiver needs a computer to download the email and make the proof. The link is the only thing they exchange, and it carries the private data.
+The payer and the approver can work from any device. The receiver needs a computer to download the email and make the proof. The links are the only thing they exchange, and they carry the private data. A wallet that opens with a fingerprint is offered first; a test wallet and Varial are the alternatives.
 
 ## Capabilities and Constraints
 
@@ -44,7 +44,7 @@ The signed emails, public keys, proofs and verification key live in `circuits/fi
 
 ## Product Principles
 
-- Ask each person only for what nobody else can provide. Read the rest from the email.
+- Ask each person only for what nobody else can provide. Read the rest from the email, and write for them what the app already knows: subjects, addresses and links.
 - Use the names that escrow already has: deposit, approver, receiver, milestone, release and refund. In Spanish: depositar en garantía, quien aprueba, beneficiario, hito, liberar y reembolsar.
 - Describe the escrow first. Keep specific use cases inside examples. They do not define product categories, audiences or navigation.
 - Make the original evidence easy to inspect.

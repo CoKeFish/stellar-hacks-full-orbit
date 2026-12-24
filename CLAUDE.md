@@ -12,6 +12,8 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Nombres:** los habituales. En inglés, escrow, deposit, approver, receiver, milestone, release y refund; en español, depositar en garantía, quien aprueba, beneficiario, hito, liberar y reembolsar. No se inventan otros.
 - **Funciona en testnet (2026-12-24):** quien paga escribe el correo de quien aprueba y el de quien cobra, describe uno o varios hitos (cada uno con su monto, su asunto y su fecha), firma una sola vez y recibe un enlace. Quien cobra abre el enlace, elige su billetera con un correo propio cuyo asunto es `Send my Postpaid money to G…` y suelta cada aprobación, sin extensión ni comisión. La prueba ZK se genera en su navegador. Solo vale un correo enviado después del depósito y antes del plazo; hay una semana más para cobrar y luego se puede reembolsar. La web está en inglés y español. Identificadores en [deployments/testnet.json](deployments/testnet.json).
 - **Correos privados (2026-12-24):** ninguna dirección ni asunto queda en Stellar, solo huellas con un código secreto por depósito. Los datos legibles viajan en el enlace después de `#`. Lo público: montos, fechas, billeteras y la fecha de cada correo usado.
+- **Billetera con huella (2026-12-24):** se crea y se abre con la huella, el rostro o el PIN, con Smart Account Kit de Stellar (sin auditoría, solo testnet). Sirve para pagar, cobrar y enviar, y se abre en otro dispositivo. Las llaves de acceso quedan atadas al dominio y no funcionan en `127.0.0.1`: se usa `localhost`. Falta probarla en un celular real.
+- **Correos ya escritos (2026-12-24):** quien paga recibe dos enlaces para enviar, uno por persona. El de quien aprueba (`#/approve/…`) tiene un botón por hito que abre el correo con el asunto exacto. La web propone un asunto con una referencia única.
 - **Quien cobra** también puede ser una dirección o un nombre de Stellar (`ana*lobstr.co`). Falta probarlo con un Gmail real.
 - **Nombre:** se llamaba We Regret hasta el 2026-12-24.
 - **Contrato vigente:** `CBU4KGFF…`, desplegado el 2026-12-24 con un circuito y una llave nuevos. **Antes de subir** hay que publicar el release `prover-CBU4KGFF` con los archivos de `web/public/prover/`; sin él, un clon limpio no puede cobrar.
@@ -20,7 +22,7 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Textos de la web:** el inglés es la clave y `web/src/es.ts` tiene el español; una prueba falla si falta alguno.
 - **Web:** en `web/`. Arranca con `cd web && npm ci && npm run dev`. `LIVE_TESTNET=1 npm test` recorre todo contra testnet.
 - **Publicado (2026-12-23):** la versión de una sola entrega, con el contrato y el release `prover-CA44EXFQ`. Un clon limpio de GitHub baja la llave y cobra en testnet.
-- **Falta:** publicar la demo, probar Varial a mano, probar con un correo real de una empresa de principio a fin.
+- **Falta:** el buzón que cobra solo (hoy se suelta el archivo a mano), publicar la demo, probar Varial a mano, probar con un correo real de una empresa de principio a fin.
 - **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, público, con licencia GPL-3.0. Antes de cada push se pregunta.
 - **Inscripción en DoraHacks:** hecha el 2026-12-14. Falta crear la ficha ("Create", pide un contacto) y entregarla ("Submit for Review"), que son dos pasos distintos.
 
