@@ -1,11 +1,12 @@
 import { defineConfig } from '@playwright/test'
 
-const baseURL = 'http://127.0.0.1:4273'
+// Not 127.0.0.1: browsers only allow passkeys on a name.
+const baseURL = 'http://localhost:4273'
 export default defineConfig({
   testDir: 'tests',
   use: { baseURL },
   webServer: {
-    command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4273 --strictPort',
+    command: 'npm run build && npm run preview -- --host localhost --port 4273 --strictPort',
     url: baseURL,
   },
   projects: [

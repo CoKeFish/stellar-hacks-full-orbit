@@ -29,6 +29,8 @@
       <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
       <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
       <symbol id="waves" viewBox="0 0 132 56"><path d="M1 8C23-8 44 26 68 8S109 25 131 8M1 18C23 2 44 36 68 18S109 35 131 18M1 28C23 12 44 46 68 28S109 45 131 28M1 38C23 22 44 56 68 38S109 55 131 38"/></symbol>
+      <symbol id="wallet-icon" viewBox="0 0 24 24"><path d="M4 7.5h14.5A1.5 1.5 0 0 1 20 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V6a2 2 0 0 1 2-2h11v3.5M16 13.8v.1"/></symbol>
+      <symbol id="fingerprint" viewBox="0 0 24 24"><path d="M5 8.5a8 8 0 0 1 14 0M4 13a8 8 0 0 1 .2-2M20 16v-4a8 8 0 0 0-.2-1.3M8 20a14 14 0 0 1-1-7 5 5 0 0 1 10 0v3.5M12 12.5V15c0 2.2.4 4 1.2 6M9.6 17a14 14 0 0 1-.1-3"/></symbol>
       <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5.4 5 5.4 13 0 18M12 3c-5.4 5-5.4 13 0 18"/></symbol>
       <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5m0 4v.1"/></symbol>
@@ -36,6 +38,7 @@
     <header class="masthead">
       <a href="#/" class="brand" translate="no"><img src="./src/assets/mark.svg" alt="" width="43" height="32">Postpaid</a>
       <nav aria-label="About the demo">
+        <a href="#/wallet" id="wallet-link" hidden><svg aria-hidden="true"><use href="#wallet-icon"/></svg><span>My wallet</span></a>
         <button type="button" data-dialog="guide">How it works</button>
         <button type="button" id="language" translate="no"><svg aria-hidden="true"><use href="#globe"/></svg><span></span></button>
         <a class="network contract-link" target="_blank" rel="noopener noreferrer" aria-label="Stellar Testnet contract (new tab)">
@@ -232,13 +235,12 @@
               </dl>
               <p class="seal" id="escrow-signer"></p>
               <div class="share stacked" id="share" hidden>
-                <label for="share-link">Send this link to the receiver</label>
-                <div>
-                  <input id="share-link" readonly>
-                  <button type="button" class="secondary" id="copy-link">Copy link</button>
-                  <button type="button" class="secondary" id="copy-subjects">Copy the subjects</button>
-                </div>
-                <p class="hint">Without it nobody can collect. Whoever has it can read the emails and subjects of this escrow, so share it only with the people involved.</p>
+                <h2>Send the links</h2>
+                <p>For the receiver, to get paid</p>
+                <div><a class="secondary" id="send-receiver">Write the email</a><button type="button" class="secondary" id="copy-receiver">Copy link</button></div>
+                <p>For the approver, to release the money</p>
+                <div><a class="secondary" id="send-approver">Write the email</a><button type="button" class="secondary" id="copy-approver">Copy link</button></div>
+                <p class="hint">Without the link nobody can collect. Whoever has it can read the emails and subjects of this escrow, so share it only with the people involved.</p>
               </div>
             </div>
             <div class="work">
@@ -265,7 +267,7 @@
                   <li class="row">
                     <span class="place" aria-hidden="true">1</span>
                     <label class="cell"><span>Your wallet, the one that gets the money</span><input id="wallet" autocomplete="off" spellcheck="false" placeholder="G…" aria-describedby="wallet-error"></label>
-                    <button type="button" class="text-link" id="use-test-wallet">Use a test one</button>
+                    <div class="tools" id="wallet-ways"><button type="button" class="text-link" id="create-my-wallet">Create one</button><button type="button" class="text-link" id="find-my-wallet">Open mine</button></div>
                     <p role="alert" class="error" id="wallet-error"></p>
                   </li>
                   <li class="row">
@@ -285,6 +287,8 @@
                     </div>
                   </li>
                 </ol>
+                <p class="note" id="my-wallet-status" role="status"></p>
+                <p class="hint" id="wallet-hint">Create one with your fingerprint or face: it takes seconds and there is nothing to install.</p>
                 <p class="hint">Send it to another mailbox of yours, or to someone who can give you the file. The copy in your sent folder has no signature. Keep the one that arrived: it also works for your other escrows.</p>
                 <p class="hint">Trying it alone? <button type="button" class="text-link" id="simulate-choice">Simulate this email</button></p>
                 <details class="export">
@@ -299,6 +303,7 @@
               </div>
               <div id="claim" hidden>
                 <h2>When an approval arrives</h2>
+                <p class="hint">Is it late? <a class="text-link" id="ask-approval">Ask for the approval</a></p>
                 <div class="ways">
                   <button type="button" class="drop" id="received">
                     <svg aria-hidden="true"><use href="#upload"/></svg>
@@ -346,6 +351,68 @@
                 <p role="alert" class="error" id="link-error"></p>
               </form>
               <p class="hint">Use a computer: the browser needs a lot of memory to make the proof.</p>
+            </div>
+          </section>
+
+          <section id="approval" class="sheet" hidden>
+            <div class="who">
+              <p class="worth" id="approval-amount"></p>
+              <p>To approve</p>
+              <dl class="facts">
+                <div><dt>Approver</dt><dd id="approval-from"></dd></div>
+                <div><dt>Receiver</dt><dd id="approval-to"></dd></div>
+              </dl>
+            </div>
+            <div class="work">
+              <ol class="order" id="approvals"></ol>
+              <p class="hint" id="approval-help">The email opens already written. Send it from the address of the approver, without changing the subject: that is what releases the money.</p>
+            </div>
+          </section>
+
+          <section id="my-wallet" class="sheet" hidden>
+            <div class="who">
+              <div id="has-wallet" hidden>
+                <p class="worth" id="balance"></p>
+                <p>Available</p>
+                <dl class="facts"><div><dt>Address</dt><dd id="wallet-address"></dd></div></dl>
+                <div class="buttons">
+                  <button type="button" class="secondary" id="copy-address">Copy address</button>
+                  <button type="button" class="secondary" id="add-money">Add test XLM</button>
+                </div>
+              </div>
+              <div id="no-wallet" hidden>
+                <h2 class="beside-stamp">A wallet without an app</h2>
+                <dl class="facts">
+                  <div><dt>Opens with</dt><dd>Fingerprint, face or PIN</dd></div>
+                  <div><dt>To install</dt><dd>Nothing</dd></div>
+                  <div><dt>Price</dt><dd>Free</dd></div>
+                </dl>
+              </div>
+            </div>
+            <div class="work">
+              <div id="new-wallet" hidden>
+                <h2>Create your wallet</h2>
+                <p>It takes seconds. Then you can pay, get paid and send money with a touch. If your device syncs its passkeys, the wallet also opens on your other devices.</p>
+                <div class="buttons">
+                  <button type="button" class="primary" id="create-wallet">Create my wallet</button>
+                  <button type="button" class="secondary" id="find-wallet">I already have one</button>
+                </div>
+              </div>
+              <form id="send" novalidate hidden>
+                <h2>Send money</h2>
+                <div class="order"><div class="cells">
+                  <label class="cell"><span>Stellar address</span><input id="send-to" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="G…" aria-describedby="send-error"></label>
+                  <label class="cell"><span>XLM</span><input id="send-amount" inputmode="decimal" autocomplete="off" aria-describedby="send-error"></label>
+                </div></div>
+                <p role="alert" class="error" id="send-error"></p>
+                <button class="primary"><span>Send</span></button>
+              </form>
+              <div role="status"><div class="result" id="wallet-result" hidden>
+                <svg aria-hidden="true"><use href="#check"/></svg>
+                <div><strong></strong><p></p></div>
+              </div></div>
+              <p class="note" id="wallet-status" role="status"></p>
+              <a class="text-link" id="send-receipt" target="_blank" rel="noopener noreferrer" hidden>View transaction</a>
             </div>
           </section>
 
@@ -403,6 +470,13 @@
       </li>
     </template>
 
+    <template id="approval-row">
+      <li class="row">
+        <span class="place" aria-hidden="true"></span>
+        <p><strong></strong><span class="status"></span></p>
+        <a class="primary">Approve</a>
+      </li>
+    </template>
     <template id="ledger-row">
       <li class="row">
         <span class="place" aria-hidden="true"></span>
@@ -414,16 +488,20 @@
       <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
       <h2 id="wallets-title"></h2>
       <p>After the deposit, nobody can change the amounts or who gets paid. If an email is not sent in time, you can get a refund of that amount a week later.</p>
-      <button class="option" id="use-test"><strong>Test wallet</strong><span>Ready in seconds, with 10,000 test XLM. Kept in this browser.</span></button>
+      <button class="option" id="use-passkey"><strong><svg aria-hidden="true"><use href="#fingerprint"/></svg>Fingerprint or face</strong><span></span></button>
+      <p class="note" id="wallets-status" role="status"></p>
+      <button type="button" class="text-link" id="find-passkey">I already have a wallet here</button>
+      <h3>Other ways to pay</h3>
+      <button class="option" id="use-test"><strong>Test wallet</strong><span>Without a fingerprint. Kept in this browser, with 10,000 test XLM.</span></button>
       <button class="option" id="use-varial"><strong translate="no">Varial</strong><span>The extension that used to be Freighter, set to Testnet.</span></button>
     </dialog>
     <dialog id="guide" aria-labelledby="guide-title">
       <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
       <h2 id="guide-title">How it works</h2>
       <ol>
-        <li><strong>The payer deposits in escrow.</strong> They choose who approves and the exact subject of the email that releases each milestone. All the money moves into the contract with one signature.</li>
-        <li><strong>The receiver chooses a wallet.</strong> They open the payer’s link and use an email of their own that names it. The contract checks its signature, so nobody else can choose for them.</li>
-        <li><strong>The approver sends an email.</strong> A client who accepts the work, a supplier, any company. Mail servers already sign what they send, so they need no wallet and no account.</li>
+        <li><strong>The payer deposits in escrow.</strong> They write the email of who approves and of who gets paid, and the amount of each milestone. Postpaid suggests the subject that releases it. All the money moves into the contract with one signature, which can be a fingerprint.</li>
+        <li><strong>The receiver chooses a wallet.</strong> They open the payer’s link, create one with a fingerprint or bring theirs, and confirm it with an email of their own that names it. The contract checks its signature, so nobody else can choose for them.</li>
+        <li><strong>The approver sends an email.</strong> Their link opens it already written. It can also be a supplier or any company that writes on its own. Mail servers already sign what they send, so they need no wallet and no account.</li>
         <li><strong>The money is released.</strong> The receiver drops the email on the link. Their browser proves that it is genuine, and the contract pays that milestone.</li>
       </ol>
       <p>Only an email sent after the deposit and before its date counts. There is a week more to collect, and then that part can be refunded to the payer. Nobody, including us, can change an escrow or move its money elsewhere.</p>

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Browser, type Page } from '@playwright/test'
 import { StrKey } from '@stellar/stellar-sdk/base'
 import { samples } from '../samples'
 import { pack, unpack } from '../src/details'
@@ -7,9 +8,26 @@ import deployment from '../../deployments/testnet.json' with { type: 'json' }
 // The whole product against testnet, with a proof made in the browser. It needs
 // the prover files: see "Prover files" in the README.
 test.skip(!process.env.LIVE_TESTNET, 'Set LIVE_TESTNET=1 to run it')
+test.use({ actionTimeout: 20_000 })
 test.describe.configure({ timeout: 240_000, mode: 'parallel' })
 
-async function deposit(page: Page, first: string, amounts: string[], receiver: 'simulate-receiver' | 'pay-myself' = 'pay-myself') {
+type Passkey = { credentialId: string, isResidentCredential: boolean, privateKey: string, signCount: number }
+/** A clean browser on a device with a fingerprint reader, which can start with the passkeys of another. */
+async function device(browser: Browser, passkeys: Passkey[] = []) {
+  const page = await (await browser.newContext()).newPage()
+  const reader = await page.context().newCDPSession(page)
+  await reader.send('WebAuthn.enable')
+  const { authenticatorId } = await reader.send('WebAuthn.addVirtualAuthenticator', { options: {
+    protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
+  } })
+  for (const credential of passkeys) await reader.send('WebAuthn.addCredential', { authenticatorId, credential })
+  const read = async () => (await reader.send('WebAuthn.getCredentials', { authenticatorId })).credentials
+  /** Whether the reader recognizes the next finger. */
+  const recognize = (isUserVerified: boolean) => reader.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified })
+  return { page, passkeys: read, recognize }
+}
+
+async function deposit(page: Page, first: string, amounts: string[], receiver: 'simulate-receiver' | 'pay-myself' = 'pay-myself', recognize?: (finger: boolean) => Promise<unknown>) {
   await page.goto('/#/new')
   await page.locator('#simulate-approver').click()
   await page.locator('[name=subject]').fill(first)
@@ -22,10 +40,23 @@ async function deposit(page: Page, first: string, amounts: string[], receiver: '
   await page.locator(`#${receiver}`).click()
   await expect(page.locator('#receiver')).toHaveValue(receiver === 'pay-myself' ? /^G/ : 'ana@studio.example', { timeout: 30_000 })
   await page.locator('#deposit').click()
-  await page.locator('#use-test').click()
+  if (recognize) {
+    await page.locator('#use-passkey').click()
+    await expect(page.locator('#wallets-status')).toContainText('Your wallet is ready', { timeout: 60_000 })
+    await expect(page.locator('#use-passkey')).toContainText('It has 1,000 XLM', { timeout: 20_000 })
+    // Without the right finger, nothing moves and nothing is kept.
+    await recognize(false)
+    await page.locator('#use-passkey').click()
+    await expect(page.locator('#deposit-result')).toContainText('It was not confirmed', { timeout: 40_000 })
+    expect(await page.evaluate(key => localStorage.getItem(key) ?? '[]', `postpaid:escrows:${deployment.contract}`)).toBe('[]')
+    await recognize(true)
+    await page.locator('#deposit').click()
+  }
+  await page.locator(recognize ? '#use-passkey' : '#use-test').click()
   // The title first: the rest may still show the escrow before this one.
   await expect(page.locator('#title')).toHaveText('Bakery website', { timeout: 40_000 })
   await expect(page.locator('#worth-of')).toHaveText('In escrow')
+  expect(await page.evaluate(key => localStorage.getItem(key), `postpaid:escrows:${deployment.contract}`)).toContain('Bakery website')
 }
 async function simulated(page: Page) {
   const download = page.waitForEvent('download')
@@ -40,7 +71,7 @@ test('someone with only the link collects each milestone with its own email', as
   const older = await simulated(page)
   await deposit(page, 'Approved: BK5519-1', ['7', '11.5'])
   await expect(page.locator('#worth')).toHaveText('18.5 XLM')
-  const link = await page.locator('#share-link').inputValue()
+  const link = new URL((await page.locator('#send-receiver').getAttribute('href'))!).searchParams.get('body')!.split('\n').pop()!
   const email = await simulated(page)
 
   // Another person: a clean browser, without a wallet.
@@ -85,38 +116,86 @@ function sentBy(page: Page) {
   return sent
 }
 
-test('the owner of an email chooses a wallet and gets paid, and no email reaches the network', async ({ page }, testInfo) => {
+test('a fingerprint is enough to pay, and the emails for the others are already written', async ({ browser }, testInfo) => {
+  const { page, passkeys, recognize } = await device(browser)
+  await deposit(page, 'Approved: BK5522-1', ['20', '30'], 'simulate-receiver', recognize)
+
+  // Whoever approves gets a link to a page where each button writes the email.
+  const invitation = new URL((await page.locator('#send-approver').getAttribute('href'))!)
+  expect(invitation.pathname).toBe('dana@studio.example')
+  const link = invitation.searchParams.get('body')!.split('\n').pop()!
+  expect(link).toContain('/#/approve/')
+  const approver = await (await browser.newContext(testInfo.project.use)).newPage()
+  await approver.goto(link)
+  await expect(approver.locator('#approval-amount')).toHaveText('50 XLM', { timeout: 20_000 })
+  const email = new URL((await approver.getByRole('link', { name: 'Approve' }).last().getAttribute('href'))!)
+  expect([email.protocol, email.pathname, email.searchParams.get('subject')]).toEqual(['mailto:', 'ana@studio.example', 'Approved: BK5522-2'])
+  const { violations } = await new AxeBuilder({ page: approver }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(violations).toEqual([])
+  expect(await approver.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await approver.goto(link.replace(/.{12}$/, 'AAAAAAAAAAAA'))
+  await expect(approver.locator('#title')).toHaveText('Escrow not found', { timeout: 20_000 })
+
+  // The same passkey on another device opens the same wallet, which can pay anyone.
+  const other = (await device(browser, await passkeys())).page
+  await other.goto(`${new URL(page.url()).origin}/#/wallet`)
+  await other.locator('#find-wallet').click()
+  await expect(other.locator('#balance')).toHaveText('950 XLM', { timeout: 60_000 })
+  await other.locator('#send-to').fill(deployment.contract)
+  await other.locator('#send-amount').fill('5000')
+  await other.getByRole('button', { name: 'Send' }).click()
+  await expect(other.locator('#wallet-result')).toContainText('does not have enough XLM', { timeout: 30_000 })
+  await other.locator('#send-to').fill(samples.flight.claim.claimant)
+  await other.locator('#send-amount').fill('1.5')
+  await other.getByRole('button', { name: 'Send' }).click()
+  await expect(other.locator('#wallet-result')).toContainText('1.5 XLM sent', { timeout: 60_000 })
+  await expect(other.locator('#balance')).toHaveText('948.5 XLM')
+  await expect(other.locator('#send-receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
+})
+
+test('the owner of an email gets paid in a wallet made with a fingerprint, and no email reaches the network', async ({ page: payer, browser }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Proving needs a computer')
-  const sent = sentBy(page)
-  await deposit(page, 'Approved: BK5521-1', ['9'], 'simulate-receiver')
-  await expect(page.locator('#escrow-receiver')).toHaveText('ana@studio.example')
+  const { page } = await device(browser)
+  const sent = [sentBy(payer), sentBy(page)]
+  await deposit(payer, 'Approved: BK5521-1', ['9'], 'simulate-receiver')
+  await page.goto(new URL((await payer.locator('#send-receiver').getAttribute('href'))!).searchParams.get('body')!.split('\n').pop()!)
+  await expect(page.locator('#escrow-receiver')).toHaveText('ana@studio.example', { timeout: 20_000 })
   await expect(page.locator('#escrow-wallet')).toHaveText('Not chosen yet')
   await expect(page.locator('#claim')).toBeHidden()
 
   // A link that names someone else as the receiver opens with a warning.
-  const [, id, packed] = page.url().match(/escrow\/([0-9a-f]{64})(?:\/(.+))?/)!
-  const details = unpack(packed ?? (await page.locator('#share-link').inputValue()).split('/').pop()!)!
+  const [, id, packed] = page.url().match(/escrow\/([0-9a-f]{64})\/(.+)/)!
+  const details = unpack(packed)!
   const altered = await page.context().newPage()
-  await altered.goto(`/#/escrow/${id}/${pack({ ...details, receiver: { ...details.receiver!, email: 'bob@studio.example' } })}`)
+  await altered.goto(`${new URL(page.url()).origin}/#/escrow/${id}/${pack({ ...details, receiver: { ...details.receiver!, email: 'bob@studio.example' } })}`)
   await expect(altered.locator('#escrow-signer')).toContainText('is not the one of the receiver', { timeout: 20_000 })
   await altered.close()
 
   // An approval cannot be collected yet, nor can the approver choose.
   await page.locator('#choice-file').setInputFiles({ name: 'other.eml', mimeType: 'message/rfc822', buffer: Buffer.from(samples.flight.raw) })
   await expect(page.locator('#escrow-result')).toContainText('The escrow needs one from dana@studio.example')
-  await expect(page.locator('#wallet-subject')).toHaveText(/^Send my Postpaid money to G\w{55}$/)
-  await page.locator('#simulate-choice').click()
-  await expect(page.locator('#escrow-result')).toContainText('Wallet chosen', { timeout: 120_000 })
-  await expect(page.locator('#escrow-wallet')).toHaveText(/^G/)
-  await page.locator('#simulate-arrival').click()
+  await expect(page.locator('#wallet-subject')).toHaveText('Send my Postpaid money to ____')
+  await page.locator('#create-my-wallet').click()
+  await expect(page.locator('#wallet-subject')).toHaveText(/^Send my Postpaid money to C\w{55}$/, { timeout: 60_000 })
+  // Only the browser that simulates a sender can write its emails. The email decides, so anyone can hand it in.
+  await payer.locator('#wallet').fill((await page.locator('#wallet-subject').textContent())!.split(' ').pop()!)
+  await payer.locator('#simulate-choice').click()
+  await expect(payer.locator('#escrow-result')).toContainText('Wallet chosen', { timeout: 120_000 })
+  await expect(payer.locator('#escrow-wallet')).toHaveText(/^C/)
+  await page.reload()
+  await expect(page.locator('#claim')).toBeVisible({ timeout: 20_000 })
+  await page.locator('#received-file').setInputFiles(await simulated(payer))
   await expect(page.locator('#escrow-result')).toContainText('9 XLM sent', { timeout: 120_000 })
 
-  expect(sent.some(text => text.includes('set_wallet'))).toBe(true) // the reading of the requests works
-  for (const secret of [/studio\.example/i, /BK5521/, /Bakery/]) expect(sent.filter(text => secret.test(text))).toEqual([])
+  await page.locator('#wallet-link').click()
+  await expect(page.locator('#balance')).toHaveText('9 XLM', { timeout: 20_000 })
+
+  expect(sent.flat().some(text => text.includes('set_wallet'))).toBe(true) // the reading of the requests works
+  for (const secret of [/studio\.example/i, /BK5521/, /Bakery/]) expect(sent.flat().filter(text => secret.test(text))).toEqual([])
 
   // Someone with only the id sees the public part.
-  const stranger = await (await page.context().browser()!.newContext()).newPage()
-  await stranger.goto(`/#/escrow/${id}`)
+  const stranger = await (await browser.newContext()).newPage()
+  await stranger.goto(`${new URL(page.url()).origin}/#/escrow/${id}`)
   await expect(stranger.locator('#worth')).toHaveText('9 XLM', { timeout: 20_000 })
   await expect(stranger.locator('#escrow-approver')).toHaveText('Private')
   await expect(stranger.locator('#ledger strong')).toHaveText('Milestone 1')

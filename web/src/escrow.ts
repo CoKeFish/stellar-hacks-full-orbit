@@ -1,12 +1,15 @@
 import deployment from '../../deployments/testnet.json'
 import { contract, explorer, samples } from './claims'
-import { pack, signerOf, subjectHash, unpack, type Details, type Person } from './details'
-import { copyButton, emailDrop, escrowLink, formatAmount, formatDate, formatMoment, get, message, remember, remembered, shortKey, showAddress } from './dom'
+import { showCompose } from './compose'
+import { pack, signerOf, type Details, type Person } from './details'
+import { approvalLink, copyButton, emailDrop, escrowLink, formatDate, formatMoment, get, message, myWallet, remember, remembered, shortKey, showAddress } from './dom'
 import { showSubject } from './example'
 import { localize, t, translate } from './i18n'
 import { canSimulate, decodeWords, domainOf, isSimulated, keyHash, nullifierOf, publishedKeys, readEmail, signsForItself, SIMULATED, simulateEmail, WALLET_SUBJECT, walletIn, type SignedEmail } from './mail'
 import { proveEmail, setWorking, step, working } from './proving'
-import { checkEmail, Failure, failureOf, feeAccount, getEscrow, hasTestWallet, isAccount, isAddress, refundMilestone, sendEmail, Status, testWallet, XLM, type Action, type Escrow, type Record } from './stellar'
+import { collectable, findEscrow, milestonesOf, money, type Found, type State } from './record'
+import { checkEmail, Failure, failureOf, feeAccount, getEscrow, hasTestWallet, isAccount, isAddress, refundMilestone, sendEmail, Status, testWallet, XLM, type Action, type Record } from './stellar'
+import { getWallet } from './wallet'
 
 // The page behind the link of an escrow: its milestones, and the way to collect them.
 const result = get('#escrow-result')
@@ -16,35 +19,13 @@ const choose = get('#choose')
 const wallet = get<HTMLInputElement>('#wallet')
 const refund = get<HTMLButtonElement>('#refund')
 const receipt = get<HTMLAnchorElement>('#receipt')
-let current: {
-  id: string
-  record: Record
-  /** Missing for someone who only has the id: then the page shows what everyone can see. */
-  details?: Details
+let current: Found & {
   /** The people whose emails this browser can simulate. */
   plays: { approver: boolean, receiver: boolean }
   /** The receiver wants another wallet than the one they named. */
   changing?: boolean
 } | undefined
 type Page = NonNullable<typeof current>
-
-/** Anyone can deposit any token, so only XLM goes by its name. */
-const money = (amount: bigint, { token }: Escrow) => token === XLM
-  ? `${formatAmount(amount)} XLM` : t('{amount} units of an unknown token', { amount: String(amount) })
-
-/** Open milestones wait for the email, late ones only for the claim, and expired ones for the refund. */
-type State = 'open' | 'late' | 'expired' | 'paid' | 'refunded'
-function milestonesOf({ record: { escrow, outcomes }, details }: Pick<Page, 'record' | 'details'>) {
-  const now = Date.now() / 1000
-  return escrow.milestones.map((milestone, index) => {
-    const { status, at } = outcomes[index]
-    const state: State = status === Status.Paid ? 'paid' : status === Status.Refunded ? 'refunded'
-      : now >= Number(milestone.refund_from) ? 'expired' : now >= Number(milestone.email_by) ? 'late' : 'open'
-    const signed = details?.subjects[index]
-    return { ...milestone, index, at, state, signed, subject: signed === undefined ? t('Milestone {number}', { number: String(index + 1) }) : decodeWords(signed) }
-  })
-}
-const collectable = (state: State) => state === 'open' || state === 'late'
 
 /** The transactions that closed the milestones, as far as this browser knows. */
 function receiptsOf(id: string): { [milestone: number]: string } {
@@ -92,6 +73,20 @@ function showWallet(target: HTMLElement, address?: string) {
   target.title = address ?? ''
 }
 
+const urlOf = (link: string) => new URL(link, location.href).href
+/** The emails that take the links to the other people, already written. */
+function showLinks(id: string, details: Details, amount: string) {
+  const { name, approver, receiver } = details
+  const packed = pack(details)
+  const approval = { to: approver.email, subject: t('Can you approve “{name}”?', { name }), body: t('When it is done, approve the payment of “{name}” here. It is only one email:', { name }) + `\n\n${urlOf(approvalLink(id, packed))}` }
+  showCompose(get<HTMLAnchorElement>('#send-approver'), approval)
+  showCompose(get<HTMLAnchorElement>('#ask-approval'), approval, receiver?.email)
+  showCompose(get<HTMLAnchorElement>('#send-receiver'), {
+    to: receiver?.email, subject: t('{amount} in escrow for you', { amount }),
+    body: t('The payment of “{name}” is already in escrow. Open this link to see it and get paid:', { name }) + `\n\n${urlOf(escrowLink(id, packed))}`,
+  })
+}
+
 /** Shows an escrow and returns the title and introduction for the page. */
 function show(page: Page): [title: string, intro: string] {
   const { id, record, details, plays, changing } = page
@@ -125,10 +120,11 @@ function show(page: Page): [title: string, intro: string] {
   claim.hidden = !collecting || choosing
   choose.hidden = !collecting || !choosing
   get('#change-wallet').hidden = !byEmail
+  get('#wallet-ways').hidden = get('#wallet-hint').hidden = !!myWallet()
   get('#simulated').hidden = !plays.approver || !milestones.some(({ state }) => state === 'open')
   get('#simulate-choice').parentElement!.hidden = !plays.receiver
   get('#share').hidden = !collecting || !remembered().some(entry => entry.id === id && entry.mine)
-  if (details) get<HTMLInputElement>('#share-link').value = new URL(escrowLink(id, pack(details)), location.href).href
+  if (details) showLinks(id, details, money(paid + waiting + expired + refunded, escrow))
   refund.hidden = !expired || busy
   get('#refund span').textContent = t('Refund {amount} to the payer', { amount: money(expired, escrow) })
   showReceipt(waiting || expired ? undefined : Object.values(receiptsOf(id)).at(-1) ?? '')
@@ -141,11 +137,6 @@ function show(page: Page): [title: string, intro: string] {
             : refunded ? t('This escrow has ended.') : t('Everything was paid.')]
 }
 
-/** Anyone can write a link. This one is about this escrow only if its fingerprints are the same. */
-const fits = ({ subjects, code, receiver }: Details, { escrow: { milestones, receiver: { tag } } }: Record) =>
-  subjects.length === milestones.length && (tag === 'Email') === !!receiver
-  && milestones.every(({ subject }, index) => subjectHash(subjects[index], code) === subject)
-
 const signersOf = ({ escrow: { approver, receiver } }: Record) =>
   ({ approver, receiver: receiver.tag === 'Email' ? receiver.values[0] : [] })
 /** The published keys with which a person can sign for this escrow. */
@@ -154,17 +145,15 @@ const keysIn = async ({ email, keys }: Person, signers: bigint[], code: bigint) 
 
 /** Returns the title and introduction for the page, or undefined if there is no such escrow. */
 export async function openEscrow(id: string, packed?: string): Promise<[title: string, intro: string] | undefined> {
-  const record = await getEscrow(id)
-  if (!record) return undefined
-  const link = packed || remembered().find(entry => entry.id === id)?.details
-  const details = link ? unpack(link) : undefined
-  if (link && !(details && fits(details, record))) return undefined
+  const found = await findEscrow(id, packed)
+  if (!found) return undefined
+  const { record, details } = found
   const signers = signersOf(record)
   const canPlay = async (person: Person | undefined, signers: bigint[]) =>
     !!person && canSimulate(person.keys) && (await keysIn(person, signers, details!.code)).length > 0
-  current = { id, record, details, plays: { approver: await canPlay(details?.approver, signers.approver), receiver: await canPlay(details?.receiver, signers.receiver) } }
+  current = { ...found, plays: { approver: await canPlay(details?.approver, signers.approver), receiver: await canPlay(details?.receiver, signers.receiver) } }
   result.hidden = true
-  if (hasTestWallet() && !wallet.value) wallet.value = (await testWallet()).address
+  wallet.value ||= myWallet() ?? (hasTestWallet() ? (await testWallet()).address : '')
   updateSubject()
   const heading = show(current)
   get('#escrow-signer').textContent = ''
@@ -343,25 +332,22 @@ function updateSubject() {
   get<HTMLButtonElement>('#copy-subject').disabled = !ready
   const write = get<HTMLAnchorElement>('#write')
   write.hidden = !ready
-  write.href = `mailto:?subject=${encodeURIComponent(walletSubject())}`
+  showCompose(write, { subject: walletSubject() }, current?.details?.receiver?.email)
 }
 wallet.addEventListener('input', () => {
   get('#wallet-error').textContent = ''
   updateSubject()
 })
-const useTest = get<HTMLButtonElement>('#use-test-wallet')
-async function fillTest() {
-  useTest.disabled = true
-  get('#wallet-error').textContent = ''
-  try {
-    wallet.value = (await testWallet()).address
+for (const way of ['create', 'find'] as const) {
+  get(`#${way}-my-wallet`).addEventListener('click', async ({ currentTarget }) => {
+    const address = await getWallet(currentTarget as HTMLButtonElement, get('#my-wallet-status'), way)
+    if (!address) return
+    wallet.value = address
+    get('#wallet-ways').hidden = get('#wallet-hint').hidden = true
+    get('#wallet-error').textContent = ''
     updateSubject()
-  } catch {
-    get('#wallet-error').textContent = t('Could not create a test address. Check your connection and try again.')
-  }
-  useTest.disabled = false
+  })
 }
-useTest.addEventListener('click', fillTest)
 copyButton(get<HTMLButtonElement>('#copy-subject'), walletSubject)
 get('#change-wallet').addEventListener('click', () => {
   current!.changing = true
@@ -370,8 +356,13 @@ get('#change-wallet').addEventListener('click', () => {
   wallet.focus()
 })
 get('#simulate-choice').addEventListener('click', async () => {
-  if (!isAddress(wallet.value.trim())) await fillTest()
-  if (isAddress(wallet.value.trim())) take(await simulateEmail(walletSubject(), 0n, SIMULATED.receiver))
+  try {
+    if (!isAddress(wallet.value.trim())) wallet.value = (await testWallet()).address
+    updateSubject()
+    take(await simulateEmail(walletSubject(), 0n, SIMULATED.receiver))
+  } catch {
+    get('#wallet-error').textContent = t('Could not create a test address. Check your connection and try again.')
+  }
 })
 
 /** Writes the next approval as the simulated approver. */
@@ -389,9 +380,8 @@ get('#simulated-download').addEventListener('click', async event => {
   link.click()
   link.href = '#'
 })
-copyButton(get<HTMLButtonElement>('#copy-link'), () => get<HTMLInputElement>('#share-link').value)
-copyButton(get<HTMLButtonElement>('#copy-subjects'), () =>
-  milestonesOf(current!).filter(({ state }) => state === 'open').map(({ subject }) => subject).join('\n'))
+copyButton(get<HTMLButtonElement>('#copy-receiver'), () => urlOf(escrowLink(current!.id, pack(current!.details!))))
+copyButton(get<HTMLButtonElement>('#copy-approver'), () => urlOf(approvalLink(current!.id, pack(current!.details!))))
 
 refund.addEventListener('click', async () => {
   const page = current!

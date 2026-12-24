@@ -20,6 +20,7 @@
     "@fontsource/courier-prime": "5.3.1",
     "@stellar/varial-sdk": "7.0.0",
     "poseidon-lite": "0.3.0",
+    "smart-account-kit": "0.11.1",
     "snarkjs": "0.8.1"
   },
   "devDependencies": {

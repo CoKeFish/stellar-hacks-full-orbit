@@ -332,7 +332,9 @@ summary { min-height: 44px; line-height: 44px; color: var(--blue); font-weight: 
 
 .share { margin-bottom: 26px; }
 .share label { display: block; margin-bottom: 7px; font-weight: 600; }
-.share > div { display: flex; gap: 10px; }
+.share h2 { margin-bottom: 6px; }
+.share > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.share > p:not(.hint) { margin: 14px 0 7px; font-weight: 600; }
 .share input {
   flex: 1;
   min-width: 0;
@@ -409,6 +411,13 @@ time { white-space: nowrap; }
 #choose .row > .text-link, .tools { padding-right: 16px; }
 #choose .typed { font-size: 1.02rem; }
 #choose .drop { min-height: 96px; margin-top: 6px; }
+/* The wallet that a passkey opens, and the page of the approver */
+#my-wallet .buttons { margin-top: 22px; }
+#new-wallet p { margin-top: 12px; max-width: 56ch; color: var(--body); text-wrap: pretty; }
+#no-wallet h2 { min-height: 92px; }
+#send h2 { margin-bottom: 14px; }
+#send .primary { margin-top: 18px; }
+#approval .row .primary { min-height: 46px; padding: 0 20px; font-size: 1rem; }
 .tools { display: grid; justify-items: end; }
 .tools button:disabled { color: var(--muted); cursor: default; text-decoration: none; }
 #receive .who p { margin-top: 14px; color: var(--body); }
@@ -499,12 +508,15 @@ dialog ol { padding-left: 24px; list-style: decimal; }
 dialog li strong, dialog li::marker { color: var(--ink); font-weight: 700; }
 dialog .facts { margin-top: 16px; }
 dialog .primary { width: 100%; margin-top: 16px; }
+dialog h3 { margin-top: 18px; color: var(--print); font-size: .97rem; font-weight: 600; }
+#wallets .text-link { margin-top: 4px; }
+#wallets :disabled { cursor: progress; }
 .close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
 .close:hover { background-color: var(--tint); }
 .close svg { width: 23px; height: 23px; }
 .option { display: block; width: 100%; margin-top: 14px; padding: 13px 18px; border: 1.5px solid var(--rule); border-radius: 6px; background: white; text-align: left; }
 .option:hover { background: var(--tint); border-color: var(--print); }
-.option strong { display: block; color: var(--blue); font: 600 1.45rem/1.2 var(--display); }
+.option strong { display: flex; align-items: center; gap: 9px; color: var(--blue); font: 600 1.45rem/1.2 var(--display); }
 .option span { color: var(--body); font-size: .97rem; }
 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.45 var(--type); }
 
@@ -531,6 +543,13 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
   .brand img { width: 34px; height: 25px; }
   .network { display: none; }
   nav { gap: 16px; font-size: .95rem; }
+  /* Three entries only fit if two of them are icons. */
+  #wallet-link:not([hidden]) { min-width: 32px; justify-content: center; }
+  #wallet-link span, #wallet-link:not([hidden]) ~ #language span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :is(#approval, #my-wallet) .work { padding-bottom: 28px; }
+  #approval .row { grid-template-columns: 42px minmax(0, 1fr); }
+  #approval .row .primary { grid-column: 1 / -1; margin-top: 12px; }
+  #my-wallet .buttons > * { flex: 1 0 auto; }
   h1 { font-size: 2.65rem; }
   #app { width: calc(100% - 32px); }
   #app > .lead { margin-bottom: 18px; font-size: 1rem; }

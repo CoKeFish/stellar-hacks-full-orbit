@@ -94,3 +94,13 @@ export function remember(entry: Remembered) {
 export const forget = (id: string) => localStorage.setItem(STORE, JSON.stringify(remembered().filter(other => other.id !== id)))
 
 export const escrowLink = (id: string, details: string) => `#/escrow/${id}/${details}`
+/** The page where the approver releases the milestones with an email. */
+export const approvalLink = (id: string, details: string) => `#/approve/${id}/${details}`
+
+const WALLET = 'postpaid:passkey-wallet'
+/** The address of the wallet that this browser opens with a passkey, if there is one. */
+export const myWallet = () => localStorage.getItem(WALLET) ?? undefined
+export function rememberWallet(address: string) {
+  localStorage.setItem(WALLET, address)
+  get('#wallet-link').hidden = false
+}

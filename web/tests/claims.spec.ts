@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { createSign, generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { samples } from '../samples'
+import { composeLink } from '../src/compose'
 import { newCode, pack, signerOf, subjectHash, unpack } from '../src/details'
 import { es } from '../src/es'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
@@ -164,9 +165,11 @@ test('a long job is one deposit with a milestone per email', async ({ page }) =>
   const subjects = page.locator('[name=subject]')
   // The first milestone has a number, and the others follow it.
   await expect(subjects).toHaveCount(3)
-  for (const [i, subject] of ['Approved: BK41-1', 'Approved: BK41-2', 'Approved: BK41-3'].entries()) await expect(subjects.nth(i)).toHaveValue(subject)
+  await expect(subjects.first()).toHaveValue(/^Approved: [A-Z2-9]{4}-1$/)
+  const reference = (await subjects.first().inputValue()).slice(0, -1)
+  for (const i of [1, 2]) await expect(subjects.nth(i)).toHaveValue(`${reference}${i + 1}`)
   await page.locator('#add').click()
-  await expect(subjects.nth(3)).toHaveValue('Approved: BK41-4')
+  await expect(subjects.nth(3)).toHaveValue(`${reference}4`)
   await expect(subjects.nth(3)).toBeFocused()
   await page.locator('.remove').nth(1).click()
   await expect(subjects).toHaveCount(3)
@@ -175,11 +178,11 @@ test('a long job is one deposit with a milestone per email', async ({ page }) =>
   await page.locator('#receiver').fill(WALLET)
   for (const [i, amount] of ['50', '100.25', '0.75'].entries()) await page.locator('[name=amount]').nth(i).fill(amount)
   await expect(page.locator('#total')).toHaveText('151 XLM')
-  await subjects.nth(2).fill('Approved:  BK41-1 ') // mail servers join the spaces
+  await subjects.nth(2).fill(` ${reference.replace(' ', '  ')}1 `) // mail servers join the spaces
   await page.locator('#deposit').click()
   await expect(page.locator('#milestones .error').nth(2)).toContainText('its own subject')
   await expect(page.locator('#wallets')).toBeHidden()
-  await subjects.nth(2).fill('Approved: BK41-5')
+  await subjects.nth(2).fill(`${reference}5`)
   await page.locator('#deposit').click()
   await expect(page.locator('#wallets-title')).toHaveText('Deposit 151 XLM')
   await page.keyboard.press('Escape')
@@ -249,6 +252,32 @@ test('an address is enough when its mail service publishes a known key', async (
   expect(asked.filter(name => /dana|ana\b|@/i.test(name))).toEqual([]) // only the domain is asked
 })
 
+test('an approval opens already written in the mail service of the approver', () => {
+  const draft = { to: 'ana+pay@studio.example', subject: 'Approved: 50% & more', body: 'One\n\nhttps://x.example/#/a' }
+  const at = (touch: boolean, from?: string) => {
+    Object.assign(globalThis, { matchMedia: () => ({ matches: touch }) })
+    return new URL(composeLink(draft, from))
+  }
+  const gmail = at(false, 'dana@gmail.com')
+  expect([gmail.host, ...['authuser', 'to', 'su', 'body'].map(name => gmail.searchParams.get(name))]).toEqual(['mail.google.com', 'dana@gmail.com', draft.to, draft.subject, draft.body])
+  const outlook = at(false, 'dana@hotmail.com')
+  expect([outlook.host, ...['to', 'subject', 'body'].map(name => outlook.searchParams.get(name))]).toEqual(['outlook.live.com', draft.to, draft.subject, draft.body])
+  // Phones and other services use the mail app of the device.
+  for (const link of [at(true, 'dana@gmail.com'), at(false, 'dana@studio.example'), at(false)]) {
+    expect(link.href.replace(/&body.*/, '')).toBe('mailto:ana%2Bpay@studio.example?subject=Approved%3A%2050%25%20%26%20more')
+  }
+})
+
+test('a browser without passkeys offers other ways', async ({ page }) => {
+  await offline(page)
+  await page.addInitScript(() => { delete (window as { PublicKeyCredential?: unknown }).PublicKeyCredential })
+  await page.goto('/#/wallet')
+  await accessible(page)
+  await expect(page.locator('#send')).toBeHidden()
+  await page.locator('#create-wallet').click()
+  await expect(page.locator('#wallet-status')).toContainText('cannot use fingerprints')
+})
+
 test('every style that names an element finds it in the page', () => {
   const [html, css] = ['../index.html', '../src/style.css'].map(path => readFileSync(new URL(path, import.meta.url), 'utf8'))
   const named = new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap(rule => [...rule[1].matchAll(/#([a-z][\w-]*)/g)].map(id => id[1])))
@@ -279,10 +308,11 @@ test('the language changes in place and stays', async ({ page }) => {
   await page.goto('/#/new')
   await page.locator('#simulate-approver').click()
   await page.locator('[name=amount]').fill('12.5')
+  const subject = await page.locator('[name=subject]').inputValue()
   await page.locator('#language').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'es')
   await expect(page.locator('#title')).toHaveText('Depositar en garantía')
-  await expect(page.locator('[name=subject]')).toHaveValue('Approved: BK41-1') // what the payer wrote is theirs
+  await expect(page.locator('[name=subject]')).toHaveValue(subject) // what the payer wrote is theirs
   await expect(page.locator('#approver-note')).toHaveText('Remitente simulado')
   await page.locator('[name=amount]').fill('1.000') // a thousand here, one in English
   await page.locator('#deposit').click()
@@ -395,7 +425,7 @@ test('help is keyboard accessible and layout fits narrow screens', async ({ page
   await accessible(page)
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-dialog=guide]')).toBeFocused()
-  for (const view of ['', 'new/milestones', 'receive', 'example/concert']) {
+  for (const view of ['', 'new/milestones', 'receive', 'wallet', 'example/concert']) {
     await page.goto(`/#/${view}`)
     await expect(page.locator(view ? '.sheet:visible' : '#home:visible')).toHaveCount(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth), view).toBe(320)

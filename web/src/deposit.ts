@@ -1,9 +1,11 @@
 import { newCode, pack, signerOf, subjectHash, type Details } from './details'
-import { emailDrop, escrowLink, forget, formatAmount, formatDate, get, message, parseAmount, remember, shortKey, showAddress } from './dom'
+import { emailDrop, escrowLink, forget, formatAmount, formatDate, get, message, myWallet, parseAmount, remember, shortKey, showAddress } from './dom'
 import { localize, t, translate } from './i18n'
 import { decodeWords, domainOf, isSimulated, keyHash, MAX_SUBJECT, readEmail, signsForItself, SIMULATED, type SignedEmail } from './mail'
+import { passkeyWallet } from './passkey'
 import { approverNote, findApprover, findReceiver, receiverNote, type Mailbox } from './people'
-import { depositEscrow, getEscrow, MAX_MILESTONES, testWallet, varial, type Wallet } from './stellar'
+import { balanceOf, depositEscrow, getEscrow, MAX_MILESTONES, testWallet, varial, type Wallet } from './stellar'
+import { getWallet } from './wallet'
 
 // The payer's page: who approves, who gets paid, what for, and one signature.
 const name = get<HTMLInputElement>('#name')
@@ -15,6 +17,9 @@ const result = get('#deposit-result')
 let sample: SignedEmail | undefined
 /** The subject that came with the sample, and the field that got it. */
 let given: { field: HTMLInputElement, subject: string } | undefined
+/** The subject that the app wrote, until the payer writes another. */
+let proposed = ''
+let edited = false
 
 /** A field that names a person, and who that is once it is known. */
 function personField<Found>(id: string, searching: () => string, find: (text: string) => Promise<Found>, describe: (found: Found) => Promise<[state: string, text: string]>) {
@@ -132,11 +137,23 @@ get('#add').addEventListener('click', () => {
   update()
 })
 
+/**
+ * A subject that no other escrow has, so an email about something else cannot
+ * release this one. Without letters or digits that look alike.
+ */
+function propose() {
+  const reference = Array.from(crypto.getRandomValues(new Uint8Array(4)), byte => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[byte % 31]).join('')
+  return proposed = t('Approved: {reference}', { reference: `${reference}-1` })
+}
+function reset(milestones = 1) {
+  edited = false
+  list.replaceChildren()
+  addMilestone().value = propose()
+  while (list.children.length < milestones) addMilestone()
+}
+
 export function openDeposit(milestones: boolean) {
-  if (rows().every(({ subject, amount }) => !subject.value && !amount.value)) {
-    list.replaceChildren()
-    for (let i = 0; i < (milestones ? 3 : 1); i++) addMilestone()
-  }
+  if (!edited && !sample) reset(milestones ? 3 : 1)
   result.hidden = true
   showSigner()
   update()
@@ -157,17 +174,17 @@ function showSigner() {
       : t('Signed by {domain}, a different domain. Only continue if you trust it to check who sends.', { domain })
 }
 
-/** Writes a first subject if there is none, and numbers the ones that follow. */
+/** Writes the first subject unless the payer did, and numbers the ones that follow. */
 function suggest(subject: string) {
   const [first, ...others] = rows()
-  if (first.subject.value) return
+  if (first.subject.value && first.subject.value !== proposed) return
   first.subject.value = decodeWords(subject)
   // Accents travel encoded, and only the sender's server knows how it will
   // encode another text. Such a subject can be used, but not edited.
   first.subject.readOnly = subject !== first.subject.value
   given = { field: first.subject, subject }
   let last = first.subject.readOnly ? '' : first.subject.value
-  for (const { subject } of others) last = subject.value ||= following(last)
+  for (const { subject } of others) last = subject.value = following(last)
 }
 
 function useSample(next?: SignedEmail) {
@@ -178,9 +195,11 @@ function useSample(next?: SignedEmail) {
   approver.error.textContent = ''
   if (given) {
     // Take back what the previous email wrote, unless the payer changed it.
-    if (given.field.value === decodeWords(given.subject)) given.field.value = ''
+    const written = given.field.value === decodeWords(given.subject)
     given.field.readOnly = false
+    if (written) given.field.value = proposed
     given = undefined
+    if (written && !next) suggest(proposed)
   }
   if (next) {
     showAddress(get('#sample-sender'), next.sender)
@@ -203,10 +222,7 @@ get('#other-approver').addEventListener('click', () => {
   useSample()
   approver.input.focus()
 })
-get('#simulate-approver').addEventListener('click', () => {
-  suggest(t('Approved: BK41-1'))
-  approver.set(addressOf(SIMULATED.approver))
-})
+get('#simulate-approver').addEventListener('click', () => approver.set(addressOf(SIMULATED.approver)))
 get('#simulate-receiver').addEventListener('click', () => receiver.set(addressOf(SIMULATED.receiver)))
 
 /** What will happen, in words. What is missing shows as a blank. */
@@ -240,6 +256,7 @@ function update() {
   get('#deposit span').textContent = total() ? t('Deposit {amount} XLM', { amount: formatAmount(total()) }) : t('Deposit')
 }
 get('#deposit-form').addEventListener('input', () => {
+  edited = true
   result.hidden = true
   update()
 })
@@ -296,7 +313,32 @@ get('#deposit-form').addEventListener('submit', async event => {
   await Promise.all([approver.lookUp(), receiver.lookUp()])
   if (!validate()) return
   get('#wallets-title').textContent = t('Deposit {amount} XLM', { amount: formatAmount(total()) })
+  walletStatus.textContent = ''
+  describeWallet()
   wallets.showModal()
+})
+
+const usePasskey = get<HTMLButtonElement>('#use-passkey')
+const walletStatus = get('#wallets-status')
+/** The wallet that opens with a fingerprint: what tapping it does now. */
+async function describeWallet() {
+  const address = myWallet()
+  const words = usePasskey.querySelector('span')!
+  get('#find-passkey').hidden = !!address
+  if (!address) return void (words.textContent = t('Creates your wallet in seconds, with test XLM. Nothing to install.'))
+  words.textContent = t('Pay with your wallet {wallet}.', { wallet: shortKey(address) })
+  const balance = await balanceOf(address).catch(() => undefined)
+  if (balance !== undefined) words.textContent = t('Pay with your wallet {wallet}. It has {amount} XLM.', { wallet: shortKey(address), amount: formatAmount(balance) })
+}
+usePasskey.addEventListener('click', async () => {
+  if (myWallet()) return pay(passkeyWallet, t('Confirm with your fingerprint or face…'))
+  if (!(await getWallet(usePasskey, walletStatus, 'create', true))) return
+  // The device only asks for a fingerprint right after a tap.
+  walletStatus.textContent = t('Your wallet is ready. Tap it again to deposit.')
+  await describeWallet()
+})
+get('#find-passkey').addEventListener('click', async ({ currentTarget }) => {
+  if (await getWallet(currentTarget as HTMLButtonElement, walletStatus, 'find')) await describeWallet()
 })
 
 async function pay(connect: () => Promise<Wallet>, waiting: string) {
@@ -318,8 +360,7 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     approver.set('')
     receiver.set('')
     name.value = ''
-    list.replaceChildren()
-    addMilestone()
+    reset()
     location.hash = escrowLink(id, packed)
   }
   try {
@@ -340,14 +381,17 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     finish()
   } catch (reason) {
     const text = String(reason)
-    const refused = reason instanceof Error && /^Varial/.test(reason.message)
+    // The payer said no in Varial, or did not put the finger.
+    const canceled = /NotAllowedError|ceremony|not allowed/i.test(text)
+    const refused = canceled || reason instanceof Error && /^Varial/.test(reason.message)
     if (id && refused) forget(id)
     // The answer can get lost after the money moved.
     if (id && !refused && await getEscrow(id).catch(() => undefined)) finish()
     else message(result, 'warning', t('The deposit was not made'),
       /balance|#10\)/i.test(text) ? t('The wallet does not have enough XLM. Lower the amount and try again.')
-        : refused ? translate(reason.message)
-          : t('Stellar Testnet did not accept it. No money moved. Try again.'))
+        : canceled ? t('It was not confirmed. No money moved. Try again.')
+          : refused ? translate((reason as Error).message)
+            : t('Stellar Testnet did not accept it. No money moved. Try again.'))
   }
   busy()
 }

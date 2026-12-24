@@ -1,5 +1,5 @@
 import { contract, explorer, samples } from './claims'
-import { escrowLink, get, remembered } from './dom'
+import { escrowLink, get, myWallet, remembered } from './dom'
 import { openExample, showSubject } from './example'
 import { locale, localize, switchLanguage, t } from './i18n'
 
@@ -37,12 +37,20 @@ async function open(view: string, argument = '', details = ''): Promise<[section
     return heading ? ['escrow', heading]
       : ['', [t('Escrow not found'), t('Check that the link is complete, or ask the payer to copy it again.')]]
   }
+  if (view === 'approve') {
+    const heading = await (await import('./approve')).openApproval(argument, details)
+    return heading ? ['approval', heading]
+      : ['', [t('Escrow not found'), t('Check that the link is complete, or ask the payer to copy it again.')]]
+  }
+  if (view === 'wallet') return ['my-wallet', await (await import('./wallet')).openWallet()]
   if (view === 'example' && openExample(argument)) {
     return ['detail', [t('Paid example'), t('A synthetic email that already released money on testnet.')]]
   }
   openHome()
   return ['home', ['', '']]
 }
+
+get('#wallet-link').hidden = !myWallet()
 
 const title = get('#title')
 let visit = 0
