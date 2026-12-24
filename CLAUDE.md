@@ -8,12 +8,12 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 
 ## Estado
 
-- **Idea:** **We Regret** es un motor general de pagos condicionados a un correo firmado (zkEmail). Cada pago define el remitente y el asunto exigidos. El vuelo y el concierto son ejemplos. El detalle está en "Elegida" de [docs/ideas.md](docs/ideas.md).
+- **Idea:** **We Regret** es un motor general de pagos condicionados a un correo firmado (zkEmail). Cada pago define el remitente y el asunto exigidos. El vuelo y el concierto son ejemplos.
 - **Funciona en testnet (2026-12-22):** quien paga elige un correo de muestra, firma una vez y recibe un enlace; quien cobra abre el enlace, suelta el correo y recibe el dinero sin billetera ni comisión. La prueba ZK se genera en su navegador. Si el correo no llega, el dinero vuelve. Identificadores en [deployments/testnet.json](deployments/testnet.json).
 - **Llave de prueba:** `build/circuit/subject_proof.zkey` y `web/public/prover/` corresponden al contrato desplegado y solo existen en el Mac. Volver a correr `setup.sh keys` crea otra y obliga a desplegar de nuevo.
 - **Web:** en `web/`, en inglés. Arranca con `cd web && npm ci && npm run dev`. `LIVE_TESTNET=1 npm test` recorre todo contra testnet.
-- **Falta:** publicar la demo y los archivos de la llave (241 MB), probar Freighter a mano, probar con un correo real de una empresa de principio a fin y elegir licencia (circomlib y snarkjs son GPL-3.0).
-- **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, privado por ahora. La entrega exige un repo público (GitHub, GitLab o Bitbucket): hay que hacerlo público antes de entregar.
+- **Falta:** publicar la demo y los archivos de la llave (241 MB), probar Freighter a mano, probar con un correo real de una empresa de principio a fin.
+- **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, público, con licencia GPL-3.0. Antes de cada push se pregunta.
 - **Inscripción en DoraHacks:** hecha el 2026-12-14. Falta crear el BUIDL y enviarlo.
 
 Actualiza esta sección cuando cambie algo de lo anterior.
