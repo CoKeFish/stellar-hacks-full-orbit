@@ -13,7 +13,7 @@ Delegated choice for the demo. HTML, CSS and TypeScript with Vite let a judge ru
 ## Users
 
 - **Payer:** promises money that an email will release. Wants to set it up in minutes, sign once and know the money comes back if nothing happens.
-- **Receiver:** has a link and, one day, an email. May have no wallet, no XLM and no idea of what a proof is.
+- **Receiver:** has a link and, one day, an email. May have no wallet, no XLM and no idea of what a proof is. Their email address is enough to be paid: they choose a wallet later, once, with an email of their own.
 - **Hackathon judge:** plays both roles alone in one browser with a simulated sender.
 
 The sender of the email approves the payment by writing it. They need no wallet, no account and nothing to install.
@@ -24,7 +24,7 @@ Postpaid lets an email approve a payment. It is a general-purpose engine for con
 
 ## Positioning
 
-One circuit and one contract serve any sender and subject. The contract holds the deposit, checks a zero-knowledge proof made for one receiver and pays each milestone once. There is no admin.
+One circuit and one contract serve any sender and subject. The contract holds the deposit, checks a zero-knowledge proof made for one receiver and pays each milestone once. The same circuit proves the email that links an address to a wallet. There is no admin.
 
 ## Operating Context
 

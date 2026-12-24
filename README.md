@@ -2,7 +2,7 @@
 
 *Approve a payment by sending an email.*
 
-A payer deposits money in a Stellar contract and names the email that releases it: who sends it and its exact subject, such as “Approved: milestone 2”. Once that email is sent, the receiver drops it on a link and gets paid. A long job can be paid in stages: one deposit, one signature and one email per milestone. Whoever approves needs no wallet and no account. The email never leaves the receiver's computer: the contract only sees a zero-knowledge proof.
+A payer deposits money in a Stellar contract and names the email that releases it: who sends it and its exact subject, such as “Approved: milestone 2”. Once that email is sent, the receiver drops it on a link and gets paid. A long job can be paid in stages: one deposit, one signature and one email per milestone. Whoever approves needs no wallet and no account, and whoever gets paid only needs to give their email address. The email never leaves the receiver's computer: the contract only sees a zero-knowledge proof.
 
 **Who it is for:** anyone who pays when somebody else confirms something by email, such as a client who approves work, a supplier who confirms a delivery or a company that announces a cancellation. The payer chooses any sender and any subject, without a new circuit or contract.
 
@@ -12,20 +12,34 @@ A payer deposits money in a Stellar contract and names the email that releases i
 
 | Who | What they do |
 |---|---|
-| **Payer** | Chooses a past email from the sender. For each milestone, writes the subject to wait for, the amount and the last day. Signs once, and all the money moves into the contract. |
+| **Payer** | Writes the email address of the receiver and chooses a past email from the sender. For each milestone, writes the subject to wait for, the amount and the last day. Signs once, and all the money moves into the contract. |
 | **Sender** | Sends a normal email. Mail servers already sign what they send (DKIM), so there is nothing to install. |
-| **Receiver** | Opens the payer's link and drops the email. No wallet or fees needed. |
+| **Receiver** | The first time, chooses a wallet by sending an email that names it. Then opens the payer's link and drops the approval. No extension or fees needed. |
 | **Contract** | Holds the money, checks the proof and pays that milestone. Only an email sent after the deposit and before its last day counts. What nobody collects in time can go back to the payer. |
 
 1. The payer's browser reads the past email, checks its signature against the sender's DNS record and takes the sender's address and key from it.
 2. `create` stores the payment and takes the deposit. Its id, the hash of its content, is the link.
 3. The receiver's browser checks the email, finds its milestone, asks the contract whether it can still release it, and makes a Groth16 proof: *the holder of this key signed an email from this address with this subject on this date, and this receiver presents it*. The recipient and the message stay private.
-4. `claim` checks that the email was sent after the deposit and before the last day of the milestone, takes the sender, the subject and the receiver from its own storage, checks the proof with Stellar's native BN254 pairing, marks the email as used and pays. The other milestones keep waiting.
+4. `claim` checks that the email was sent after the deposit and before the last day of the milestone, takes the sender, the subject and the receiver's wallet from its own storage, checks the proof with Stellar's native BN254 pairing, marks the email as used and pays. The other milestones keep waiting.
+
+### Paying an email address
+
+The payer can write `ana@gmail.com` instead of a Stellar address. If Ana already chose a wallet, the money goes there. If not, it waits in the contract until she does.
+
+1. Ana sends an email, to anyone, with the subject `Send my Postpaid money to G…`. Her mail service signs it, as it signs everything.
+2. Whoever has the received copy drops it on the **Get paid** page. The browser proves it with the same circuit as an approval.
+3. `link` builds that subject from the wallet, checks the proof and stores the wallet for that address. Only a newer email from the same address can change it.
+
+No server decides whose wallet it is. The payer's browser reads the keys that the domain publishes in DNS and names them in the payment, and `wallet_of` only answers for those keys, so an email signed with any other key is useless. It works from the address alone with Gmail, Outlook, Yahoo, iCloud, Proton, Fastmail and many company domains on Google or Microsoft.
+
+The same field accepts Stellar's own names ([SEP-2](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0002.md)), such as `ana*lobstr.co`. There, the server of that domain says whose wallet it is.
 
 | Function | Who can call it |
 |---|---|
 | `create(payment)` | Anyone, as the payer of their own money. A payment has 1 to 20 milestones |
 | `claim(id, milestone, nullifier, date, proof)` | Anyone; it only pays the receiver named in the payment |
+| `link(email, key_hash, wallet, nullifier, date, proof)` | Anyone; the email itself names the wallet |
+| `wallet_of(email, key_hashes)` | Anyone |
 | `refund(id, milestone)` | Anyone, once the time to collect that milestone ends; it only pays the payer |
 | `get(id)` | Anyone |
 
@@ -47,10 +61,11 @@ Open the local URL that Vite prints. No wallet, keys or environment variables ar
 
 1. **Promise a payment**, then *Use a simulated sender*. The browser signs emails as a made-up person.
 2. Write an amount. *Add a milestone* if you want more than one.
-3. *Use a test address of mine*, then **Deposit** with the *Test wallet*.
-4. On the payment page, **Simulate the next approval**. The browser makes the proof and the contract pays that milestone. This step needs the prover files.
+3. As the receiver, *Use a simulated email*, then **Deposit** with the *Test wallet*.
+4. On the payment page, **Choose my wallet**, *Use a test one* and *Simulate this email*. The browser proves the email and the contract stores the wallet.
+5. Back on the payment, **Simulate the next approval**. The browser makes the proof and the contract pays that milestone. Steps 4 and 5 need the prover files.
 
-To use a real sender, choose an `.eml` file of an email that you received. **Paid examples**, at the foot of the page, checks two saved proofs and their transactions without the prover files.
+`ana@mailbox.example` is already linked on testnet: write it as the receiver to see its wallet appear. To use a real sender, choose an `.eml` file of an email that you received. **Paid examples**, at the foot of the page, checks two saved proofs and their transactions without the prover files.
 
 ### Prover files
 
@@ -63,7 +78,7 @@ docker compose build
 docker compose run --rm tools bash -c '
   for k in payer1 payer2 holder; do stellar keys generate $k --network testnet --fund; done
   cd circuits && npm ci
-  node scripts/make-email.mjs          # example emails, signed with fresh keys
+  node scripts/make-email.mjs $(stellar keys address holder) $(stellar keys address payer2)   # example emails, signed with fresh keys
   ./scripts/setup.sh                   # downloads 1.2 GB, then creates the key and the prover files
   node scripts/prove.mjs $(stellar keys address holder)
   cd ../contracts && stellar contract build'
@@ -84,17 +99,22 @@ The circuit tests need `setup.sh`, and the live one needs the prover files. The 
 
 ## Testnet examples
 
-Two independent payers on the same contract, [`CAOGMMVJ…`](https://stellar.expert/explorer/testnet/contract/CAOGMMVJQ3ZCSUVB272OUUHMK36QSECAA53SOUKYCWKNVMMI2MPVENUD). Each deposited 100 test XLM once, for two milestones. `scripts/testnet-check.sh` made these transactions and also checks what must be rejected: an email from before the deposit, the milestone of another subject, a second claim and an early refund. All ids are in [`deployments/testnet.json`](deployments/testnet.json).
+Two independent payers on the same contract, [`CD7FLI5C…`](https://stellar.expert/explorer/testnet/contract/CD7FLI5CNNQJJBTZEBUJKLP7T2UNEYFKCDVDJAI6EJT3CMK4A2AGRNVB). Each deposited 100 test XLM once, for two milestones. The first paid a Stellar address. The second paid `ana@mailbox.example` before it had a wallet, and [`00797e55…`](https://stellar.expert/explorer/testnet/tx/00797e55cc71fa06783b0c61c8ebe2780dafdc00ea871ff6e40fddd6460ce7e9) linked one later. `scripts/testnet-check.sh` made these transactions and also checks what must be rejected: a claim before the receiver has a wallet, a link that is not newer, an email from before the deposit, the milestone of another subject, a second claim and an early refund. All ids are in [`deployments/testnet.json`](deployments/testnet.json).
 
 | Example | First milestone: 50 test XLM to the receiver | Second milestone: expired and returned |
 |---|---|---|
-| Flight cancelled | [`deb2a94d…`](https://stellar.expert/explorer/testnet/tx/deb2a94d26568cdc323271d79f4407255d6af23fee4dea8dbcc5b7390235ea3e) | [`d72e4b21…`](https://stellar.expert/explorer/testnet/tx/d72e4b213edb0cef84ba865fb2d63a0721d9705beeae7cd061e3f2a3787d44af) |
-| Concert cancelled | [`2cabfdd3…`](https://stellar.expert/explorer/testnet/tx/2cabfdd38e9953130a929124d72c356ad59d8730d3c7fe5da69bf3367de1b392) | [`05451223…`](https://stellar.expert/explorer/testnet/tx/054512232a1dd313a09d7be4f1b545987954169a949199e18082513b7cf9e27f) |
+| Flight cancelled, to a wallet | [`cf3065de…`](https://stellar.expert/explorer/testnet/tx/cf3065de15de1afe23b08e75ecccee386b115fd09c833093fc2fa65fdb4303a4) | [`f225c686…`](https://stellar.expert/explorer/testnet/tx/f225c68636e6f920b92c2a79f2399e4c36d74e8be0303b2138882e75ba179690) |
+| Concert cancelled, to an email address | [`0ea55f93…`](https://stellar.expert/explorer/testnet/tx/0ea55f9387586f916eade039faee120e2a2f8ffd2db8c8a9167e42c163818915) | [`04ee4fc9…`](https://stellar.expert/explorer/testnet/tx/04ee4fc9f95611aaf95b3ea4d960eec7fee841a39f93c4f8bcf0feef009ad3c9) |
 
 ## What is not done
 
 - **Someone else's email can release a payment.** The proof does not cover the recipient. With a generic subject, the receiver could use an email that was sent to another person in the same period. The app suggests a subject with a unique reference. Avoid senders that let the receiver choose the subject, such as automatic replies.
 - **An approval is all or nothing.** There is no way to dispute or change a milestone after the deposit: it is paid by its email or it goes back to the payer.
+- **Linking an email makes it public.** The address and its wallet can be read together on Stellar. Whoever prefers otherwise can give a Stellar address.
+- **An email address is as safe as its mailbox.** Whoever can send from it, or runs its mail service, can choose its wallet.
+- **Linking was tested with simulated mailboxes**, not yet with a person's Gmail or Outlook account from end to end. The copy in the sent folder usually has no signature, so the received copy is needed.
+- **When a mail service changes its key**, links signed with the old one stop being found, and the person sends a new email. A payment that waits for an address without a wallet goes back to the payer if the key changes first.
+- **DNS does not list keys.** The app tries the names that common mail services use. For other domains, the receiver gives a Stellar address.
 - **The examples are synthetic.** They come from reserved `.example` domains and are signed with keys generated by this repo's scripts. The simulated sender's key lives in your browser.
 - **The date is the one the sender's server signed.** The contract trusts it, as it trusts the sender. It becomes public in the claim.
 - **The contract does not check who owns a key.** It cannot read DNS. The payment page does, and warns the receiver when the sender does not publish the key in the payment.
@@ -116,7 +136,7 @@ Two independent payers on the same contract, [`CAOGMMVJ…`](https://stellar.exp
 
 ## Related work
 
-[Sorostamp](https://github.com/ffarinas/sorostamp) and [Solvent](https://github.com/karagozemin/Solvent) proved DKIM emails on Stellar before this project. [Veya](https://github.com/kaleababayneh/veya) and [No Fake Alert](https://github.com/Gbangbolaoluwagbemiga/no-fake-alert) release money with the emails of specific banks. Here the payer chooses any sender and subject, and the proof is made in the receiver's browser. [Trustless Work](https://github.com/Trustless-Work) offers escrows with milestones on Stellar, where whoever approves signs with a wallet: here they only send an email. No code was taken from them.
+[Sorostamp](https://github.com/ffarinas/sorostamp) and [Solvent](https://github.com/karagozemin/Solvent) proved DKIM emails on Stellar before this project. [Veya](https://github.com/kaleababayneh/veya) and [No Fake Alert](https://github.com/Gbangbolaoluwagbemiga/no-fake-alert) release money with the emails of specific banks. Here the payer chooses any sender and subject, and the proof is made in the receiver's browser. [Trustless Work](https://github.com/Trustless-Work) offers escrows with milestones on Stellar, where whoever approves signs with a wallet: here they only send an email. [Federation](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0002.md) and [Soroban Domains](https://sorobandomains.org) already give names to Stellar wallets, through a trusted server or a name that people register. On Ethereum, [Email Wallet](https://docs.zk.email/email-wallet/) sends tokens to email addresses with zkEmail. No code was taken from them.
 
 ## License
 
