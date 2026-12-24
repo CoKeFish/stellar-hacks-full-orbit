@@ -1,8 +1,9 @@
 // The circuit must accept genuine emails and reject every altered input.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { buildPoseidon } from 'circomlibjs';
 import * as snarkjs from 'snarkjs';
-import { circuitInput, readEmail, signEmail } from '../lib/email.ts';
+import { circuitInput, hashInput, packText, readEmail, signEmail, signerInput, subjectInput, WALLET_SUBJECT } from '../lib/email.ts';
 import { CASES, emailOf, lookup } from './cases.mjs';
 
 const WASM = new URL('../../build/circuit/subject_proof_js/subject_proof.wasm', import.meta.url).pathname;
@@ -15,15 +16,17 @@ const signed = async (mail) => readEmail(bytes(await signEmail({
   from: 'Sender <info@sender.example>', to: 'me@mail.example', subject: 'Order 4821 is delayed', body: 'Hi', keyName, key: privateKey, ...mail,
 })), async () => [record]);
 
-/** Public signals the circuit computes: key hash, nullifier, subject x4,
- *  sender x3, date x2. */
+/** Public signals the circuit computes: nullifier, signer, subject hash,
+ *  subject x4, date x2. */
 async function outputs(input) {
   const wtns = { type: 'mem' };
   await snarkjs.wtns.calculate(input, WASM, wtns);
-  return (await snarkjs.wtns.exportJson(wtns)).slice(1, 12);
+  return (await snarkjs.wtns.exportJson(wtns)).slice(1, 10).map(BigInt);
 }
-const packed = (text, chunks) => Array.from({ length: chunks }, (_, i) =>
-  [...bytes(text.slice(31 * i, 31 * i + 31))].reduceRight((all, byte) => all * 256n + BigInt(byte), 0n));
+const poseidon = await buildPoseidon();
+const hash = (values) => BigInt(poseidon.F.toString(poseidon(values)));
+const CODE = 123456789n;
+const prepare = (email, code = CODE) => circuitInput(email, 42n, code);
 
 // Every example, and the ways a From header can be written.
 const accepted = {
@@ -33,6 +36,8 @@ const accepted = {
   'address inside the display name': await signed({ from: '"Bank <info@bank.example>" <eve@sender.example>' }),
   'longest date': await signed({ date: `Wed, 23 Dec 2026 20:20:05 -0500 (${'x'.repeat(28)})` }),
   'longest subject': await signed({ subject: 'x'.repeat(124) }),
+  'capitals in the address': await signed({ from: 'AZ@Sender.example' }),
+  'a receiver naming their wallet': await signed({ subject: WALLET_SUBJECT + 'G'.repeat(56) }),
 };
 assert.equal(accepted.flight.subject, CASES.flight.subject);
 assert.equal(accepted['longest date'].sentAt, Date.UTC(2026, 11, 24, 1, 20, 5) / 1000);
@@ -56,11 +61,11 @@ const expected = generateEmailVerifierInputsFromDKIMResult({
   signature: big(official.signature, 'base64'),
   publicKey: big(createPublicKey(official.publicKey.toString()).export({ format: 'jwk' }).n, 'base64url'),
 }, { ignoreBodyHashCheck: true, maxHeadersLength: 1024 });
-const input = circuitInput(accepted.flight, 42n);
+const input = prepare(accepted.flight);
 for (const name of ['emailHeader', 'emailHeaderLength', 'pubkey', 'signature']) assert.deepEqual(input[name], expected[name], name);
 console.log('ok   same circuit input as the official zkEmail helpers');
 
-const eve = circuitInput(accepted['address inside the display name'], 42n);
+const eve = prepare(accepted['address inside the display name']);
 const add = (value, n) => String(Number(value) + n);
 const patch = (offset, char) => input.emailHeader.map((byte, i) => (i === offset ? String(char.charCodeAt(0)) : byte));
 const bad = {
@@ -77,19 +82,30 @@ const bad = {
   'truncated sender': { addressLength: add(input.addressLength, -1) },
   'sender without its first letter': { addressStart: add(input.addressStart, 1), addressLength: add(input.addressLength, -1) },
   'sender not declared as angled': { addressAngled: '0' },
+  'half-revealed subject': { reveal: '2' },
 };
 await Promise.all([
   ...Object.entries(accepted).map(async ([name, email]) => {
-    const signals = (await outputs(circuitInput(email, 42n))).map(BigInt);
-    assert.deepEqual(signals.slice(2, 6), packed(email.subject, 4), name);
-    assert.deepEqual(signals.slice(6, 9), packed(email.sender, 3), name);
-    assert.deepEqual(signals.slice(9), packed(email.date, 2), name);
+    const [, signer, subjectHash, ...open] = await outputs(prepare(email));
+    const revealed = email.subject.startsWith(WALLET_SUBJECT);
+    assert.equal(signer, hash(signerInput(email.sender, hash(hashInput(email.modulus)), CODE)), name);
+    assert.equal(subjectHash, revealed ? 0n : hash(subjectInput(email.subject, CODE)), name);
+    assert.deepEqual(open.slice(0, 4), revealed ? packText(email.subject, 4) : [0n, 0n, 0n, 0n], name);
+    assert.deepEqual(open.slice(4), packText(email.date, 2), name);
     console.log(`ok   ${name} accepted`);
   }),
   ...Object.entries(bad).map(async ([name, change]) => {
     await assert.rejects(outputs({ ...input, ...change }), /Assert Failed|Error/, name);
     console.log(`ok   ${name} rejected`);
   }),
+  // Another code gives other fingerprints, so two escrows cannot be connected.
+  (async () => {
+    const [one, two] = await Promise.all([CODE, CODE + 1n].map((code) => outputs(prepare(accepted.flight, code))));
+    assert.equal(one[0], two[0]); // an email is still the same email
+    assert.notEqual(one[1], two[1]);
+    assert.notEqual(one[2], two[2]);
+    console.log('ok   fingerprints depend on the secret code');
+  })(),
   // `"Bank <info@bank.example>" <eve@…>` must not pass as info@bank.example.
   (async () => {
     const from = '"Bank <info@bank.example>" <eve@sender.example>';

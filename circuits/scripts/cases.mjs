@@ -2,6 +2,9 @@
 // signed with keys generated here: no real company sent them.
 import { readFileSync } from 'node:fs';
 
+/** The secret code of the example escrows. It is public here because nobody in them is real. */
+export const CODE = 20261224n;
+
 export const CASES = {
   flight: {
     domain: 'regional-air.example',
@@ -15,7 +18,7 @@ export const CASES = {
     subject: 'Cancelled: Aurora Tour, Bogota, 2027-02-14',
     body: 'We regret to inform you that Aurora Tour in Bogota will not take place.',
   },
-  // The owner of an email address chooses a wallet, and later another one.
+  // A receiver who goes by email names a wallet, and later another one.
   wallet: {
     domain: 'mailbox.example',
     from: 'Ana Ruiz <Ana@mailbox.example>',

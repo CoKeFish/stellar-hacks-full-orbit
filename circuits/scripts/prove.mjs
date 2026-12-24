@@ -1,11 +1,11 @@
 // node scripts/prove.mjs <claimant address> [case...]
-// An email that links a wallet is proved for the wallet that it names.
+// An email that names a wallet is proved for that wallet.
 // Writes fixtures/<case>.claim.json and fixtures/verifying_key.json.
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as snarkjs from 'snarkjs';
-import { circuitInput, linkedWallet, readEmail } from '../lib/email.ts';
+import { circuitInput, readEmail, walletIn } from '../lib/email.ts';
 import { encodeProof } from '../lib/proof.ts';
-import { CASES, emailOf, lookup } from './cases.mjs';
+import { CASES, CODE, emailOf, lookup } from './cases.mjs';
 import { claimantSignal, encodeVerifyingKey } from './soroban.mjs';
 
 const FIXTURES = new URL('../fixtures/', import.meta.url);
@@ -19,16 +19,16 @@ save('verifying_key.json', encodeVerifyingKey(vk));
 
 for (const name of only.length ? only : Object.keys(CASES)) {
   const email = await readEmail(emailOf(name), lookup);
-  const claimant = linkedWallet(email.subject) ?? holder;
+  const claimant = walletIn(email.subject) ?? holder;
   const t = performance.now();
   const { proof, publicSignals } = await snarkjs.groth16.fullProve(
-    circuitInput(email, claimantSignal(claimant)), BUILD + 'subject_proof_js/subject_proof.wasm', BUILD + 'subject_proof.zkey');
+    circuitInput(email, claimantSignal(claimant), CODE), BUILD + 'subject_proof_js/subject_proof.wasm', BUILD + 'subject_proof.zkey');
   const seconds = ((performance.now() - t) / 1000).toFixed(1);
   if (!(await snarkjs.groth16.verify(vk, publicSignals, proof))) throw new Error('proof does not verify');
 
-  const [senderKeyHash, nullifier] = publicSignals;
+  const [nullifier, signer, subjectHash] = publicSignals;
   const { sender, subject, date, sentAt, keyName } = email;
-  save(`${name}.claim.json`, { claimant, sender, subject, date, sentAt, keyName, senderKeyHash, nullifier, proof: encodeProof(proof) });
+  save(`${name}.claim.json`, { claimant, sender, subject, date, sentAt, keyName, code: CODE.toString(), signer, subjectHash, nullifier, proof: encodeProof(proof) });
   console.log(`${name}: header ${email.header.length} bytes, proved in ${seconds}s`);
 }
 process.exit(0); // snarkjs keeps its worker threads alive

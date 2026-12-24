@@ -4,7 +4,7 @@
 import { generateKeyPairSync, createPublicKey } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import nodemailer from 'nodemailer';
-import { LINK_SUBJECT } from '../lib/email.ts';
+import { WALLET_SUBJECT } from '../lib/email.ts';
 import { CASES } from './cases.mjs';
 
 const KEYS = new URL('../../build/private/', import.meta.url);
@@ -23,8 +23,8 @@ for (const [name, c] of Object.entries(CASES)) {
     const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     writeFileSync(keyFile, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
   }
-  const links = c.wallet !== undefined;
-  const subject = links ? LINK_SUBJECT + wallets[c.wallet] : c.subject;
+  const names = c.wallet !== undefined;
+  const subject = names ? WALLET_SUBJECT + wallets[c.wallet] : c.subject;
   const privateKey = readFileSync(keyFile, 'utf8');
   const der = createPublicKey(privateKey).export({ type: 'spki', format: 'der' });
   dns[`${SELECTOR}._domainkey.${c.domain}`] = `v=DKIM1; k=rsa; p=${der.toString('base64')}`;
@@ -36,7 +36,7 @@ for (const [name, c] of Object.entries(CASES)) {
     to: 'Customer <customer@mail.example>',
     subject,
     text: c.body,
-    date: new Date(Date.now() + (links ? 1000 * c.wallet : 0)), // the second wallet replaces the first
+    date: new Date(Date.now() + (names ? 1000 * c.wallet : 0)), // the second wallet replaces the first
     messageId: `<${name}-0001@${c.domain}>`,
     dkim: { domainName: c.domain, keySelector: SELECTOR, privateKey },
   });

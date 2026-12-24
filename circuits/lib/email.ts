@@ -12,9 +12,9 @@ const MAX_DATE = 62
 const LIMB_BITS = 121n
 const LIMBS = 17
 
-/** The subject that links an email address to a wallet, as the contract has it. */
-export const LINK_SUBJECT = 'Send my Postpaid money to '
-export const linkedWallet = (subject: string) => subject.startsWith(LINK_SUBJECT) ? subject.slice(LINK_SUBJECT.length) : undefined
+/** The subject with which a receiver names their wallet, as the contract has it. */
+export const WALLET_SUBJECT = 'Send my Postpaid money to '
+export const walletIn = (subject: string) => subject.startsWith(WALLET_SUBJECT) ? subject.slice(WALLET_SUBJECT.length) : undefined
 
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
 
@@ -253,8 +253,18 @@ export function hashInput(value: bigint) {
   return Array.from({ length: 9 }, (_, i) => parts[2 * i] + ((parts[2 * i + 1] ?? 0n) << LIMB_BITS))
 }
 
-/** @param claimant the signal that binds the proof to an address */
-export function circuitInput(email: SignedEmail, claimant: bigint) {
+/** Same packing as the circuit's `PackBytes`: 31 bytes per number, little endian. */
+export const packText = (text: string, chunks: number) => Array.from({ length: chunks }, (_, i) =>
+  [...toBytes(text.slice(31 * i, 31 * (i + 1)))].reduceRight((all, byte) => all * 256n + BigInt(byte), 0n))
+/** What the circuit hashes to hide a signer and a subject. The secret code makes them impossible to guess. */
+export const signerInput = (address: string, keyHash: bigint, code: bigint) => [...packText(address.toLowerCase(), 3), keyHash, code]
+export const subjectInput = (subject: string, code: bigint) => [...packText(subject, 4), code]
+
+/**
+ * @param claimant the signal that binds the proof to an address
+ * @param code the secret of the escrow
+ */
+export function circuitInput(email: SignedEmail, claimant: bigint, code: bigint) {
   const message = toBytes(email.header)
   const paddedLength = Math.ceil((message.length + 9) / 64) * 64
   const padded = new Uint8Array(MAX_HEADER)
@@ -281,7 +291,10 @@ export function circuitInput(email: SignedEmail, claimant: bigint) {
     addressAngled: decimal(Number(angled)),
     dateIndex: decimal(date.index),
     dateLength: decimal(date.value.length),
+    code: decimal(code),
     claimant: decimal(claimant),
+    // Only the email that names a wallet shows its subject: the contract compares it.
+    reveal: decimal(Number(walletIn(email.subject) !== undefined)),
   }
 }
 

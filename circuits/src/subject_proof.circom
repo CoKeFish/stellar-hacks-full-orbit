@@ -1,6 +1,7 @@
 pragma circom 2.1.6;
 
 include "circomlib/circuits/comparators.circom";
+include "circomlib/circuits/poseidon.circom";
 include "@zk-email/circuits/email-verifier.circom";
 include "@zk-email/circuits/helpers/email-nullifier.circom";
 include "@zk-email/circuits/utils/array.circom";
@@ -96,12 +97,32 @@ template SenderAddress(maxValue, maxAddress) {
     seen === 1;
 }
 
-/// "The holder of this DKIM key signed an email from this address with this
-/// Subject on this date, and this claimant is the one presenting it." Nothing
-/// else about the email is revealed.
+/// Turns A-Z into a-z. People do not type an address with the capitals that its
+/// mail server uses.
+template Lowercase(LENGTH) {
+    signal input in[LENGTH]; // bytes
+    signal output out[LENGTH];
+    signal fromA[LENGTH];
+    signal toZ[LENGTH];
+    signal isUpper[LENGTH];
+    for (var i = 0; i < LENGTH; i++) {
+        fromA[i] <== GreaterEqThan(8)([in[i], 65]);
+        toZ[i] <== LessEqThan(8)([in[i], 90]);
+        isUpper[i] <== fromA[i] * toZ[i];
+        out[i] <== in[i] + 32 * isUpper[i];
+    }
+}
+
+/// "Someone who knows this code has an email from this signer with this Subject
+/// and this date, and presents it for this claimant."
 ///
-/// Public signals, in order: senderKeyHash, nullifier, subject chunks, sender
-/// chunks, date chunks, claimant.
+/// The signer is the sender's address and the DKIM key that signed. Signer and
+/// Subject come out as fingerprints: hashes with a secret code, so nobody can
+/// find them by trying addresses. The Subject comes out in the open only when
+/// `reveal` says so, for the email in which a receiver names their wallet.
+///
+/// Public signals, in order: nullifier, signer, subjectHash, subject chunks,
+/// date chunks, claimant, reveal.
 template SubjectProof(maxHeader, maxSubject, maxFrom, maxAddress, maxDate, n, k) {
     signal input emailHeader[maxHeader];
     signal input emailHeaderLength;
@@ -116,12 +137,16 @@ template SubjectProof(maxHeader, maxSubject, maxFrom, maxAddress, maxDate, n, k)
     signal input addressAngled;
     signal input dateIndex;
     signal input dateLength;
+    signal input code;
     signal input claimant;
+    signal input reveal;
 
-    signal output senderKeyHash;
+    var SUBJECT_CHUNKS = computeIntChunkLength(maxSubject);
+    var ADDRESS_CHUNKS = computeIntChunkLength(maxAddress);
     signal output nullifier;
-    signal output subject[computeIntChunkLength(maxSubject)];
-    signal output sender[computeIntChunkLength(maxAddress)];
+    signal output signer;
+    signal output subjectHash;            // zero when the Subject is revealed
+    signal output subject[SUBJECT_CHUNKS]; // zeros when it is not
     signal output date[computeIntChunkLength(maxDate)];
 
     // Header only: the body is neither read nor checked.
@@ -130,18 +155,32 @@ template SubjectProof(maxHeader, maxSubject, maxFrom, maxAddress, maxDate, n, k)
     email.emailHeaderLength <== emailHeaderLength;
     email.pubkey <== pubkey;
     email.signature <== signature;
-    senderKeyHash <== email.pubkeyHash;
 
     nullifier <== EmailNullifier(n, k)(signature);
 
     var SUBJECT[10] = [13, 10, 115, 117, 98, 106, 101, 99, 116, 58]; // \r\nsubject:
     signal subjectValue[maxSubject] <== HeaderValue(maxHeader, maxSubject, SUBJECT, 10)(emailHeader, subjectIndex, subjectLength);
-    subject <== PackBytes(maxSubject)(subjectValue);
+    signal subjectChunks[SUBJECT_CHUNKS] <== PackBytes(maxSubject)(subjectValue);
+    component subjectHasher = Poseidon(SUBJECT_CHUNKS + 1);
+    reveal * (reveal - 1) === 0;
+    for (var i = 0; i < SUBJECT_CHUNKS; i++) {
+        subjectHasher.inputs[i] <== subjectChunks[i];
+        subject[i] <== reveal * subjectChunks[i];
+    }
+    subjectHasher.inputs[SUBJECT_CHUNKS] <== code;
+    subjectHash <== (1 - reveal) * subjectHasher.out;
 
     var FROM[7] = [13, 10, 102, 114, 111, 109, 58]; // \r\nfrom:
     signal fromValue[maxFrom] <== HeaderValue(maxHeader, maxFrom, FROM, 7)(emailHeader, fromIndex, fromLength);
     signal address[maxAddress] <== SenderAddress(maxFrom, maxAddress)(fromValue, addressStart, addressLength, addressAngled);
-    sender <== PackBytes(maxAddress)(address);
+    signal addressChunks[ADDRESS_CHUNKS] <== PackBytes(maxAddress)(Lowercase(maxAddress)(address));
+    component signerHasher = Poseidon(ADDRESS_CHUNKS + 2);
+    for (var i = 0; i < ADDRESS_CHUNKS; i++) {
+        signerHasher.inputs[i] <== addressChunks[i];
+    }
+    signerHasher.inputs[ADDRESS_CHUNKS] <== email.pubkeyHash;
+    signerHasher.inputs[ADDRESS_CHUNKS + 1] <== code;
+    signer <== signerHasher.out;
 
     var DATE[7] = [13, 10, 100, 97, 116, 101, 58]; // \r\ndate:
     signal dateValue[maxDate] <== HeaderValue(maxHeader, maxDate, DATE, 7)(emailHeader, dateIndex, dateLength);
@@ -152,4 +191,4 @@ template SubjectProof(maxHeader, maxSubject, maxFrom, maxAddress, maxDate, n, k)
 }
 
 // The sizes are repeated in lib/email.ts and the contract.
-component main { public [claimant] } = SubjectProof(1024, 124, 186, 93, 62, 121, 17);
+component main { public [claimant, reveal] } = SubjectProof(1024, 124, 186, 93, 62, 121, 17);

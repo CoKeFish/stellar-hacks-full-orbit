@@ -14,7 +14,7 @@ for (const [file, signer] of [['test.eml', 'icloud.com'], ['lorem_ipsum.eml', 'o
   assert.ok(response.ok, `${file}: HTTP ${response.status}`);
   const email = await readEmail(new Uint8Array(await response.arrayBuffer()), lookup);
   assert.ok(email.keyName.endsWith('._domainkey.' + signer));
-  await snarkjs.wtns.calculate(circuitInput(email, 42n), WASM, { type: 'mem' });
+  await snarkjs.wtns.calculate(circuitInput(email, 42n, 7n), WASM, { type: 'mem' });
   console.log(`ok   email signed by ${signer} accepted`);
 }
 process.exit(0);
