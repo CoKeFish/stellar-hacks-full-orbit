@@ -2,7 +2,7 @@ extern crate std;
 
 use serde_json::Value;
 use soroban_sdk::{
-    Address, Bytes, BytesN, Env, String, U256, Vec,
+    Address, Bytes, BytesN, Env, String, U256, Vec, vec,
     crypto::bn254::{Bn254G1Affine, Bn254G2Affine},
     testutils::{Address as _, Ledger as _},
     token::{StellarAssetClient, TokenClient},
@@ -10,7 +10,10 @@ use soroban_sdk::{
 };
 use std::rc::Rc;
 
-use crate::{Error, FIELD_ORDER, date, Payment, Proof, Status, VerifyingKey, Postpaid, PostpaidClient};
+use crate::{
+    Error, FIELD_ORDER, MAX_MILESTONES, Milestone, Outcome, Payment, Postpaid, PostpaidClient, Proof, Status,
+    VerifyingKey, date,
+};
 
 // Real proofs, made from the emails in circuits/fixtures.
 const VK: &str = include_str!("../../../circuits/fixtures/verifying_key.json");
@@ -81,6 +84,15 @@ struct Claim {
     proof: Proof,
 }
 
+/// The same payment with its first milestone changed.
+fn with(payment: &Payment, change: impl FnOnce(&mut Milestone)) -> Payment {
+    let mut payment = payment.clone();
+    let mut first = payment.milestones.get_unchecked(0);
+    change(&mut first);
+    payment.milestones.set(0, first);
+    payment
+}
+
 struct Setup {
     env: Env,
     client: PostpaidClient<'static>,
@@ -124,13 +136,19 @@ impl Setup {
             payer: self.payer.clone(),
             holder: Address::from_str(env, text(&v["claimant"])),
             token: self.token.address.clone(),
-            amount: AMOUNT,
+            name: String::from_str(env, "Trip"),
             sender: bytes(env, text(&v["sender"])),
             key_name: String::from_str(env, text(&v["keyName"])),
             sender_key_hash: u256(env, &v["senderKeyHash"]),
-            subject: bytes(env, text(&v["subject"])),
-            email_by: sent_at + 1,
-            claim_by: sent_at + GRACE,
+            milestones: vec![
+                env,
+                Milestone {
+                    amount: AMOUNT,
+                    subject: bytes(env, text(&v["subject"])),
+                    email_by: sent_at + 1,
+                    claim_by: sent_at + GRACE,
+                },
+            ],
         };
         let proof = Proof {
             a: g1(env, &v["proof"]["a"]),
@@ -148,11 +166,11 @@ impl Setup {
     }
 
     fn claim(&self, id: &BytesN<32>, c: &Claim) {
-        self.client.claim(id, &c.nullifier, &c.date, &c.proof);
+        self.client.claim(id, &0, &c.nullifier, &c.date, &c.proof);
     }
 
     fn claim_error(&self, id: &BytesN<32>, c: &Claim) -> Error {
-        self.client.try_claim(id, &c.nullifier, &c.date, &c.proof).unwrap_err().unwrap()
+        self.client.try_claim(id, &0, &c.nullifier, &c.date, &c.proof).unwrap_err().unwrap()
     }
 
     fn at(&self, time: u64) {
@@ -164,7 +182,7 @@ impl Setup {
     }
 
     fn status(&self, id: &BytesN<32>) -> Status {
-        self.client.get(id).status
+        self.client.get(id).outcomes.get_unchecked(0).status
     }
 
     /// Balances of the payer, the contract and `holder`.
@@ -176,7 +194,7 @@ impl Setup {
 #[test]
 fn genuine_email_pays_the_holder_once() {
     let s = Setup::new();
-    let (mut payment, c) = s.load(FLIGHT);
+    let (payment, c) = s.load(FLIGHT);
     s.accept_token(&payment.holder);
     let id = s.client.create(&payment);
     assert_eq!(s.balances(&payment.holder), [FUNDS - AMOUNT, AMOUNT, 0]);
@@ -187,8 +205,7 @@ fn genuine_email_pays_the_holder_once() {
     assert_eq!(s.claim_error(&id, &c), Error::Closed);
 
     // Another payment for the same subject needs another email.
-    payment.claim_by += 1;
-    let second = s.client.create(&payment);
+    let second = s.client.create(&with(&payment, |m| m.claim_by += 1));
     assert_eq!(s.claim_error(&second, &c), Error::EmailAlreadyUsed);
     assert_eq!(s.balances(&payment.holder), [FUNDS - 2 * AMOUNT, AMOUNT, AMOUNT]);
 }
@@ -211,7 +228,7 @@ fn a_failed_payment_leaves_the_claim_open() {
     let (payment, c) = s.load(FLIGHT);
     let id = s.client.create(&payment);
     // The holder does not accept the token yet, so the transfer fails.
-    assert!(s.client.try_claim(&id, &c.nullifier, &c.date, &c.proof).is_err());
+    assert!(s.client.try_claim(&id, &0, &c.nullifier, &c.date, &c.proof).is_err());
     assert_eq!(s.status(&id), Status::Open);
 
     s.accept_token(&payment.holder);
@@ -228,7 +245,7 @@ fn a_stranger_cannot_burn_an_email_with_their_own_payment() {
 
     let stranger = Address::generate(&s.env);
     s.asset().mint(&stranger, &1);
-    let dust = s.client.create(&Payment { payer: stranger, amount: 1, ..payment.clone() });
+    let dust = s.client.create(&Payment { payer: stranger, ..with(&payment, |m| m.amount = 1) });
     s.claim(&dust, &c);
 
     s.claim(&real, &c);
@@ -238,21 +255,20 @@ fn a_stranger_cannot_burn_an_email_with_their_own_payment() {
 #[test]
 fn only_the_payer_can_promise_their_money() {
     let s = Setup::new();
-    let (mut payment, _) = s.load(FLIGHT);
+    let (payment, _) = s.load(FLIGHT);
     s.client.create(&payment);
     let signers: std::vec::Vec<_> = s.env.auths().into_iter().map(|(who, _)| who).collect();
     assert_eq!(signers, [s.payer.clone()]);
 
     s.env.set_auths(&[]);
-    payment.claim_by += 1;
-    assert!(s.client.try_create(&payment).is_err());
+    assert!(s.client.try_create(&with(&payment, |m| m.claim_by += 1)).is_err());
 }
 
 #[test]
 fn a_payment_needs_its_full_amount() {
     let s = Setup::new();
     let (payment, _) = s.load(FLIGHT);
-    assert!(s.client.try_create(&Payment { amount: FUNDS + 1, ..payment }).is_err());
+    assert!(s.client.try_create(&with(&payment, |m| m.amount = FUNDS + 1)).is_err());
     assert_eq!(s.token.balance(&s.client.address), 0);
     assert_eq!(s.token.balance(&s.payer), FUNDS);
 }
@@ -264,15 +280,16 @@ fn an_expired_payment_goes_back_to_the_payer() {
     s.accept_token(&payment.holder);
     let id = s.client.create(&payment);
 
-    s.at(payment.claim_by - 1);
-    assert_eq!(s.client.try_refund(&id), Err(Ok(Error::NotExpired)));
+    let claim_by = payment.milestones.get_unchecked(0).claim_by;
+    s.at(claim_by - 1);
+    assert_eq!(s.client.try_refund(&id, &0), Err(Ok(Error::NotExpired)));
 
-    s.at(payment.claim_by);
+    s.at(claim_by);
     assert_eq!(s.claim_error(&id, &c), Error::Expired);
-    s.client.refund(&id);
+    s.client.refund(&id, &0);
     assert_eq!(s.status(&id), Status::Refunded);
     assert_eq!(s.balances(&payment.holder), [FUNDS, 0, 0]);
-    assert_eq!(s.client.try_refund(&id), Err(Ok(Error::Closed)));
+    assert_eq!(s.client.try_refund(&id, &0), Err(Ok(Error::Closed)));
 }
 
 #[test]
@@ -283,8 +300,8 @@ fn a_paid_payment_cannot_be_refunded_or_created_again() {
     let id = s.client.create(&payment);
     s.claim(&id, &c);
     assert_eq!(s.create_error(&payment), Error::AlreadyExists);
-    s.at(payment.claim_by);
-    assert_eq!(s.client.try_refund(&id), Err(Ok(Error::Closed)));
+    s.at(payment.milestones.get_unchecked(0).claim_by);
+    assert_eq!(s.client.try_refund(&id, &0), Err(Ok(Error::Closed)));
     assert_eq!(s.status(&id), Status::Paid);
 }
 
@@ -294,7 +311,7 @@ fn ids_do_not_depend_on_what_others_do() {
     let other = Address::generate(&busy.env);
     busy.asset().mint(&other, &1);
     let (payment, _) = busy.load(FLIGHT);
-    busy.client.create(&Payment { payer: other, amount: 1, ..payment.clone() });
+    busy.client.create(&Payment { payer: other, ..with(&payment, |m| m.amount = 1) });
     let id = busy.client.create(&payment);
     assert_eq!(quiet.client.create(&quiet.load(FLIGHT).0).to_array(), id.to_array());
 }
@@ -304,7 +321,7 @@ fn invalid_payments_are_rejected() {
     let s = Setup::new();
     let (payment, _) = s.load(FLIGHT);
     for amount in [0, -1] {
-        assert_eq!(s.create_error(&Payment { amount, ..payment.clone() }), Error::InvalidAmount);
+        assert_eq!(s.create_error(&with(&payment, |m| m.amount = amount)), Error::InvalidAmount);
     }
     for sender in ["", &"x".repeat(94)] {
         let sender = bytes(&s.env, sender);
@@ -312,12 +329,67 @@ fn invalid_payments_are_rejected() {
     }
     for subject in ["", &"x".repeat(125)] {
         let subject = bytes(&s.env, subject);
-        assert_eq!(s.create_error(&Payment { subject, ..payment.clone() }), Error::InvalidSubject);
+        assert_eq!(s.create_error(&with(&payment, |m| m.subject = subject)), Error::InvalidSubject);
     }
-    let claim_by = payment.email_by - 1;
-    assert_eq!(s.create_error(&Payment { claim_by, ..payment.clone() }), Error::InvalidExpiry);
-    s.at(payment.email_by);
+    assert_eq!(s.create_error(&with(&payment, |m| m.claim_by = m.email_by - 1)), Error::InvalidExpiry);
+    s.at(payment.milestones.get_unchecked(0).email_by);
     assert_eq!(s.create_error(&payment), Error::InvalidExpiry);
+}
+
+#[test]
+fn one_deposit_covers_milestones_that_end_on_their_own() {
+    let s = Setup::new();
+    let (mut payment, c) = s.load(FLIGHT);
+    s.accept_token(&payment.holder);
+    let approved = payment.milestones.get_unchecked(0);
+    let subject = bytes(&s.env, "Something else");
+    payment.milestones.push_front(Milestone { amount: 7, subject, ..approved.clone() });
+    let id = s.client.create(&payment);
+    assert_eq!(s.env.auths().len(), 1);
+    assert_eq!(s.balances(&payment.holder), [FUNDS - AMOUNT - 7, AMOUNT + 7, 0]);
+
+    // The email only releases the milestone that it names.
+    assert_eq!(s.claim_error(&id, &c), Error::InvalidProof);
+    s.at(c.sent_at);
+    s.client.claim(&id, &1, &c.nullifier, &c.date, &c.proof);
+    assert_eq!(s.balances(&payment.holder), [FUNDS - AMOUNT - 7, 7, AMOUNT]);
+    let missing = s.client.try_claim(&id, &2, &c.nullifier, &c.date, &c.proof);
+    assert_eq!(missing, Err(Ok(Error::NotFound)));
+
+    // Only what nobody collected goes back.
+    s.at(approved.claim_by);
+    assert_eq!(s.client.try_refund(&id, &1), Err(Ok(Error::Closed)));
+    s.client.refund(&id, &0);
+    assert_eq!(s.balances(&payment.holder), [FUNDS - AMOUNT, 0, AMOUNT]);
+    let outcomes = s.client.get(&id).outcomes;
+    assert_eq!(outcomes.get_unchecked(0), Outcome { status: Status::Refunded, at: approved.claim_by });
+    assert_eq!(outcomes.get_unchecked(1), Outcome { status: Status::Paid, at: c.sent_at });
+}
+
+#[test]
+fn milestones_are_few_and_have_different_subjects() {
+    let s = Setup::new();
+    let (payment, _) = s.load(FLIGHT);
+    let first = payment.milestones.get_unchecked(0);
+    let numbered = |count: u32| {
+        let mut milestones = Vec::new(&s.env);
+        for i in 0..count {
+            let subject = Bytes::from_array(&s.env, &[b'a' + i as u8]);
+            milestones.push_back(Milestone { amount: 1, subject, ..first.clone() });
+        }
+        Payment { milestones, ..payment.clone() }
+    };
+    assert_eq!(s.create_error(&numbered(0)), Error::InvalidMilestones);
+    assert_eq!(s.create_error(&numbered(MAX_MILESTONES + 1)), Error::InvalidMilestones);
+    s.client.create(&numbered(MAX_MILESTONES));
+
+    let two = |second: Milestone| {
+        Payment { milestones: vec![&s.env, first.clone(), second], ..payment.clone() }
+    };
+    let alike = Milestone { claim_by: first.claim_by + 1, ..first.clone() };
+    assert_eq!(s.create_error(&two(alike)), Error::InvalidSubject);
+    let huge = Milestone { amount: i128::MAX, subject: bytes(&s.env, "b"), ..first.clone() };
+    assert_eq!(s.create_error(&two(huge)), Error::InvalidAmount);
 }
 
 #[test]
@@ -326,7 +398,7 @@ fn a_proof_only_fits_its_own_payment() {
     let (payment, c) = s.load(FLIGHT);
     let other = s.load(CONCERT).0;
     let mismatched = [
-        ("subject", Payment { subject: other.subject.clone(), ..payment.clone() }),
+        ("subject", Payment { milestones: other.milestones.clone(), ..payment.clone() }),
         ("sender", Payment { sender: other.sender.clone(), ..payment.clone() }),
         ("key", Payment { sender_key_hash: other.sender_key_hash.clone(), ..payment.clone() }),
         ("holder", Payment { holder: Address::generate(&s.env), ..payment.clone() }),
@@ -362,17 +434,16 @@ fn altered_proofs_and_nullifiers_are_rejected() {
 #[test]
 fn an_email_from_before_the_payment_does_not_release_it() {
     let s = Setup::new();
-    let (mut payment, c) = s.load(FLIGHT);
+    let (payment, c) = s.load(FLIGHT);
     s.accept_token(&payment.holder);
-    payment.email_by += 10;
+    let payment = with(&payment, |m| m.email_by += 10);
 
     s.at(c.sent_at + 1);
     let late = s.client.create(&payment);
     assert_eq!(s.claim_error(&late, &c), Error::EmailTooEarly);
 
     s.at(c.sent_at);
-    payment.claim_by += 1;
-    let on_time = s.client.create(&payment);
+    let on_time = s.client.create(&with(&payment, |m| m.claim_by += 1));
     s.claim(&on_time, &c);
     assert_eq!(s.status(&on_time), Status::Paid);
 }
@@ -382,11 +453,11 @@ fn an_email_sent_in_time_can_be_collected_later() {
     let s = Setup::new();
     let (payment, c) = s.load(FLIGHT);
     s.accept_token(&payment.holder);
-    let missed = s.client.create(&Payment { email_by: c.sent_at, ..payment.clone() });
+    let missed = s.client.create(&with(&payment, |m| m.email_by = c.sent_at));
     assert_eq!(s.claim_error(&missed, &c), Error::EmailTooLate);
 
     let id = s.client.create(&payment);
-    s.at(payment.claim_by - 1);
+    s.at(payment.milestones.get_unchecked(0).claim_by - 1);
     s.claim(&id, &c);
     assert_eq!(s.status(&id), Status::Paid);
 }
@@ -394,10 +465,8 @@ fn an_email_sent_in_time_can_be_collected_later() {
 #[test]
 fn the_date_of_an_email_cannot_be_changed() {
     let s = Setup::new();
-    let (mut payment, c) = s.load(FLIGHT);
-    payment.email_by = u64::MAX;
-    payment.claim_by = u64::MAX;
-    let id = s.client.create(&payment);
+    let (payment, c) = s.load(FLIGHT);
+    let id = s.client.create(&with(&payment, |m| (m.email_by, m.claim_by) = (u64::MAX, u64::MAX)));
     let with_date = |date: &str| Claim { date: bytes(&s.env, date), ..c.clone() };
     let other = with_date("Fri, 31 Dec 2027 00:00:00 +0000");
     assert_eq!(s.claim_error(&id, &other), Error::InvalidProof);

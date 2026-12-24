@@ -28,6 +28,7 @@ function sample(kind: keyof typeof deployment.claims, claim: typeof flight) {
     new Address(deployment.contract).toScVal(),
     nativeToScVal('claim', { type: 'symbol' }),
     nativeToScVal(Buffer.from(id, 'hex')),
+    nativeToScVal(0, { type: 'u32' }), // the first milestone
     nativeToScVal(claim.nullifier, { type: 'u256' }),
     nativeToScVal(Buffer.from(claim.date)),
     nativeToScVal(proof, { type: { a: ['symbol'], b: ['symbol'], c: ['symbol'] } }),
