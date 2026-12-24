@@ -15,9 +15,9 @@ THESIS — A sender and an exact signed subject define a payment condition. The 
 
 OWN-WORLD — Postal stationery in daylight. Navy ink and cobalt actions on warm paper. The same envelope stamp identifies the product on every screen.
 
-STORY — Promise, share the link, drop the email, get paid. Each page belongs to one person and one moment. Distinguish a local proof check from what the network confirms.
+STORY — Promise one milestone or several, share the link, drop the email, get paid. Each page belongs to one person and one moment. Distinguish a local proof check from what the network confirms.
 
-FIRST VIEWPORT — A general explanation above one letter with two actions: promise a payment or get paid. No industry, recipient or example is preselected.
+FIRST VIEWPORT — A general explanation beside a letter that pays, with two actions: promise a payment or get paid. No industry, recipient or example is preselected.
 
 FORM — 1. Postal stationery, seed: none (unavailable).
 

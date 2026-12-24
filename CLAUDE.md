@@ -9,12 +9,14 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 ## Estado
 
 - **Idea:** **Postpaid** es un motor general de pagos condicionados a un correo firmado (zkEmail). Cada pago define el remitente y el asunto exigidos. El vuelo y el concierto son ejemplos.
-- **Funciona en testnet (2026-12-23):** quien paga elige un correo de muestra, firma una vez y recibe un enlace; quien cobra abre el enlace, suelta el correo y recibe el dinero sin billetera ni comisión. La prueba ZK se genera en su navegador. Solo vale un correo enviado después del depósito y antes del plazo; hay una semana más para cobrar y luego el dinero puede volver. La web abre con "aprueba un pago por correo". Identificadores en [deployments/testnet.json](deployments/testnet.json).
-- **Nombre:** se llamaba We Regret hasta el 2026-12-24. Con el nombre nuevo el contrato compila a otra huella (`f4bb2b4d…`) que la del desplegado (`b5c70d89…`): hay que volver a desplegar y publicar otro release antes de subir el cambio.
+- **Funciona en testnet (2026-12-24):** quien paga elige un correo de muestra, describe una o varias entregas (cada una con su monto, su asunto y su fecha), firma una sola vez y recibe un enlace; quien cobra abre el enlace, suelta el correo y recibe el dinero sin billetera ni comisión. La prueba ZK se genera en su navegador. Solo vale un correo enviado después del depósito y antes del plazo; hay una semana más para cobrar y luego el dinero puede volver. La web abre con una landing y está en inglés y español. Identificadores en [deployments/testnet.json](deployments/testnet.json).
+- **Nombre:** se llamaba We Regret hasta el 2026-12-24.
+- **Contrato vigente:** `CAOGMMVJ…`, desplegado el 2026-12-24 con las entregas. **Antes de subir** hay que publicar el release `prover-CAOGMMVJ` con los mismos archivos de `web/public/prover/` (el circuito no cambió).
 - **Llave de prueba:** `build/circuit/subject_proof.zkey` y `web/public/prover/` corresponden al contrato desplegado y solo existen en el Mac. Volver a correr `setup.sh keys` crea otra y obliga a desplegar de nuevo.
 - **Archivos de la llave:** van en un release de GitHub llamado `prover-<8 primeras letras del contrato>`; `npm run prover` los baja. Con cada contrato nuevo hay que publicar otro. `web/Dockerfile` arma la demo.
-- **Web:** en `web/`, en inglés. Arranca con `cd web && npm ci && npm run dev`. `LIVE_TESTNET=1 npm test` recorre todo contra testnet.
-- **Publicado (2026-12-23):** el código y el release `prover-CA44EXFQ`. Un clon limpio de GitHub baja la llave y cobra en testnet.
+- **Textos de la web:** el inglés es la clave y `web/src/es.ts` tiene el español; una prueba falla si falta alguno.
+- **Web:** en `web/`. Arranca con `cd web && npm ci && npm run dev`. `LIVE_TESTNET=1 npm test` recorre todo contra testnet.
+- **Publicado (2026-12-23):** la versión de una sola entrega, con el contrato y el release `prover-CA44EXFQ`. Un clon limpio de GitHub baja la llave y cobra en testnet.
 - **Falta:** publicar la demo, probar Varial a mano, probar con un correo real de una empresa de principio a fin.
 - **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, público, con licencia GPL-3.0. Antes de cada push se pregunta.
 - **Inscripción en DoraHacks:** hecha el 2026-12-14. Falta crear la ficha ("Create", pide un contacto) y entregarla ("Submit for Review"), que son dos pasos distintos.

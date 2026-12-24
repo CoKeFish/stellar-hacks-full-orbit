@@ -20,11 +20,11 @@ The sender of the email approves the payment by writing it. They need no wallet,
 
 ## Product Purpose
 
-Postpaid lets an email approve a payment. It is a general-purpose engine for conditional payments on Stellar. A payment names the sender and the exact subject of the email that releases it. The recipient and message body stay off the ledger.
+Postpaid lets an email approve a payment. It is a general-purpose engine for conditional payments on Stellar. A payment names the sender and one or more milestones, each with its amount and the exact subject of the email that releases it. The recipient and message body stay off the ledger.
 
 ## Positioning
 
-One circuit and one contract serve any sender and subject. The contract holds the deposit, checks a zero-knowledge proof made for one receiver and pays once. There is no admin.
+One circuit and one contract serve any sender and subject. The contract holds the deposit, checks a zero-knowledge proof made for one receiver and pays each milestone once. There is no admin.
 
 ## Operating Context
 
@@ -36,7 +36,7 @@ The browser reads the email, checks the signature against DNS, makes the proof a
 
 ## Brand Commitments
 
-The name joins *post*, the mail that approves, and *paid*, what happens next. Use plain English for the hackathon audience and identify simulations clearly.
+The name joins *post*, the mail that approves, and *paid*, what happens next. The app speaks English and Spanish, in plain words. The repository is in English for the hackathon audience. Identify simulations clearly.
 
 ## Evidence on Hand
 

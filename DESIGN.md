@@ -1,6 +1,6 @@
 ---
 name: Postpaid
-description: Conditional payments with signed email, presented on a sheet of stationery.
+description: Conditional payments with signed email, presented as a postcard and a printed money order.
 colors:
   blue: "#194fbf"
   deep: "#103d9b"
@@ -10,22 +10,27 @@ colors:
   ink: "#112b4a"
   body: "#344f6b"
   muted: "#566579"
-  line: "#ced6df"
+  print: "#2459b0"
+  rule: "#9dbbe3"
+  tint: "#e6f0fb"
+  line: "#c3cdd8"
   paper: "#fffefa"
   white: "#ffffff"
   success: "#116045"
   warning: "#9c440b"
   error: "#923125"
 typography:
-  display: {fontFamily: "Source Serif 4, Georgia, serif", fontSize: "4.25rem", fontWeight: 550, lineHeight: 1.1, letterSpacing: "-.032em"}
-  subject: {fontFamily: "Source Serif 4, Georgia, serif", fontSize: "1.8rem", fontWeight: 550, lineHeight: 1.19, letterSpacing: "-.025em"}
-  title: {fontFamily: "Source Serif 4, Georgia, serif", fontSize: "2rem", fontWeight: 550, lineHeight: 1.18, letterSpacing: "-.025em"}
-  body: {fontFamily: "Public Sans, sans-serif", fontSize: "1rem", fontWeight: 400, lineHeight: 1.5}
-  action: {fontFamily: "Public Sans, sans-serif", fontSize: "1.02rem", fontWeight: 600, lineHeight: 1.5}
-  link: {fontFamily: "Public Sans, sans-serif", fontSize: ".9rem", fontWeight: 550, lineHeight: 1.5}
+  display: {fontFamily: "Rokkitt, Rockwell, Georgia, serif", fontSize: "5.5rem", fontWeight: 600, lineHeight: 0.95, letterSpacing: "-.028em"}
+  subject: {fontFamily: "Rokkitt, Rockwell, Georgia, serif", fontSize: "1.42rem", fontWeight: 600, lineHeight: 1.15, letterSpacing: "0"}
+  title: {fontFamily: "Rokkitt, Rockwell, Georgia, serif", fontSize: "1.85rem", fontWeight: 600, lineHeight: 1.08, letterSpacing: "-.015em"}
+  body: {fontFamily: "Familjen Grotesk, sans-serif", fontSize: "1rem", fontWeight: 400, lineHeight: 1.5}
+  typed: {fontFamily: "Courier Prime, Courier New, monospace", fontSize: "1.06rem", fontWeight: 400, lineHeight: 1.4}
+  action: {fontFamily: "Familjen Grotesk, sans-serif", fontSize: "1.02rem", fontWeight: 600, lineHeight: 1.5}
+  link: {fontFamily: "Familjen Grotesk, sans-serif", fontSize: ".9rem", fontWeight: 600, lineHeight: 1.5}
 rounded:
-  paper: "16px"
-  action: "10px"
+  paper: "14px"
+  form: "6px"
+  action: "6px"
   network: "32px"
 spacing:
   icon: "8px"
@@ -33,17 +38,21 @@ spacing:
   gutter: "16px"
   column: "20px"
 components:
-  letter:
+  postcard:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"
     rounded: "{rounded.paper}"
-    padding: "38px 36px 30px"
+    padding: "42px 40px 36px"
+  order-cell:
+    backgroundColor: "{colors.white}"
+    textColor: "{colors.ink}"
+    typography: "{typography.typed}"
+    padding: "9px 14px 8px"
   button-primary:
     backgroundColor: "{colors.blue}"
     textColor: "{colors.white}"
     typography: "{typography.action}"
     rounded: "{rounded.action}"
-    width: "100%"
   button-primary-hover:
     backgroundColor: "{colors.deep}"
   button-link:
@@ -62,7 +71,7 @@ components:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"
     rounded: "{rounded.paper}"
-    padding: "32px"
+    padding: "34px"
 ---
 
 # Design System: Postpaid
@@ -71,15 +80,16 @@ components:
 
 **Creative North Star: "Postal stationery in daylight"**
 
-Clouds frame one warm sheet of paper. The blue and red edge, perforated stamp and wavy postmark identify the letter before the reader reaches the subject.
+Clouds frame a postcard. Its left side holds the work and its right side the address: who approves, who gets paid and the one action. The blue and red edge, the perforated stamp and the wavy postmark identify it before the reader reaches the text.
 
-The subject and sender carry the evidence. Keep the controls close to them so a reader can compare the signed words with the result in place.
+Forms look like a postal money order: one printed frame with joined cells, small blue labels and answers in typewriter letters. What the payer promises also reads as one sentence that fills in as they write.
 
 **Key Characteristics:**
 
-- Navy serif headings against sky and paper.
-- One envelope stamp for all payment rules.
-- One full-width cobalt action at the foot of the letter.
+- Navy slab headings against sky and paper.
+- A postcard that uses the whole width on a computer and becomes a letter on a phone.
+- A stamp for each paid milestone, and an empty dashed place for each one that waits.
+- One full-width cobalt action at the foot of the address side.
 
 ## Colors
 
@@ -96,48 +106,55 @@ Cool blues carry the interface, with warmer accents in the stationery and status
 
 ### Neutral
 
+- **Print blue** (#2459b0) draws the frame and labels of forms, **rule** (#9dbbe3) their inner lines and **tint** (#e6f0fb) their headers.
 - **Ink** (#112b4a) carries headings and sender names. **Slate** (#344f6b) carries explanations and **muted slate** (#566579) labels address fields.
-- **Paper** (#fffefa) fills the letter and dialogs. **White** (#ffffff) sits on cobalt. **Mist** (#ced6df) divides fields.
+- **Paper** (#fffefa) fills the letter and dialogs. **White** (#ffffff) sits on cobalt. **Mist** (#c3cdd8) draws dashed folds.
 
 **The Status Rule.** Pair each check or warning icon with words that identify which step succeeded or failed.
 
 ## Typography
 
-Source Serif 4 (Georgia, serif) gives the brand, headline, subject and dialog titles their print character. Public Sans (sans-serif) carries the controls and supporting text. Use tabular figures and reserve monospace for raw headers.
+Rokkitt, a slab serif from the age of posters and post offices, carries the brand, headings, subjects and totals. Familjen Grotesk carries controls and explanations. Courier Prime marks what somebody typed or what a machine printed: answers, addresses and amounts in a list.
 
 ### Hierarchy
 
-- **Display** uses a medium face with a lighter italic emphasis (500). It scales to 2.6rem at 480px and 2rem at 370px.
-- **Subject** balances lines within 17em. **Title** opens a dialog.
-- **Body** sets the reading rhythm. The sender stands out at 1.08rem and weight 650. **Action** and **Link** distinguish the main step from supporting controls.
+- **Display** opens the landing in 600, with an italic (500) for “by email”. It scales to 3.5rem at 650px and 2.9rem at 370px.
+- **Title** opens a section or a dialog. **Subject** names a milestone in a list.
+- **Typed** never labels anything: labels are Familjen Grotesk in print blue.
+- **Body** sets the reading rhythm. **Action** and **Link** distinguish the main step from supporting controls.
 
 ## Layout
 
-Center a 800px main column under the wider masthead (90%, up to 1320px). Keep the letter left-aligned inside its own 610px limit. Address labels and values use two columns with a 20px gap and 130px reserved for postage.
+Content runs to 1168px. The landing alternates two columns so that both sides carry content: text with an example beside it, never a narrow column in the middle.
 
-At 650px and below, use 16px outer gutters, 22px letter insets and 75px for postage. At 370px those insets shrink to 17px and postage gets 50px. Compress vertical gaps on short screens and allow the page to scroll.
+App pages put a title over the postcard, which has a flexible work side and a 408px address side with a dashed fold between them. Below 940px the sides stack, with the address side first when it identifies the payment.
+
+At 650px and below, use 20px page gutters and card insets, and one cell per line in forms. At 370px the gutters shrink to 16px. Let the page scroll on short screens.
 
 ## Elevation & Depth
 
 ### Shadow Vocabulary
 
-The letter casts a diffuse blue shadow with a tighter edge (0 18px 45px -12px #2c5c913d, 0 4px 9px #2b518b12). The action (0 2px 4px #143d8421) sits closer to the surface. Dialogs cast a wider shadow (0 16px 55px #042a5340) over a navy scrim.
+The postcard casts a diffuse blue shadow with a tighter edge (0 18px 45px -12px #2c5c913d, 0 4px 9px #2b518b12). The action (0 2px 4px #143d8421) sits closer to the surface. Dialogs cast a wider shadow (0 16px 55px #042a5340) over a navy scrim.
 
 ## Shapes
 
-Round the paper corners and follow their curve with the 7px diagonal stripe. A dashed 1px rule separates the addresses from the subject. Tilt the perforated stamp 8° and overlap it with the postmark.
+Round the paper corners and follow their curve with the 7px diagonal stripe. A dashed 1px fold separates the two sides. Tilt the perforated stamp 8° and overlap it with the postmark.
 
 ## Components
 
-- **Letter.** Keep the stamp beside the sender. Pair the striped redaction with a lock and “Private”. Keep the original email accessible after verification.
-- **Examples.** Keep example senders in the picker. The main screen explains payment conditions without assuming a specific use case.
+- **Postcard.** Keep the stamp on the address side, beside the sender or the total. Pair the striped redaction with “Private”.
+- **Money order.** Join the cells in one frame. Highlight the whole cell on focus, and tint it red with the reason below its row when something is wrong.
+- **Promise.** One sentence in the display face says what will happen. Blanks show what is missing.
+- **Milestones.** Each has a place for its stamp, the exact subject, its state in words and its amount.
+- **Seal.** A tilted double frame says whether the signature of the sender was checked. Warnings stay straight, to be read.
+- **Examples.** Call them examples, and mix industries. The rest of the page explains payments without assuming a use case.
 - **Email control.** A dashed control opens or receives an email file. Give the reason next to it when an email cannot be used.
-- **Forms.** Serif questions divide the sheet, with labels above 48px fields. Close with one sentence that says what will happen, then the action with its amount.
 - **Steps.** Number the pending ones, spin the current one and check the finished ones in green. Only the download shows a bar.
 - **Actions.** The main button darkens on hover and press. While disabled it shows a spinner and the current step. Its minimum height falls from 54px to 50px on phones. Supporting links underline on hover.
-- **Navigation.** Place help beside the translucent network link. The link brightens on hover and disappears at 480px, leaving the footer contract link available.
+- **Navigation.** Place help and the language switch beside the translucent network link. The link brightens on hover and disappears at 650px, leaving the footer contract link available.
 - **Results.** Place status above the next action. A matching receipt reveals the transaction link. A warning offers a retry.
-- **Dialogs.** Limit the sheet to 500px wide and 88svh tall. Keep the circular close control at the upper right. Show file errors below the chooser.
+- **Dialogs.** Limit the sheet to 540px wide and 88svh tall. Keep the circular close control at the upper right. Show file errors below the chooser.
 
 ## Do's and Don'ts
 
