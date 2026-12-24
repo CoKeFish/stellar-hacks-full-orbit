@@ -53,7 +53,7 @@ test('someone with only the link collects each milestone with its own email', as
   await receiver.locator('#received-file').setInputFiles({ name: 'other.eml', mimeType: 'message/rfc822', buffer: Buffer.from(samples.flight.raw) })
   await expect(receiver.locator('#payment-result')).toContainText('This email is from alerts@regional-air.example')
   await receiver.locator('#received-file').setInputFiles(older)
-  await expect(receiver.locator('#payment-result')).toContainText('sent before the payment was promised', { timeout: 20_000 })
+  await expect(receiver.locator('#payment-result')).toContainText('sent before the payment was created', { timeout: 20_000 })
 
   await receiver.locator('#received-file').setInputFiles(email)
   await expect(receiver.locator('#payment-result')).toContainText('7 XLM sent', { timeout: 60_000 })

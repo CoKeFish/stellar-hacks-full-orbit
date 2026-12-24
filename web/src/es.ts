@@ -39,7 +39,7 @@ export const es = {
   'Approve payments': 'Aprueba pagos',
   'by email': 'por correo',
   'Put the money in a Stellar contract and choose the email that releases it. Whoever sends it needs no wallet and no account.': 'Deja el dinero en un contrato de Stellar y elige el correo que lo libera. Quien lo envía no necesita billetera ni cuenta.',
-  'Promise a payment': 'Prometer un pago',
+  'Create a payment': 'Crear un pago',
   'Get paid': 'Cobrar',
   'Approved: milestone 2': 'Aprobado: entrega 2',
   '100 XLM sent': '100 XLM enviados',
@@ -102,7 +102,7 @@ export const es = {
   'No answer from Stellar': 'Stellar no responde',
   'Check your connection and reload the page.': 'Revisa tu conexión y recarga la página.',
 
-  // Promise a payment
+  // Create a payment
   'Deposit once. Each email you describe here releases its amount.': 'Deposita una vez. Cada correo que describas aquí libera su monto.',
   'Who approves?': '¿Quién aprueba?',
   'Choose an email that you already have from them.': 'Elige un correo suyo que ya tengas.',
@@ -158,7 +158,7 @@ export const es = {
   'Confirm in Varial…': 'Confirma en Varial…',
   'The payment was not created': 'El pago no se creó',
   'The wallet does not have enough XLM. Lower the amount and try again.': 'La billetera no tiene suficientes XLM. Baja el monto y vuelve a intentar.',
-  'You already promised exactly this payment. Change something to make another.': 'Ya prometiste exactamente este pago. Cambia algo para hacer otro.',
+  'You already created exactly this payment. Change something to make another.': 'Ya creaste exactamente este pago. Cambia algo para hacer otro.',
   'Stellar Testnet did not accept it. No money moved. Try again.': 'Stellar Testnet no lo aceptó. No se movió dinero. Vuelve a intentar.',
   'Varial is not installed in this browser. Install it, or use the test wallet.': 'Varial no está en este navegador. Instálala, o usa la billetera de prueba.',
   'Varial did not share an address. Unlock it and try again.': 'Varial no compartió una dirección. Desbloquéala y vuelve a intentar.',
@@ -227,7 +227,7 @@ export const es = {
   'This milestone was already paid or returned.': 'Esta entrega ya se pagó o se devolvió.',
   'There is still time to collect it.': 'Todavía hay tiempo para cobrarlo.',
   'The time to collect has passed.': 'El plazo para cobrar terminó.',
-  'This email was sent before the payment was promised. It needs a newer one.': 'Este correo se envió antes de prometer el pago. Hace falta uno más nuevo.',
+  'This email was sent before the payment was created. It needs a newer one.': 'Este correo se envió antes de crear el pago. Hace falta uno más nuevo.',
   'This email was sent after its last day.': 'Este correo se envió después de su último día.',
   'This email already released another payment from the same payer. Each email works once.': 'Este correo ya liberó otro pago de quien paga. Cada correo sirve una vez.',
   'This email is from {actual}. The payment needs one from {sender}.': 'Este correo es de {actual}. El pago necesita uno de {sender}.',
@@ -297,7 +297,7 @@ export const es = {
   'Check the proof and the transaction of payments that were already released on testnet. The emails are synthetic.': 'Comprueba la prueba y la transacción de pagos que ya se liberaron en testnet. Los correos son sintéticos.',
 
   // Help
-  'The payer promises.': 'Quien paga promete.',
+  'The payer deposits.': 'Quien paga deposita.',
   'They choose who approves and the exact subject of the email that releases each milestone. All the money moves into the contract with one signature.': 'Elige quién aprueba y el asunto exacto del correo que libera cada entrega. Todo el dinero entra al contrato con una sola firma.',
   'Someone sends the email.': 'Alguien envía el correo.',
   'A client who approves the work, a supplier, any company. Mail servers already sign what they send, so they need no wallet and no account.': 'Un cliente que aprueba el trabajo, un proveedor, cualquier empresa. Los servidores de correo ya firman lo que envían, así que no necesitan billetera ni cuenta.',

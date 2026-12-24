@@ -296,7 +296,7 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     const text = String(reason)
     message(result, 'warning', t('The payment was not created'),
       /balance|#10\)/i.test(text) ? t('The wallet does not have enough XLM. Lower the amount and try again.')
-        : /#2\)/.test(text) ? t('You already promised exactly this payment. Change something to make another.')
+        : /#2\)/.test(text) ? t('You already created exactly this payment. Change something to make another.')
           : reason instanceof Error && /^Varial/.test(text.replace('Error: ', '')) ? translate(reason.message)
             : t('Stellar Testnet did not accept it. No money moved. Try again.'))
   }

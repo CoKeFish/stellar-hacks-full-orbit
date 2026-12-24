@@ -59,7 +59,7 @@ Open the local URL that Vite prints. No wallet, keys or environment variables ar
 
 **Try the whole flow alone:**
 
-1. **Promise a payment**, then *Use a simulated sender*. The browser signs emails as a made-up person.
+1. **Create a payment**, then *Use a simulated sender*. The browser signs emails as a made-up person.
 2. Write an amount. *Add a milestone* if you want more than one.
 3. As the receiver, *Use a simulated email*, then **Deposit** with the *Test wallet*.
 4. On the payment page, **Choose my wallet**, *Use a test one* and *Simulate this email*. The browser proves the email and the contract stores the wallet.

@@ -42,7 +42,7 @@ const eml = (raw: string) => ({ name: 'mail.eml', mimeType: 'message/rfc822', bu
 test('the landing explains a general product and calls its examples examples', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('#home h1')).toHaveText('Approve payments by email')
-  await expect(page.locator('.hero').getByRole('link', { name: 'Promise a payment' })).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.hero').getByRole('link', { name: 'Create a payment' })).toBeInViewport({ ratio: 1 })
   for (const section of await page.locator('#home > section').all()) {
     const text = await section.innerText()
     if (/flight|airline|concert/i.test(text)) expect(text).toContain('These are examples')
@@ -245,7 +245,7 @@ test('the language changes in place and stays', async ({ page }) => {
   await page.locator('[name=amount]').fill('12.5')
   await page.locator('#language').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'es')
-  await expect(page.locator('#title')).toHaveText('Prometer un pago')
+  await expect(page.locator('#title')).toHaveText('Crear un pago')
   await expect(page.locator('[name=subject]')).toHaveValue('Approved: BK41-1') // what the payer wrote is theirs
   await expect(page.locator('#new-signer')).toHaveText('Remitente simulado')
   await page.locator('[name=amount]').fill('1.000') // a thousand here, one in English
@@ -258,7 +258,7 @@ test('the language changes in place and stays', async ({ page }) => {
   await expect(page.locator('#email-error')).toHaveText('La firma de regional-air.example no coincide. El correo se cambió después de enviarse.')
   await accessible(page)
   await page.reload()
-  await expect(page.locator('#title')).toHaveText('Prometer un pago')
+  await expect(page.locator('#title')).toHaveText('Crear un pago')
   await page.goto('/#/')
   await expect(page.locator('#home h1')).toHaveText('Aprueba pagos por correo')
   await page.locator('#language').click()

@@ -7,7 +7,7 @@ related_targets: ["web/src/style.css","web/src/main.ts"]
 
 # Conditional payments with signed email
 
-Mode: Operate. A payer promises a payment and shares its link. A receiver opens the link and collects with the email. A judge can play both roles with a simulated sender, or check a paid example.
+Mode: Operate. A payer creates a payment and shares its link. A receiver opens the link and collects with the email. A judge can play both roles with a simulated sender, or check a paid example.
 
 ## Direction contract
 
@@ -15,9 +15,9 @@ THESIS — A sender and an exact signed subject define a payment condition. The 
 
 OWN-WORLD — Postal stationery in daylight. Navy ink and cobalt actions on warm paper. The same envelope stamp identifies the product on every screen.
 
-STORY — Promise one milestone or several, share the link, drop the email, get paid. Each page belongs to one person and one moment. Distinguish a local proof check from what the network confirms.
+STORY — Pay for one milestone or several, share the link, drop the email, get paid. Each page belongs to one person and one moment. Distinguish a local proof check from what the network confirms.
 
-FIRST VIEWPORT — A general explanation beside a letter that pays, with two actions: promise a payment or get paid. No industry, recipient or example is preselected.
+FIRST VIEWPORT — A general explanation beside a letter that pays, with two actions: create a payment or get paid. No industry, recipient or example is preselected.
 
 FORM — 1. Postal stationery, seed: none (unavailable).
 

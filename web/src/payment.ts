@@ -157,7 +157,7 @@ const reasonOf = (failure?: Failure) => failure && ({
   [Failure.Closed]: () => t('This milestone was already paid or returned.'),
   [Failure.Expired]: () => t('The time to collect has passed.'),
   [Failure.NotExpired]: () => t('There is still time to collect it.'),
-  [Failure.EmailTooEarly]: () => t('This email was sent before the payment was promised. It needs a newer one.'),
+  [Failure.EmailTooEarly]: () => t('This email was sent before the payment was created. It needs a newer one.'),
   [Failure.EmailTooLate]: () => t('This email was sent after its last day.'),
   [Failure.NotLinked]: () => t('The receiver has not chosen a wallet yet.'),
   [Failure.EmailAlreadyUsed]: () => t('This email already released another payment from the same payer. Each email works once.'),

@@ -26,7 +26,7 @@ function openHome() {
 async function open(view: string, argument = ''): Promise<[section: string, heading: Heading]> {
   if (view === 'new') {
     (await import('./new')).openNew(argument === 'stages')
-    return ['new', [t('Promise a payment'), t('Deposit once. Each email you describe here releases its amount.')]]
+    return ['new', [t('Create a payment'), t('Deposit once. Each email you describe here releases its amount.')]]
   }
   if (view === 'receive') {
     await (await import('./receive')).openReceive(argument)
