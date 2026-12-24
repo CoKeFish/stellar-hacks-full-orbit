@@ -1,6 +1,6 @@
 ---
 name: Postpaid
-description: Conditional payments with signed email, presented as a postcard and a printed money order.
+description: Escrow released by signed email, presented as a postcard and a printed money order.
 colors:
   blue: "#194fbf"
   deep: "#103d9b"
@@ -82,7 +82,7 @@ components:
 
 Clouds frame a postcard. Its left side holds the work and its right side the address: who approves, who gets paid and the one action. The blue and red edge, the perforated stamp and the wavy postmark identify it before the reader reaches the text.
 
-Forms look like a postal money order: one printed frame with joined cells, small blue labels and answers in typewriter letters. What the payer promises also reads as one sentence that fills in as they write.
+Forms look like a postal money order: one printed frame with joined cells, small blue labels and answers in typewriter letters. What will happen also reads as one sentence that fills in as they write.
 
 **Key Characteristics:**
 
@@ -97,7 +97,7 @@ Cool blues carry the interface, with warmer accents in the stationery and status
 
 ### Primary
 
-- **Cobalt** (#194fbf) marks actions and example senders. **Deep blue** (#103d9b) marks hover and keyboard focus.
+- **Cobalt** (#194fbf) marks actions and example approvers. **Deep blue** (#103d9b) marks hover and keyboard focus.
 
 ### Secondary
 
@@ -127,7 +127,7 @@ Rokkitt, a slab serif from the age of posters and post offices, carries the bran
 
 Content runs to 1168px. The landing alternates two columns so that both sides carry content: text with an example beside it, never a narrow column in the middle.
 
-App pages put a title over the postcard, which has a flexible work side and a 408px address side with a dashed fold between them. Below 940px the sides stack, with the address side first when it identifies the payment.
+App pages put a title over the postcard, which has a flexible work side and a 408px address side with a dashed fold between them. Below 940px the sides stack, with the address side first when it identifies the escrow.
 
 At 650px and below, use 20px page gutters and card insets, and one cell per line in forms. At 370px the gutters shrink to 16px. Let the page scroll on short screens.
 
@@ -143,12 +143,12 @@ Round the paper corners and follow their curve with the 7px diagonal stripe. A d
 
 ## Components
 
-- **Postcard.** Keep the stamp on the address side, beside the sender or the total. Pair the striped redaction with “Private”.
+- **Postcard.** Keep the stamp on the address side, beside the approver or the total. Pair the striped redaction with “Private”.
 - **Money order.** Join the cells in one frame. Highlight the whole cell on focus, and tint it red with the reason below its row when something is wrong.
-- **Promise.** One sentence in the display face says what will happen. Blanks show what is missing.
+- **Agreement.** One sentence in the display face says what will happen. Blanks show what is missing.
 - **Milestones.** Each has a place for its stamp, the exact subject, its state in words and its amount.
 - **Seal.** A tilted double frame says whether the signature of the sender was checked. Warnings stay straight, to be read.
-- **Examples.** Call them examples, and mix industries. The rest of the page explains payments without assuming a use case.
+- **Examples.** Call them examples, and mix industries. The rest of the page explains escrow without assuming a use case.
 - **Email control.** A dashed control opens or receives an email file. Give the reason next to it when an email cannot be used.
 - **Steps.** Number the pending ones, spin the current one and check the finished ones in green. Only the download shows a bar.
 - **Actions.** The main button darkens on hover and press. While disabled it shows a spinner and the current step. Its minimum height falls from 54px to 50px on phones. Supporting links underline on hover.
