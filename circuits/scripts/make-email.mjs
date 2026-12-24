@@ -28,7 +28,7 @@ for (const [name, c] of Object.entries(CASES)) {
     to: 'Customer <customer@mail.example>',
     subject: c.subject,
     text: c.body,
-    date: new Date('2026-12-22T15:00:00Z'),
+    date: new Date(),
     messageId: `<${name}-0001@${c.domain}>`,
     dkim: { domainName: c.domain, keySelector: SELECTOR, privateKey },
   });

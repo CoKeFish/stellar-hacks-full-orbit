@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#c1e3ff">
-    <meta name="description" content="Promise a payment on Stellar and let a signed email release it. Nobody has to approve it, and the email stays private.">
+    <meta name="description" content="Deposit a payment on Stellar and let an email release it. Whoever approves it needs no wallet, and the email stays private.">
     <link rel="icon" href="./src/assets/mark.svg">
     <link rel="stylesheet" href="./src/style.css">
-    <title>We Regret · Payments by signed email</title>
+    <title>We Regret · Approve payments by email</title>
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
@@ -41,7 +41,7 @@
       </nav>
     </header>
     <main>
-      <h1 id="title" tabindex="-1">Payments by <em>signed email</em></h1>
+      <h1 id="title" tabindex="-1">Approve payments <em>by email</em></h1>
       <p class="intro" id="intro"></p>
       <article class="letter">
         <div class="postage" aria-hidden="true">
@@ -54,8 +54,8 @@
 
         <section id="home" hidden>
           <div class="invitation">
-            <h2>Promise it now, let the email release it</h2>
-            <p>The money waits in a Stellar contract. If the email never comes, it goes back to whoever paid.</p>
+            <h2>Someone writes “Approved”, someone gets paid</h2>
+            <p>The money waits in a Stellar contract until the right person sends the right email. If it never comes, the payer takes it back.</p>
           </div>
           <a class="primary" href="#/new">Promise a payment<svg class="next" aria-hidden="true"><use href="#arrow"/></svg></a>
           <a class="secondary" href="#/receive">Get paid</a>
@@ -69,7 +69,7 @@
           <fieldset id="which-email">
             <legend>Which email releases it?</legend>
             <div id="no-email">
-              <p class="beside-stamp">Choose a past email from the sender. We read who signs it, so you only write the new subject.</p>
+              <p class="beside-stamp">Choose a past email from the person or company that will send it. You only write the subject to wait for.</p>
               <button type="button" class="drop" id="sample">
               <svg aria-hidden="true"><use href="#upload"/></svg>
               <span>Choose an email (.eml)</span><span class="drop-hint">or drop it here</span>
@@ -111,7 +111,7 @@
                 <p role="alert" class="error" id="amount-error"></p>
               </div>
               <div>
-                <label for="deadline">Pay until the end of</label>
+                <label for="deadline">Email must be sent by</label>
                 <input id="deadline" type="date" required aria-describedby="deadline-error">
                 <p role="alert" class="error" id="deadline-error"></p>
               </div>
@@ -132,6 +132,7 @@
             <dt>Pays</dt>
             <dd><strong id="payment-amount"></strong><span id="payment-holder"></span></dd>
           </dl>
+          <p class="hint" id="payment-token" hidden>This is not XLM. It may be worthless: <a target="_blank" rel="noopener noreferrer">check the token</a> before you count on it.</p>
           <h2 class="subject" id="payment-subject"></h2>
           <div class="share" id="share" hidden>
             <label for="share-link">Send this link to the person who gets paid</label>
@@ -148,7 +149,7 @@
               <span>Choose the email you received (.eml)</span><span class="drop-hint">or drop it here</span>
             </button>
             <input type="file" id="received-file" accept=".eml,message/rfc822" aria-label="Email file" hidden>
-            <p class="hint">No wallet or fees. The email stays on this computer. The first time downloads 241 MB to make the proof.</p>
+            <p class="hint">No wallet or fees. The email stays on this computer. The first time downloads 243 MB to make the proof.</p>
             <details class="export">
               <summary>How do I get the file?</summary>
               <ul>
@@ -245,17 +246,17 @@
       <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
       <h2 id="wallets-title">Pay with</h2>
       <button class="option" id="use-test"><strong>Test wallet</strong><span>Ready in seconds, with 10,000 test XLM. Kept in this browser.</span></button>
-      <button class="option" id="use-freighter"><strong>Freighter</strong><span>Your browser extension, set to Testnet.</span></button>
+      <button class="option" id="use-varial"><strong>Varial</strong><span>The extension that used to be Freighter, set to Testnet.</span></button>
     </dialog>
     <dialog id="guide" aria-labelledby="guide-title">
       <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
       <h2 id="guide-title">How it works</h2>
       <ol>
         <li><strong>The payer promises.</strong> They choose which email releases the payment: who sends it and its exact subject. The money moves into the contract, which holds it.</li>
-        <li><strong>The sender emails as usual.</strong> Mail servers already sign what they send. The sender does not need to join or even know.</li>
+        <li><strong>Someone sends the email.</strong> A client who approves the work, a supplier, any company. Mail servers already sign what they send, so they need no wallet and no account.</li>
         <li><strong>The receiver gets paid.</strong> They drop the email on the payment link. Their browser proves that it is genuine without revealing the recipient or the message, and the contract pays.</li>
       </ol>
-      <p>If the email never arrives, the money goes back to the payer after the deadline. Nobody, including us, can change a payment or move its money elsewhere. The sender, the subject, the amount and both addresses are public on Stellar.</p>
+      <p>Only an email sent after the deposit and before the deadline counts. There is a week more to collect, and then the payer can take the money back. Nobody, including us, can change a payment or move its money elsewhere. The sender, the subject, the date of the email, the amount and both addresses are public on Stellar.</p>
     </dialog>
     <dialog id="original" aria-labelledby="original-title">
       <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>

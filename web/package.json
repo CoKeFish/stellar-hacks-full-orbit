@@ -11,12 +11,13 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "playwright test"
+    "test": "playwright test",
+    "prover": "node scripts/get-prover.mjs"
   },
   "dependencies": {
     "@fontsource-variable/public-sans": "5.3.1",
     "@fontsource-variable/source-serif-4": "5.3.2",
-    "@stellar/freighter-api": "6.0.2",
+    "@stellar/varial-sdk": "7.0.0",
     "poseidon-lite": "0.3.0",
     "snarkjs": "0.8.1"
   },

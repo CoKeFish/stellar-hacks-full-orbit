@@ -381,6 +381,8 @@ input::placeholder { color: var(--muted); }
 .signer[data-state='warning'] { color: #9c440b !important; }
 
 /* Payment */
+#payment-token { color: #923125; margin-top: 14px; }
+#payment-token a { color: inherit; }
 .share { margin-top: 22px; }
 .share > div { display: flex; gap: 10px; }
 .share input { text-overflow: ellipsis; }

@@ -1,21 +1,21 @@
 {
   "network": "testnet",
-  "contract": "CDWXVYP5FQJWBU5Y3MBHSQ6FJBJGPHVGXZOJR3POWT7SZHBXCHWZWAA6",
-  "wasm_sha256": "4d352b62a8d026a6aa3142ba74955d6394e053c55a5f5b0e91b249297f1f482f",
+  "contract": "CA44EXFQAA7CUYESMBA7EPEYWIEKVC3KGX2CKEHRW7MVUYPXHOUUTX3I",
+  "wasm_sha256": "b5c70d89b3214acf2ec5e6ee8dede09f2a3874f79543374151a92819fa84647e",
   "token": "native",
   "amount": "500000000",
   "claims": {
     "flight": {
       "payer": "GBNX7UQBRMPEYVOGWGFRQRMLXDB3VKWIO6GPQBPYWRL3Y7Y3GTXQT23C",
-      "id": "882f2dc15432a12acb3c9050192c42c87f343f03c3220e9c4dd650dd088da134",
-      "claim": "5b9a9b9d80f51dbb7b5dd24f4e6db72549bdfbc5ab9ed7ade884ddde7441d59a",
-      "refund": "acb26a5c8edb998544d1750482ac2898026064b13a56846b504cf4ada51c522a"
+      "id": "2a0632083f1de6897334dfe737c470ab8980cf10ae5ce5a56cfa9bce1cd6a149",
+      "claim": "a24b745ccee11918a8d46609830a27b8b44b536f28195321a12c9d4daafcbc74",
+      "refund": "91d2968104e2c96ccbb5a43a613b4886e6aec7b48404326f1f5f631ef5959cf9"
     },
     "concert": {
       "payer": "GBABODLFOV5SKMMQFHG4TVIGSO4FN3ZSO5GR3CTIYKVOWVRV6AAIX77X",
-      "id": "4b148946a1d334aca29decc415f2c3eb71f06c19ac0f5435002a81c68e65953d",
-      "claim": "59bc2ca74f67f44f1ebe216cfe882ba8f97b4db8ea207367d7543c7d86c3b5ad",
-      "refund": "a1a91bbbeaa7f96f64a0fb13ad75822bea5a58a006d7d50386b147d3462f683e"
+      "id": "c3dd0c80d5c6c448544824f0baa19eba6d15743c3e32fb2e55673bd475e9c1c0",
+      "claim": "f0634a7a20872b6cc08f6e1d454719d0809734bbedcbfddcea42abe0d78eca0c",
+      "refund": "81ad12cb78049e670f3ac1191eb4e7bb12dbef64b5792d5cd2a3d41a0ff5ca02"
     }
   }
 }

@@ -35,7 +35,7 @@ function textSignals(text: string, words: number) {
 
 export async function verifyProof({ claim, claimant }: Claim) {
   const { groth16 } = await import('snarkjs')
-  const signals = [claim.senderKeyHash, claim.nullifier, ...textSignals(claim.subject, 4), ...textSignals(claim.sender, 3), claimant]
+  const signals = [claim.senderKeyHash, claim.nullifier, ...textSignals(claim.subject, 4), ...textSignals(claim.sender, 3), ...textSignals(claim.date, 2), claimant]
   const { a, b, c } = claim.proof
   return groth16.verify(verifyingKey, signals, {
     protocol: 'groth16', curve: 'bn128', pi_a: g1(a), pi_b: g2(b), pi_c: g1(c),

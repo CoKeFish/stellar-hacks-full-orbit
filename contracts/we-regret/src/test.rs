@@ -10,7 +10,7 @@ use soroban_sdk::{
 };
 use std::rc::Rc;
 
-use crate::{Error, FIELD_ORDER, Payment, Proof, Status, VerifyingKey, WeRegret, WeRegretClient};
+use crate::{Error, FIELD_ORDER, date, Payment, Proof, Status, VerifyingKey, WeRegret, WeRegretClient};
 
 // Real proofs, made from the emails in circuits/fixtures.
 const VK: &str = include_str!("../../../circuits/fixtures/verifying_key.json");
@@ -69,11 +69,15 @@ fn create_account(env: &Env, address: &Address) {
 
 const AMOUNT: i128 = 50;
 const FUNDS: i128 = 120; // enough for two payments
-const EXPIRY: u64 = 1_000;
+/// Time to collect after the last moment to send the email.
+const GRACE: u64 = 1_000;
 
 /// A genuine email in circuits/fixtures and the holder's proof about it.
+#[derive(Clone)]
 struct Claim {
     nullifier: U256,
+    date: Bytes,
+    sent_at: u64,
     proof: Proof,
 }
 
@@ -115,6 +119,7 @@ impl Setup {
     /// The payment that the email in `source` releases, and the proof for it.
     fn load(&self, source: &str) -> (Payment, Claim) {
         let (env, v) = (&self.env, json(source));
+        let sent_at = v["sentAt"].as_u64().unwrap();
         let payment = Payment {
             payer: self.payer.clone(),
             holder: Address::from_str(env, text(&v["claimant"])),
@@ -124,14 +129,16 @@ impl Setup {
             key_name: String::from_str(env, text(&v["keyName"])),
             sender_key_hash: u256(env, &v["senderKeyHash"]),
             subject: bytes(env, text(&v["subject"])),
-            expires_at: EXPIRY,
+            email_by: sent_at + 1,
+            claim_by: sent_at + GRACE,
         };
         let proof = Proof {
             a: g1(env, &v["proof"]["a"]),
             b: g2(env, &v["proof"]["b"]),
             c: g1(env, &v["proof"]["c"]),
         };
-        (payment, Claim { nullifier: u256(env, &v["nullifier"]), proof })
+        let date = bytes(env, text(&v["date"]));
+        (payment, Claim { nullifier: u256(env, &v["nullifier"]), date, sent_at, proof })
     }
 
     /// Lets the holder receive the token, as a wallet does with a trustline.
@@ -141,11 +148,15 @@ impl Setup {
     }
 
     fn claim(&self, id: &BytesN<32>, c: &Claim) {
-        self.client.claim(id, &c.nullifier, &c.proof);
+        self.client.claim(id, &c.nullifier, &c.date, &c.proof);
     }
 
-    fn claim_error(&self, id: &BytesN<32>, nullifier: &U256, proof: &Proof) -> Error {
-        self.client.try_claim(id, nullifier, proof).unwrap_err().unwrap()
+    fn claim_error(&self, id: &BytesN<32>, c: &Claim) -> Error {
+        self.client.try_claim(id, &c.nullifier, &c.date, &c.proof).unwrap_err().unwrap()
+    }
+
+    fn at(&self, time: u64) {
+        self.env.ledger().set_timestamp(time);
     }
 
     fn create_error(&self, payment: &Payment) -> Error {
@@ -173,12 +184,12 @@ fn genuine_email_pays_the_holder_once() {
     s.claim(&id, &c);
     assert_eq!(s.status(&id), Status::Paid);
     assert_eq!(s.balances(&payment.holder), [FUNDS - AMOUNT, 0, AMOUNT]);
-    assert_eq!(s.claim_error(&id, &c.nullifier, &c.proof), Error::Closed);
+    assert_eq!(s.claim_error(&id, &c), Error::Closed);
 
     // Another payment for the same subject needs another email.
-    payment.expires_at += 1;
+    payment.claim_by += 1;
     let second = s.client.create(&payment);
-    assert_eq!(s.claim_error(&second, &c.nullifier, &c.proof), Error::EmailAlreadyUsed);
+    assert_eq!(s.claim_error(&second, &c), Error::EmailAlreadyUsed);
     assert_eq!(s.balances(&payment.holder), [FUNDS - 2 * AMOUNT, AMOUNT, AMOUNT]);
 }
 
@@ -200,7 +211,7 @@ fn a_failed_payment_leaves_the_claim_open() {
     let (payment, c) = s.load(FLIGHT);
     let id = s.client.create(&payment);
     // The holder does not accept the token yet, so the transfer fails.
-    assert!(s.client.try_claim(&id, &c.nullifier, &c.proof).is_err());
+    assert!(s.client.try_claim(&id, &c.nullifier, &c.date, &c.proof).is_err());
     assert_eq!(s.status(&id), Status::Open);
 
     s.accept_token(&payment.holder);
@@ -233,7 +244,7 @@ fn only_the_payer_can_promise_their_money() {
     assert_eq!(signers, [s.payer.clone()]);
 
     s.env.set_auths(&[]);
-    payment.expires_at += 1;
+    payment.claim_by += 1;
     assert!(s.client.try_create(&payment).is_err());
 }
 
@@ -253,11 +264,11 @@ fn an_expired_payment_goes_back_to_the_payer() {
     s.accept_token(&payment.holder);
     let id = s.client.create(&payment);
 
-    s.env.ledger().set_timestamp(EXPIRY - 1);
+    s.at(payment.claim_by - 1);
     assert_eq!(s.client.try_refund(&id), Err(Ok(Error::NotExpired)));
 
-    s.env.ledger().set_timestamp(EXPIRY);
-    assert_eq!(s.claim_error(&id, &c.nullifier, &c.proof), Error::Expired);
+    s.at(payment.claim_by);
+    assert_eq!(s.claim_error(&id, &c), Error::Expired);
     s.client.refund(&id);
     assert_eq!(s.status(&id), Status::Refunded);
     assert_eq!(s.balances(&payment.holder), [FUNDS, 0, 0]);
@@ -270,10 +281,9 @@ fn a_paid_payment_cannot_be_refunded_or_created_again() {
     let (payment, c) = s.load(FLIGHT);
     s.accept_token(&payment.holder);
     let id = s.client.create(&payment);
-    s.env.ledger().set_timestamp(EXPIRY - 1);
     s.claim(&id, &c);
     assert_eq!(s.create_error(&payment), Error::AlreadyExists);
-    s.env.ledger().set_timestamp(EXPIRY);
+    s.at(payment.claim_by);
     assert_eq!(s.client.try_refund(&id), Err(Ok(Error::Closed)));
     assert_eq!(s.status(&id), Status::Paid);
 }
@@ -304,7 +314,9 @@ fn invalid_payments_are_rejected() {
         let subject = bytes(&s.env, subject);
         assert_eq!(s.create_error(&Payment { subject, ..payment.clone() }), Error::InvalidSubject);
     }
-    s.env.ledger().set_timestamp(EXPIRY);
+    let claim_by = payment.email_by - 1;
+    assert_eq!(s.create_error(&Payment { claim_by, ..payment.clone() }), Error::InvalidExpiry);
+    s.at(payment.email_by);
     assert_eq!(s.create_error(&payment), Error::InvalidExpiry);
 }
 
@@ -322,7 +334,7 @@ fn a_proof_only_fits_its_own_payment() {
     for (what, payment) in mismatched {
         s.asset().mint(&s.payer, &AMOUNT);
         let id = s.client.create(&payment);
-        assert_eq!(s.claim_error(&id, &c.nullifier, &c.proof), Error::InvalidProof, "{what}");
+        assert_eq!(s.claim_error(&id, &c), Error::InvalidProof, "{what}");
     }
 }
 
@@ -333,13 +345,110 @@ fn altered_proofs_and_nullifiers_are_rejected() {
     let id = s.client.create(&payment);
 
     // Valid curve points, wrong proof.
-    let swapped = Proof { a: c.proof.c.clone(), b: c.proof.b.clone(), c: c.proof.a.clone() };
-    assert_eq!(s.claim_error(&id, &c.nullifier, &swapped), Error::InvalidProof);
+    let Proof { a, b, c: point } = c.proof.clone();
+    let swapped = Claim { proof: Proof { a: point, b, c: a }, ..c.clone() };
+    assert_eq!(s.claim_error(&id, &swapped), Error::InvalidProof);
 
-    let one = U256::from_u32(&s.env, 1);
-    assert_eq!(s.claim_error(&id, &c.nullifier.add(&one), &c.proof), Error::InvalidProof);
+    let with_nullifier = |nullifier| Claim { nullifier, ..c.clone() };
+    let next = with_nullifier(c.nullifier.add(&U256::from_u32(&s.env, 1)));
+    assert_eq!(s.claim_error(&id, &next), Error::InvalidProof);
 
     // Same field element, different integer: would let one email be used twice.
     let order = U256::from_be_bytes(&s.env, &Bytes::from_array(&s.env, &FIELD_ORDER));
-    assert_eq!(s.claim_error(&id, &c.nullifier.add(&order), &c.proof), Error::InvalidNullifier);
+    let same = with_nullifier(c.nullifier.add(&order));
+    assert_eq!(s.claim_error(&id, &same), Error::InvalidNullifier);
+}
+
+#[test]
+fn an_email_from_before_the_payment_does_not_release_it() {
+    let s = Setup::new();
+    let (mut payment, c) = s.load(FLIGHT);
+    s.accept_token(&payment.holder);
+    payment.email_by += 10;
+
+    s.at(c.sent_at + 1);
+    let late = s.client.create(&payment);
+    assert_eq!(s.claim_error(&late, &c), Error::EmailTooEarly);
+
+    s.at(c.sent_at);
+    payment.claim_by += 1;
+    let on_time = s.client.create(&payment);
+    s.claim(&on_time, &c);
+    assert_eq!(s.status(&on_time), Status::Paid);
+}
+
+#[test]
+fn an_email_sent_in_time_can_be_collected_later() {
+    let s = Setup::new();
+    let (payment, c) = s.load(FLIGHT);
+    s.accept_token(&payment.holder);
+    let missed = s.client.create(&Payment { email_by: c.sent_at, ..payment.clone() });
+    assert_eq!(s.claim_error(&missed, &c), Error::EmailTooLate);
+
+    let id = s.client.create(&payment);
+    s.at(payment.claim_by - 1);
+    s.claim(&id, &c);
+    assert_eq!(s.status(&id), Status::Paid);
+}
+
+#[test]
+fn the_date_of_an_email_cannot_be_changed() {
+    let s = Setup::new();
+    let (mut payment, c) = s.load(FLIGHT);
+    payment.email_by = u64::MAX;
+    payment.claim_by = u64::MAX;
+    let id = s.client.create(&payment);
+    let with_date = |date: &str| Claim { date: bytes(&s.env, date), ..c.clone() };
+    let other = with_date("Fri, 31 Dec 2027 00:00:00 +0000");
+    assert_eq!(s.claim_error(&id, &other), Error::InvalidProof);
+
+    // Zeros at the end would give the same signals as the genuine date.
+    let mut padded = c.date.clone();
+    padded.push_back(0);
+    let padded = Claim { date: padded, ..c.clone() };
+    for unreadable in [with_date(""), with_date("tomorrow"), with_date(&"1".repeat(63)), padded] {
+        assert_eq!(s.claim_error(&id, &unreadable), Error::InvalidDate);
+    }
+}
+
+#[test]
+fn dates_are_read_as_written() {
+    for source in [FLIGHT, CONCERT] {
+        let v = json(source);
+        assert_eq!(date::parse(text(&v["date"]).as_bytes()), v["sentAt"].as_u64());
+    }
+    let readable = [
+        ("Thu, 1 Jan 1970 00:00:00 +0000", 0),
+        ("Tue, 29 Feb 2000 23:59:60 GMT", 951_868_800),
+        ("23 Dec 2026 20:20 -0500", 1_798_075_200),
+        ("Thu, 24 Dec 2026 06:50:05 +0530 (IST)", 1_798_075_205),
+        ("Thu, 24 Dec 2026 01:20:05 +0000 (Coordinated Universal Time)", 1_798_075_205),
+        ("Mon, 1 Mar 2100 00:00:00 UT", 4_107_542_400),
+    ];
+    for (text, expected) in readable {
+        assert_eq!(date::parse(text.as_bytes()), Some(expected), "{text}");
+    }
+    for text in [
+        "",
+        "Wed, 23 Dec 2026",
+        "Wed, 23 Dec 2026 20:20:05",
+        "Wed, 23 dec 2026 20:20:05 +0000",
+        "Wed, 23 Dec 26 20:20:05 +0000",
+        "Mon, 29 Feb 2100 00:00:00 +0000",
+        "Wed, 31 Nov 2026 00:00:00 +0000",
+        "Wed, 0 Dec 2026 00:00:00 +0000",
+        "Wed, 23 Dec 2026 24:00:00 +0000",
+        "Wed, 23 Dec 2026 20:60:00 +0000",
+        "Wed, 23 Dec 2026 20:20:05:01 +0000",
+        "Wed, 23 Dec 2026 20:20:05 0000",
+        "Wed, 23 Dec 2026 20:20:05 +1500",
+        "Wed, 23 Dec 2026 20:20:05 EST",
+        "Wed, 23 Dec 2026 20:20:05 +0000 2027",
+        "Wed, 23 Dec 2026 20:20:05 +0000 (open",
+        "Wed,  23 Dec 2026 20:20:05 +0000",
+        "Wed, 23 Dec 1969 20:20:05 +0000",
+        "Thu, 1 Jan 1970 00:00:00 +0001",
+    ] {
+        assert_eq!(date::parse(text.as_bytes()), None, "{text}");
+    }
 }

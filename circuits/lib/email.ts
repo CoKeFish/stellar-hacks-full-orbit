@@ -8,6 +8,7 @@ const MAX_HEADER = 1024
 export const MAX_SUBJECT = 124
 const MAX_FROM = 186
 export const MAX_ADDRESS = 93
+const MAX_DATE = 62
 const LIMB_BITS = 121n
 const LIMBS = 17
 
@@ -23,6 +24,9 @@ export type SignedEmail = {
   recipient: string
   /** Exactly as signed. Use `decodeWords` to show it. */
   subject: string
+  /** The Date header, exactly as signed, and the moment it names in seconds. */
+  date: string
+  sentAt: number
   /** Where the sender publishes its key: `<selector>._domainkey.<domain>`. */
   keyName: string
   modulus: bigint
@@ -98,6 +102,35 @@ function splitFrom(value: string) {
   return { angled, start, address, name: angled ? value.slice(0, start - 1).trim().replace(/^"(.*)"$/, '$1') : '' }
 }
 
+const HOST = '(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*[a-z0-9]'
+const KEY_NAME = new RegExp(`^([a-z0-9_-]+(?:\\.[a-z0-9_-]+)*)\\._domainkey\\.(${HOST})$`, 'i')
+
+/**
+ * Who controls a key name, or undefined if it is not a plain one. The part after
+ * the last `_domainkey` decides: a.com does not control
+ * `x._domainkey.a.com._domainkey.b.com`, b.com does.
+ */
+export function domainOf(keyName: string) {
+  const [, selector, domain] = keyName.match(KEY_NAME) ?? []
+  return selector && !/(^|\.)_domainkey(\.|$)/i.test(selector) ? domain.toLowerCase() : undefined
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** Reads a Date header as the contract does (date.rs), in seconds. */
+export function parseDate(text: string) {
+  const match = text.match(/^(?:.{3}, )?(\d{1,2}) ([A-Z][a-z]{2}) (\d{4}) (\d\d):(\d\d)(?::(\d\d))? (?:GMT|UTC?|([+-])(\d\d)(\d\d))(?: \(.*\))?$/)
+  if (!match || text.length > MAX_DATE) return undefined
+  const [day, year, hour, minute, second, hours, minutes] = [1, 3, 4, 5, 6, 8, 9].map(i => Number(match[i] ?? 0))
+  const month = MONTHS.indexOf(match[2])
+  const start = Date.UTC(year, month, day) / 1000
+  if (month < 0 || year < 1970 || new Date(start * 1000).getUTCDate() !== day || hour > 23 || minute > 59 || second > 60
+    || hours > 14 || minutes > 59) return undefined
+  const offset = (hours * 3600 + minutes * 60) * (match[7] === '-' ? -1 : 1)
+  const seconds = start + hour * 3600 + minute * 60 + second - offset
+  return seconds < 0 ? undefined : seconds
+}
+
 async function publishedKeys(keyName: string, lookup: Lookup) {
   const keys = []
   for (const record of await lookup(keyName)) {
@@ -139,6 +172,10 @@ export async function readEmail(raw: Uint8Array, lookup: Lookup): Promise<Signed
   for (const { field, tags } of signatures) {
     if (tags.a !== 'rsa-sha256' || !tags.c?.startsWith('relaxed') || !tags.d || !tags.s || !tags.h || !tags.b) continue
     const keyName = `${tags.s}._domainkey.${tags.d}`
+    if (domainOf(keyName) !== tags.d.toLowerCase()) {
+      problem = new EmailError('This email names its signer in a way that is not valid. Do not trust it.')
+      continue
+    }
     const names = tags.h.toLowerCase().split(':')
     const header = signedHeader(fields.filter(other => other !== field), field, names)
     const signature = fromBase64(tags.b)
@@ -172,10 +209,16 @@ export async function readEmail(raw: Uint8Array, lookup: Lookup): Promise<Signed
       if (!subject.value || subject.value.length > MAX_SUBJECT) {
         throw new EmailError(`The subject must have between 1 and ${MAX_SUBJECT} characters.`)
       }
+      const date = locate(header, 'date')
+      const sentAt = date && parseDate(date.value)
+      if (!date || sentAt === undefined) {
+        problem = new EmailError(`${tags.d} does not sign a date that we can read, so it cannot be proved when this email was sent.`)
+        continue
+      }
       const to = fields.find(other => nameOf(other) === 'to')
       return {
         sender: address, senderName: name, recipient: to ? relaxed(to).slice(3) : '', subject: subject.value,
-        keyName, modulus, signature: toBigInt(signature), header,
+        date: date.value, sentAt, keyName, modulus, signature: toBigInt(signature), header,
       }
     }
   }
@@ -217,6 +260,7 @@ export function circuitInput(email: SignedEmail, claimant: bigint) {
 
   const subject = locate(email.header, 'subject')!
   const from = locate(email.header, 'from')!
+  const date = locate(email.header, 'date')!
   const { start, angled } = splitFrom(from.value)
   const decimal = (value: bigint | number) => value.toString()
   return {
@@ -231,18 +275,20 @@ export function circuitInput(email: SignedEmail, claimant: bigint) {
     addressStart: decimal(start),
     addressLength: decimal(email.sender.length),
     addressAngled: decimal(Number(angled)),
+    dateIndex: decimal(date.index),
+    dateLength: decimal(date.value.length),
     claimant: decimal(claimant),
   }
 }
 
 /** Signs a new email. Only for simulated senders in demos and tests. */
 export async function signEmail(mail: {
-  from: string, to: string, subject: string, body: string, keyName: string, key: CryptoKey, extra?: string[],
+  from: string, to: string, subject: string, body: string, keyName: string, key: CryptoKey, date?: string, extra?: string[],
 }) {
   const [selector, domain] = mail.keyName.split('._domainkey.')
   const body = mail.body.replace(/\r?\n/g, '\r\n').replace(/(\r\n)*$/, '\r\n')
   const fields = [
-    `From: ${mail.from}`, `To: ${mail.to}`, `Subject: ${mail.subject}`, `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
+    `From: ${mail.from}`, `To: ${mail.to}`, `Subject: ${mail.subject}`, `Date: ${mail.date ?? new Date().toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${crypto.randomUUID()}@${domain}>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', ...(mail.extra ?? []),
   ]
   const names = ['from', 'to', 'subject', 'date', 'message-id']

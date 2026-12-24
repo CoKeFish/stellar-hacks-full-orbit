@@ -1,6 +1,6 @@
 import { emailDrop, formatAmount, formatDate, get, message, parseAmount, remember, shortKey, showAddress } from './dom'
 import { decodeWords, domainOf, isSimulated, keyHash, MAX_SUBJECT, readEmail, signsForItself, simulateEmail, SIMULATED_SUBJECT, type SignedEmail } from './mail'
-import { createPayment, freighter, isAddress, testWallet, type Wallet } from './stellar'
+import { createPayment, isAddress, testWallet, varial, type Wallet } from './stellar'
 
 // The payer's page: which email, who gets paid, one signature.
 const subject = get<HTMLInputElement>('#new-subject')
@@ -17,8 +17,10 @@ const day = (offset: number) => {
   date.setDate(date.getDate() + offset)
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-')
 }
+/** Days to collect after the last moment to send the email. */
+const DAYS_TO_CLAIM = 7
 /** The last second of the chosen day, where the payer is. */
-const expiry = () => deadline.value ? Math.floor(new Date(`${deadline.value}T23:59:59`).getTime() / 1000) : 0
+const emailBy = () => deadline.value ? Math.floor(new Date(`${deadline.value}T23:59:59`).getTime() / 1000) : 0
 
 export function openNew() {
   deadline.min = day(1)
@@ -47,9 +49,6 @@ function showEmail(next?: SignedEmail) {
     const encoded = next.subject !== decodeWords(next.subject)
     subject.value = decodeWords(next.subject)
     subject.readOnly = encoded
-    get('#new-subject-hint').textContent = encoded
-      ? 'This subject has accents or symbols, so the payment needs exactly this one.'
-      : 'Write it exactly as it will arrive. For example, change the order number.'
   }
   update()
 }
@@ -73,9 +72,13 @@ get('#other-email').addEventListener('click', () => {
 function update() {
   const units = parseAmount(amount.value)
   const sentence = get('#summary')
-  sentence.hidden = !email || !units || !expiry()
+  sentence.hidden = !email || !units || !emailBy()
   if (email) {
-    sentence.textContent = `If ${email.sender} sends “${subject.value.trim()}” by ${formatDate(expiry())}, ${formatAmount(units)} XLM go to ${isAddress(holder.value.trim()) ? shortKey(holder.value.trim()) : 'that address'}. If not, you get them back.`
+    get('#new-subject-hint').textContent = (subject.readOnly
+      ? 'This subject has accents or symbols, so the payment needs exactly this one.'
+      : 'Write it exactly as it will arrive.')
+      + (/\d/.test(subject.value) ? '' : ' Better with a reference that only this payment has, such as an invoice number. Any email from this sender with the same subject can release it.')
+    sentence.textContent = `If ${email.sender} sends “${subject.value.trim()}” by the end of ${formatDate(emailBy())}, ${formatAmount(units)} XLM go to ${isAddress(holder.value.trim()) ? shortKey(holder.value.trim()) : 'that address'}. If not, you can take them back from ${formatDate(emailBy() + DAYS_TO_CLAIM * 86400)}.`
   }
   get('#deposit span').textContent = units ? `Deposit ${formatAmount(units)} XLM` : 'Deposit'
 }
@@ -107,7 +110,7 @@ function validate() {
             : subject.value.trim().length > MAX_SUBJECT ? `The subject can have up to ${MAX_SUBJECT} characters.` : ''],
     [holder, '#holder-error', isAddress(holder.value.trim()) ? '' : 'Write a Stellar address. It starts with G and has 56 characters.'],
     [amount, '#amount-error', parseAmount(amount.value) ? '' : 'Write an amount above zero.'],
-    [deadline, '#deadline-error', expiry() * 1000 > Date.now() ? '' : 'Choose a future date.'],
+    [deadline, '#deadline-error', emailBy() * 1000 > Date.now() ? '' : 'Choose a future date.'],
   ]
   for (const [field, output, text] of checks) {
     get(output).textContent = text
@@ -143,7 +146,7 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     const latin = (value: string) => Uint8Array.from(value, char => char.charCodeAt(0))
     const { id, transaction } = await createPayment({
       holder: holder.value.trim(), amount: units, sender: latin(email.sender), key_name: email.keyName,
-      sender_key_hash: keyHash(email.modulus), subject: latin(text), expires_at: BigInt(expiry()),
+      sender_key_hash: keyHash(email.modulus), subject: latin(text), email_by: BigInt(emailBy()), claim_by: BigInt(emailBy() + DAYS_TO_CLAIM * 86400),
     }, wallet)
     remember({ id, title: `${formatAmount(units)} XLM for “${decodeWords(text)}”`, transaction })
     showEmail()
@@ -153,10 +156,10 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     message(result, 'warning', 'The payment was not created',
       /balance|#10\)/i.test(text) ? 'The wallet does not have enough XLM. Lower the amount and try again.'
         : /already|#2\)/i.test(text) ? 'You already promised exactly this payment. Change the amount or the date to make another.'
-          : reason instanceof Error && /Freighter/.test(text) ? reason.message
+          : reason instanceof Error && /Varial/.test(text) ? reason.message
             : 'Stellar Testnet did not accept it. No money moved. Try again.')
   }
   busy()
 }
 get('#use-test').addEventListener('click', () => pay(testWallet, 'Depositing…'))
-get('#use-freighter').addEventListener('click', () => pay(freighter, 'Confirm in Freighter…'))
+get('#use-varial').addEventListener('click', () => pay(varial, 'Confirm in Varial…'))

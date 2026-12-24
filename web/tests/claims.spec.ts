@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { createSign, generateKeyPairSync } from 'node:crypto'
 import { samples } from '../samples'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
 
@@ -35,7 +36,7 @@ const eml = (raw: string) => ({ name: 'mail.eml', mimeType: 'message/rfc822', bu
 
 test('the product is independent of the example senders and subjects', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('h1')).toHaveText('Payments by signed email')
+  await expect(page.locator('h1')).toHaveText('Approve payments by email')
   await expect(page.getByRole('link', { name: 'Promise a payment' })).toBeInViewport({ ratio: 1 })
   for (const sample of Object.values(samples)) {
     await expect(page.locator('body')).not.toContainText(sample.sender, { useInnerText: true })
@@ -71,7 +72,7 @@ test('a failed lookup can be retried, and a mismatched or unpaid operation never
   if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 568 })
   let tries = 0
   const bad = operations(samples.flight)
-  bad._embedded.records[0].parameters[4].value = samples.concert.parameters[4]
+  bad._embedded.records[0].parameters[5].value = samples.concert.parameters[5]
   const unpaid = operations(samples.flight)
   unpaid._embedded.records[0].asset_balance_changes = []
   await page.route(horizon, route => ++tries === 1
@@ -124,7 +125,7 @@ test('a payer learns what is missing, then what will happen', async ({ page }) =
 
   await page.locator('#simulate-sender').click()
   await expect(page.locator('#new-signer')).toHaveText('Simulated sender, to try the app')
-  await page.locator('#new-subject').fill('Order 1 está listo')
+  await page.locator('#new-subject').fill('Approved: diseño 1')
   await page.locator('#holder').fill('GABC')
   await page.locator('#amount').fill('0')
   await page.locator('#deposit').click()
@@ -132,12 +133,15 @@ test('a payer learns what is missing, then what will happen', async ({ page }) =
   await expect(page.locator('#amount-error')).toContainText('above zero')
   await expect(page.locator('#new-subject')).toBeFocused()
 
-  await page.locator('#new-subject').fill('Order 1 is ready')
+  await page.locator('#new-subject').fill('Approved')
+  await expect(page.locator('#new-subject-hint')).toContainText('Better with a reference')
+  await page.locator('#new-subject').fill('Approved: invoice 1')
+  await expect(page.locator('#new-subject-hint')).not.toContainText('reference')
   await page.locator('#holder').fill(HOLDER)
   await page.locator('#amount').fill('12.5')
   await page.locator('#deadline').fill('2099-01-31')
   await expect(page.locator('#summary')).toHaveText(
-    `If updates@parcels.example sends “Order 1 is ready” by January 31, 2099, 12.5 XLM go to ${HOLDER.slice(0, 5)}…${HOLDER.slice(-5)}. If not, you get them back.`)
+    `If dana@studio.example sends “Approved: invoice 1” by the end of January 31, 2099, 12.5 XLM go to ${HOLDER.slice(0, 5)}…${HOLDER.slice(-5)}. If not, you can take them back from February 7, 2099.`)
   await page.getByRole('button', { name: 'Deposit 12.5 XLM' }).click()
   await expect(page.locator('#wallets')).toBeVisible()
   await expect(page.locator('.error:not(:empty)')).toHaveCount(0)
@@ -166,6 +170,34 @@ test('an email is checked on the device, and a changed one is refused with the r
   await expect(page.locator('#new-subject')).toHaveValue(samples.flight.subject)
   await expect(page.locator('#email-error')).toBeEmpty()
   expect(requests).toEqual([])
+})
+
+test('a domain made to look like another one is refused', async ({ page }) => {
+  // The key is the attacker's: they control everything under attacker.net.
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const published = publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+  await page.route(/dns\.google|cloudflare-dns/, route => route.fulfill({ json: { Answer: [{ type: 16, data: `"p=${published}"` }] } }))
+  const forged = (tags: string) => {
+    const headers = 'from:Big Company <pay@big-company.com>\r\nsubject:Approved: invoice 1\r\ndate:Wed, 23 Dec 2026 20:20:05 +0000\r\n'
+    const signature = `v=1; a=rsa-sha256; c=relaxed/relaxed; ${tags}; h=from:subject:date; bh=AAAA; b=`
+    const b = createSign('RSA-SHA256').update(`${headers}dkim-signature:${signature}`).sign(privateKey, 'base64')
+    return eml(`DKIM-Signature: ${signature}${b}\r\n${headers}\r\nHi`)
+  }
+  await page.goto('/#/new')
+  await expect(page.locator('#new')).toBeVisible()
+  for (const tags of [
+    'd=big-company.com._domainkey.attacker.net; s=s1',
+    'd=big-company.com._DOMAINKEY.attacker.net; s=s1',
+    'd=attacker.net; s=s1._domainkey.big-company.com',
+  ]) {
+    await page.locator('#sample-file').setInputFiles(forged(tags))
+    await expect(page.locator('#email-error'), tags).toContainText('Do not trust it')
+    await expect(page.locator('#with-email')).toBeHidden()
+  }
+  // The same key under its real domain is accepted, with a warning.
+  await page.locator('#sample-file').setInputFiles(forged('d=attacker.net; s=s1'))
+  await expect(page.locator('#new-signer')).toContainText('Signed by attacker.net, a different domain')
+  await expect(page.locator('#new-signer')).toHaveAttribute('data-state', 'warning')
 })
 
 test('a broken payment link says what to do', async ({ page }) => {

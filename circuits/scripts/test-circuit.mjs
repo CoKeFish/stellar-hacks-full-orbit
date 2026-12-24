@@ -15,11 +15,12 @@ const signed = async (mail) => readEmail(bytes(await signEmail({
   from: 'Sender <info@sender.example>', to: 'me@mail.example', subject: 'Order 4821 is delayed', body: 'Hi', keyName, key: privateKey, ...mail,
 })), async () => [record]);
 
-/** Public signals the circuit computes: key hash, nullifier, subject x4, sender x3. */
+/** Public signals the circuit computes: key hash, nullifier, subject x4,
+ *  sender x3, date x2. */
 async function outputs(input) {
   const wtns = { type: 'mem' };
   await snarkjs.wtns.calculate(input, WASM, wtns);
-  return (await snarkjs.wtns.exportJson(wtns)).slice(1, 10);
+  return (await snarkjs.wtns.exportJson(wtns)).slice(1, 12);
 }
 const packed = (text, chunks) => Array.from({ length: chunks }, (_, i) =>
   [...bytes(text.slice(31 * i, 31 * i + 31))].reduceRight((all, byte) => all * 256n + BigInt(byte), 0n));
@@ -30,9 +31,11 @@ const accepted = {
   concert: await readEmail(emailOf('concert'), lookup),
   'bare address': await signed({ from: 'info@sender.example' }),
   'address inside the display name': await signed({ from: '"Bank <info@bank.example>" <eve@sender.example>' }),
+  'longest date': await signed({ date: `Wed, 23 Dec 2026 20:20:05 -0500 (${'x'.repeat(28)})` }),
   'longest subject': await signed({ subject: 'x'.repeat(124) }),
 };
 assert.equal(accepted.flight.subject, CASES.flight.subject);
+assert.equal(accepted['longest date'].sentAt, Date.UTC(2026, 11, 24, 1, 20, 5) / 1000);
 assert.equal(accepted['address inside the display name'].sender, 'eve@sender.example');
 
 // The official zkEmail helpers must agree with ours on the same email.
@@ -63,6 +66,9 @@ const patch = (offset, char) => input.emailHeader.map((byte, i) => (i === offset
 const bad = {
   'altered subject': { emailHeader: patch(Number(input.subjectIndex) + 8 + accepted.flight.subject.indexOf('123'), '9') },
   'altered sender': { emailHeader: patch(Number(input.fromIndex) + 5 + Number(input.addressStart), 'b') },
+  'altered date': { emailHeader: patch(Number(input.dateIndex) + 5 + accepted.flight.date.indexOf('20'), '3') },
+  'date read from the subject': { dateIndex: input.subjectIndex, dateLength: input.subjectLength },
+  'truncated date': { dateLength: add(input.dateLength, -1) },
   'altered signature': { signature: ['1', ...input.signature.slice(1)] },
   'truncated subject': { subjectLength: add(input.subjectLength, -1) },
   'subject running into the next header': { subjectLength: add(input.subjectLength, 1) },
@@ -76,7 +82,8 @@ await Promise.all([
   ...Object.entries(accepted).map(async ([name, email]) => {
     const signals = (await outputs(circuitInput(email, 42n))).map(BigInt);
     assert.deepEqual(signals.slice(2, 6), packed(email.subject, 4), name);
-    assert.deepEqual(signals.slice(6), packed(email.sender, 3), name);
+    assert.deepEqual(signals.slice(6, 9), packed(email.sender, 3), name);
+    assert.deepEqual(signals.slice(9), packed(email.date, 2), name);
     console.log(`ok   ${name} accepted`);
   }),
   ...Object.entries(bad).map(async ([name, change]) => {

@@ -16,11 +16,11 @@ Delegated choice for the demo. HTML, CSS and TypeScript with Vite let a judge ru
 - **Receiver:** has a link and, one day, an email. May have no wallet, no XLM and no idea of what a proof is.
 - **Hackathon judge:** plays both roles alone in one browser with a simulated sender.
 
-The sender of the email is not a user. They do nothing new.
+The sender of the email approves the payment by writing it. They need no wallet, no account and nothing to install.
 
 ## Product Purpose
 
-We Regret is a general-purpose engine for conditional payments on Stellar. A payment names the sender and the exact subject of the email that releases it. The recipient and message body stay off the ledger.
+We Regret lets an email approve a payment. It is a general-purpose engine for conditional payments on Stellar. A payment names the sender and the exact subject of the email that releases it. The recipient and message body stay off the ledger.
 
 ## Positioning
 
@@ -32,7 +32,7 @@ The payer can work from any device. The receiver needs a computer to download th
 
 ## Capabilities and Constraints
 
-The browser reads the email, checks the signature against DNS, makes the proof and sends the claim from a throwaway testnet account. The first proof downloads 241 MB. Only the sender and the subject are proved. Everything runs on testnet.
+The browser reads the email, checks the signature against DNS, makes the proof and sends the claim from a throwaway testnet account. The first proof downloads 243 MB. Only the sender, the subject and the date are proved. The email must be sent after the deposit. Everything runs on testnet.
 
 ## Brand Commitments
 

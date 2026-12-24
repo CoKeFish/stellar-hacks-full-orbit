@@ -2,13 +2,15 @@
 //! We Regret: payments released by a signed email.
 //!
 //! A payer promises a payment: who gets it, how much, and which email releases
-//! it (the sender's address, the hash of the DKIM key that signs for it, and the
-//! exact Subject). The money moves into the contract at that moment. To get
-//! paid, the holder proves in zero knowledge that such an email exists. If
-//! nobody does before the deadline, the money goes back to the payer.
+//! it (the sender's address, the hash of the DKIM key that signs for it, the
+//! exact Subject and the last moment to send it). The money moves into the
+//! contract at that moment. To get paid, the holder proves in zero knowledge
+//! that such an email was sent after the promise. If nobody does in time, the
+//! money goes back to the payer.
 //!
 //! There is no admin: nobody can change a payment or move its money elsewhere.
 
+mod date;
 mod groth16;
 #[cfg(test)]
 mod test;
@@ -24,6 +26,7 @@ pub use groth16::{Proof, VerifyingKey};
 const CHUNK_LEN: u32 = 31;
 const SUBJECT_CHUNKS: u32 = 4;
 const SENDER_CHUNKS: u32 = 3;
+const DATE_CHUNKS: u32 = 2;
 
 /// Order of the BN254 scalar field, big endian.
 const FIELD_ORDER: [u8; 32] = [
@@ -48,6 +51,11 @@ pub enum Error {
     InvalidNullifier = 10,
     EmailAlreadyUsed = 11,
     InvalidProof = 12,
+    /// Not a date that the contract can read.
+    InvalidDate = 13,
+    /// Sent before the payment was promised.
+    EmailTooEarly = 14,
+    EmailTooLate = 15,
 }
 
 #[contracttype]
@@ -66,8 +74,11 @@ pub struct Payment {
     pub sender_key_hash: U256,
     /// The whole Subject, byte for byte.
     pub subject: Bytes,
-    /// Ledger time in seconds. Claims end and refunds start at this moment.
-    pub expires_at: u64,
+    /// The email must be sent before this moment. Ledger time in seconds.
+    pub email_by: u64,
+    /// Claims end and refunds start at this moment. The time in between lets the
+    /// holder collect with an email that arrived at the last minute.
+    pub claim_by: u64,
 }
 
 #[contracttype]
@@ -83,6 +94,7 @@ pub enum Status {
 #[derive(Clone)]
 pub struct Record {
     pub payment: Payment,
+    pub created_at: u64,
     pub status: Status,
 }
 
@@ -131,14 +143,14 @@ impl WeRegret {
     }
 
     /// Promises a payment, moves its money into the contract and returns its
-    /// id. Anyone can be a payer. Only the payer can promise their own money, so
-    /// a holder cannot set up a payment for an email that has already arrived.
+    /// id. Anyone can be a payer, but only of their own money.
     pub fn create(env: Env, payment: Payment) -> Result<BytesN<32>, Error> {
         payment.payer.require_auth();
         if payment.amount <= 0 {
             return Err(Error::InvalidAmount);
         }
-        if payment.expires_at <= env.ledger().timestamp() {
+        let created_at = env.ledger().timestamp();
+        if payment.email_by <= created_at || payment.claim_by < payment.email_by {
             return Err(Error::InvalidExpiry);
         }
         if payment.sender.is_empty() || payment.sender.len() > CHUNK_LEN * SENDER_CHUNKS {
@@ -153,7 +165,7 @@ impl WeRegret {
         if env.storage().persistent().has(&key) {
             return Err(Error::AlreadyExists);
         }
-        let record = Record { payment, status: Status::Open };
+        let record = Record { payment, created_at, status: Status::Open };
         env.storage().persistent().set(&key, &record);
         let Payment { payer, holder, token, amount, .. } = record.payment;
         TokenClient::new(&env, &token).transfer(&payer, env.current_contract_address(), &amount);
@@ -163,27 +175,44 @@ impl WeRegret {
 
     /// Pays the holder. Anyone may submit the proof: it only ever benefits the
     /// holder it was made for.
-    pub fn claim(env: Env, id: BytesN<32>, nullifier: U256, proof: Proof) -> Result<(), Error> {
-        let payment = load_open(&env, &id)?;
-        if env.ledger().timestamp() >= payment.expires_at {
+    ///
+    /// `date` is the email's Date header, byte for byte.
+    pub fn claim(
+        env: Env,
+        id: BytesN<32>,
+        nullifier: U256,
+        date: Bytes,
+        proof: Proof,
+    ) -> Result<(), Error> {
+        let record = load_open(&env, &id)?;
+        let payment = &record.payment;
+        if env.ledger().timestamp() >= payment.claim_by {
             return Err(Error::Expired);
         }
         // Without this, `nullifier + order` would pass as a different email.
         if nullifier >= U256::from_be_bytes(&env, &Bytes::from_array(&env, &FIELD_ORDER)) {
             return Err(Error::InvalidNullifier);
         }
+        let sent_at = read_date(&date)?;
+        if sent_at < record.created_at {
+            return Err(Error::EmailTooEarly);
+        }
+        if sent_at >= payment.email_by {
+            return Err(Error::EmailTooLate);
+        }
         let used = DataKey::UsedEmail(payment.payer.clone(), nullifier.clone());
         if env.storage().persistent().has(&used) {
             return Err(Error::EmailAlreadyUsed);
         }
 
-        // The contract builds every public signal itself except the nullifier,
-        // in the order the circuit declares them.
+        // The contract builds every public signal itself, in the order the
+        // circuit declares them. Only the nullifier and the date come from outside.
         let mut public = Vec::new(&env);
         public.push_back(Bn254Fr::from_u256(payment.sender_key_hash.clone()));
         public.push_back(Bn254Fr::from_u256(nullifier));
         push_text(&env, &payment.subject, SUBJECT_CHUNKS, &mut public);
         push_text(&env, &payment.sender, SENDER_CHUNKS, &mut public);
+        push_text(&env, &date, DATE_CHUNKS, &mut public);
         public.push_back(claimant_signal(&env, &payment.holder));
 
         let vk: VerifyingKey = env.storage().instance().get(&DataKey::VerifyingKey).unwrap();
@@ -193,19 +222,19 @@ impl WeRegret {
 
         env.storage().persistent().set(&used, &id);
         let holder = payment.holder.clone();
-        settle(&env, &id, payment, Status::Paid, &holder);
+        settle(&env, &id, record, Status::Paid, &holder);
         Claimed { id }.publish(&env);
         Ok(())
     }
 
     /// Returns an expired payment to the payer. Anyone may call it.
     pub fn refund(env: Env, id: BytesN<32>) -> Result<(), Error> {
-        let payment = load_open(&env, &id)?;
-        if env.ledger().timestamp() < payment.expires_at {
+        let record = load_open(&env, &id)?;
+        if env.ledger().timestamp() < record.payment.claim_by {
             return Err(Error::NotExpired);
         }
-        let payer = payment.payer.clone();
-        settle(&env, &id, payment, Status::Refunded, &payer);
+        let payer = record.payment.payer.clone();
+        settle(&env, &id, record, Status::Refunded, &payer);
         Refunded { id }.publish(&env);
         Ok(())
     }
@@ -219,21 +248,28 @@ fn load(env: &Env, id: &BytesN<32>) -> Result<Record, Error> {
     env.storage().persistent().get(&DataKey::Payment(id.clone())).ok_or(Error::NotFound)
 }
 
-fn load_open(env: &Env, id: &BytesN<32>) -> Result<Payment, Error> {
+fn load_open(env: &Env, id: &BytesN<32>) -> Result<Record, Error> {
     let record = load(env, id)?;
     if record.status != Status::Open {
         return Err(Error::Closed);
     }
-    Ok(record.payment)
+    Ok(record)
 }
 
 /// Closes a payment and sends its money. The status changes first, so the money
 /// can only leave once.
-fn settle(env: &Env, id: &BytesN<32>, payment: Payment, status: Status, to: &Address) {
-    let token = TokenClient::new(env, &payment.token);
-    let amount = payment.amount;
-    env.storage().persistent().set(&DataKey::Payment(id.clone()), &Record { payment, status });
-    token.transfer(&env.current_contract_address(), to, &amount);
+fn settle(env: &Env, id: &BytesN<32>, mut record: Record, status: Status, to: &Address) {
+    record.status = status;
+    env.storage().persistent().set(&DataKey::Payment(id.clone()), &record);
+    let Payment { token, amount, .. } = record.payment;
+    TokenClient::new(env, &token).transfer(&env.current_contract_address(), to, &amount);
+}
+
+fn read_date(date: &Bytes) -> Result<u64, Error> {
+    let mut text = [0u8; date::MAX_LEN];
+    let text = text.get_mut(..date.len() as usize).ok_or(Error::InvalidDate)?;
+    date.copy_into_slice(text);
+    date::parse(text).ok_or(Error::InvalidDate)
 }
 
 /// Same packing as the circuit's `PackBytes`: 31 bytes per signal, little endian.

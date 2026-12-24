@@ -15,6 +15,11 @@ export function showAddress(target: HTMLElement, address: string) {
 export const formatDate = (seconds: number | bigint) =>
   new Date(Number(seconds) * 1000).toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' })
 
+/** With the hour and the time zone, for the moments that decide a payment. */
+export const formatMoment = (seconds: number | bigint) => new Date(Number(seconds) * 1000).toLocaleString('en',
+  { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+  .replace(/ /g, '\u00a0').replace('-', '\u2011') // in one piece
+
 /** XLM and its smallest unit, without floating point. */
 export function parseAmount(text: string) {
   const match = text.trim().match(/^(\d{1,12})(?:\.(\d{1,7}))?$/)

@@ -29,6 +29,7 @@ function sample(kind: keyof typeof deployment.claims, claim: typeof flight) {
     nativeToScVal('claim', { type: 'symbol' }),
     nativeToScVal(Buffer.from(id, 'hex')),
     nativeToScVal(claim.nullifier, { type: 'u256' }),
+    nativeToScVal(Buffer.from(claim.date)),
     nativeToScVal(proof, { type: { a: ['symbol'], b: ['symbol'], c: ['symbol'] } }),
   ].map(value => value.toXDR('base64'))
 

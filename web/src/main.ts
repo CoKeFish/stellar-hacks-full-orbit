@@ -7,7 +7,7 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('.contract-link'
 }
 
 type Heading = [title: string, intro: string]
-const HOME: Heading = ['', 'Choose an email that releases a payment. When it arrives, the receiver gets paid. Nobody has to approve it.']
+const HOME: Heading = ['', 'Deposit once and choose the email that releases the money. Whoever sends it needs no wallet and no account.']
 const BROKEN: Heading = ['Payment not found', 'Check that the link is complete, or ask the payer to copy it again.']
 const OFFLINE: Heading = ['No answer from Stellar', 'Check your connection and reload the page.']
 
@@ -53,7 +53,7 @@ async function route(event?: Event) {
     if (name) title.textContent = name
     else title.innerHTML = home
     get('#intro').textContent = intro
-    document.title = name ? `${name} · We Regret` : 'We Regret · Payments by signed email'
+    document.title = name ? `${name} · We Regret` : 'We Regret · Approve payments by email'
   }
   get('#loading').hidden = false
   get('#back').hidden = !view

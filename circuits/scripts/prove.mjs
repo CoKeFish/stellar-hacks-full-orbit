@@ -25,8 +25,8 @@ for (const name of only.length ? only : Object.keys(CASES)) {
   if (!(await snarkjs.groth16.verify(vk, publicSignals, proof))) throw new Error('proof does not verify');
 
   const [senderKeyHash, nullifier] = publicSignals;
-  const { sender, subject, keyName } = email;
-  save(`${name}.claim.json`, { claimant, sender, subject, keyName, senderKeyHash, nullifier, proof: encodeProof(proof) });
+  const { sender, subject, date, sentAt, keyName } = email;
+  save(`${name}.claim.json`, { claimant, sender, subject, date, sentAt, keyName, senderKeyHash, nullifier, proof: encodeProof(proof) });
   console.log(`${name}: header ${email.header.length} bytes, proved in ${seconds}s`);
 }
 process.exit(0); // snarkjs keeps its worker threads alive

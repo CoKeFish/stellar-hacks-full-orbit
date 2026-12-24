@@ -97,12 +97,12 @@ template SenderAddress(maxValue, maxAddress) {
 }
 
 /// "The holder of this DKIM key signed an email from this address with this
-/// Subject, and this claimant is the one presenting it." Nothing else about the
-/// email is revealed.
+/// Subject on this date, and this claimant is the one presenting it." Nothing
+/// else about the email is revealed.
 ///
 /// Public signals, in order: senderKeyHash, nullifier, subject chunks, sender
-/// chunks, claimant.
-template SubjectProof(maxHeader, maxSubject, maxFrom, maxAddress, n, k) {
+/// chunks, date chunks, claimant.
+template SubjectProof(maxHeader, maxSubject, maxFrom, maxAddress, maxDate, n, k) {
     signal input emailHeader[maxHeader];
     signal input emailHeaderLength;
     signal input pubkey[k];
@@ -114,12 +114,15 @@ template SubjectProof(maxHeader, maxSubject, maxFrom, maxAddress, n, k) {
     signal input addressStart;
     signal input addressLength;
     signal input addressAngled;
+    signal input dateIndex;
+    signal input dateLength;
     signal input claimant;
 
     signal output senderKeyHash;
     signal output nullifier;
     signal output subject[computeIntChunkLength(maxSubject)];
     signal output sender[computeIntChunkLength(maxAddress)];
+    signal output date[computeIntChunkLength(maxDate)];
 
     // Header only: the body is neither read nor checked.
     component email = EmailVerifier(maxHeader, 64, n, k, 1, 0, 0, 0);
@@ -140,9 +143,13 @@ template SubjectProof(maxHeader, maxSubject, maxFrom, maxAddress, n, k) {
     signal address[maxAddress] <== SenderAddress(maxFrom, maxAddress)(fromValue, addressStart, addressLength, addressAngled);
     sender <== PackBytes(maxAddress)(address);
 
+    var DATE[7] = [13, 10, 100, 97, 116, 101, 58]; // \r\ndate:
+    signal dateValue[maxDate] <== HeaderValue(maxHeader, maxDate, DATE, 7)(emailHeader, dateIndex, dateLength);
+    date <== PackBytes(maxDate)(dateValue);
+
     // Binds the proof to one claimant, so a copied proof is useless to others.
     signal claimantSquare <== claimant * claimant;
 }
 
-// The sizes are repeated in lib/email.mjs and the contract.
-component main { public [claimant] } = SubjectProof(1024, 124, 186, 93, 121, 17);
+// The sizes are repeated in lib/email.ts and the contract.
+component main { public [claimant] } = SubjectProof(1024, 124, 186, 93, 62, 121, 17);
