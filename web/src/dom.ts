@@ -74,7 +74,7 @@ export function emailDrop(button: HTMLButtonElement, input: HTMLInputElement, on
 
 /** What this browser remembers: links to its payments and their receipts. */
 type Remembered = { id: string, title: string, transaction?: string }
-const STORE = 'we-regret:payments'
+const STORE = 'postpaid:payments'
 export const remembered = (): Remembered[] => JSON.parse(localStorage.getItem(STORE) ?? '[]')
 export function remember(entry: Remembered) {
   const others = remembered().filter(other => other.id !== entry.id)

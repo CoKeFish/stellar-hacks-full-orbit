@@ -1,5 +1,5 @@
 #![no_std]
-//! We Regret: payments released by a signed email.
+//! Postpaid: payments released by a signed email.
 //!
 //! A payer promises a payment: who gets it, how much, and which email releases
 //! it (the sender's address, the hash of the DKIM key that signs for it, the
@@ -134,10 +134,10 @@ pub struct Refunded {
 }
 
 #[contract]
-pub struct WeRegret;
+pub struct Postpaid;
 
 #[contractimpl]
-impl WeRegret {
+impl Postpaid {
     pub fn __constructor(env: Env, verifying_key: VerifyingKey) {
         env.storage().instance().set(&DataKey::VerifyingKey, &verifying_key);
     }

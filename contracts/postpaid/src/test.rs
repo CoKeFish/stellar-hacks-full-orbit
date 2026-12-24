@@ -10,7 +10,7 @@ use soroban_sdk::{
 };
 use std::rc::Rc;
 
-use crate::{Error, FIELD_ORDER, date, Payment, Proof, Status, VerifyingKey, WeRegret, WeRegretClient};
+use crate::{Error, FIELD_ORDER, date, Payment, Proof, Status, VerifyingKey, Postpaid, PostpaidClient};
 
 // Real proofs, made from the emails in circuits/fixtures.
 const VK: &str = include_str!("../../../circuits/fixtures/verifying_key.json");
@@ -83,7 +83,7 @@ struct Claim {
 
 struct Setup {
     env: Env,
-    client: WeRegretClient<'static>,
+    client: PostpaidClient<'static>,
     token: TokenClient<'static>,
     payer: Address,
 }
@@ -104,7 +104,7 @@ impl Setup {
             delta: g2(&env, &v["delta"]),
             ic,
         };
-        let client = WeRegretClient::new(&env, &env.register(WeRegret, (vk,)));
+        let client = PostpaidClient::new(&env, &env.register(Postpaid, (vk,)));
         let asset = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
         let token = TokenClient::new(&env, &asset);
         let setup = Setup { payer: Address::generate(&env), token, client, env };

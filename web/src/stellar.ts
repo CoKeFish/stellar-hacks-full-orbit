@@ -123,10 +123,10 @@ async function browserAccount(name: string, store: string): Promise<Wallet> {
   const keypair = Keypair.fromSecret(secret)
   return { name, address: keypair.publicKey(), signTransaction: keypair }
 }
-export const testWallet = () => browserAccount('Test wallet', 'we-regret:test-wallet')
-export const hasTestWallet = () => localStorage.getItem('we-regret:test-wallet') !== null
+export const testWallet = () => browserAccount('Test wallet', 'postpaid:test-wallet')
+export const hasTestWallet = () => localStorage.getItem('postpaid:test-wallet') !== null
 /** Pays the network fee of claims and refunds, so nobody needs a wallet for them. */
-export const feeAccount = () => browserAccount('Fees', 'we-regret:fee-account')
+export const feeAccount = () => browserAccount('Fees', 'postpaid:fee-account')
 
 export async function varial(): Promise<Wallet> {
   const { isConnected, requestAccess, signTransaction } = (await import('@stellar/varial-sdk')).default

@@ -1,5 +1,5 @@
 ---
-name: We Regret
+name: Postpaid
 description: Conditional payments with signed email, presented on a sheet of stationery.
 colors:
   blue: "#194fbf"
@@ -65,7 +65,7 @@ components:
     padding: "32px"
 ---
 
-# Design System: We Regret
+# Design System: Postpaid
 
 ## Overview
 

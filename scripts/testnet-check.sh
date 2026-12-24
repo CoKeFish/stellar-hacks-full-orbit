@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export STELLAR_NETWORK=testnet
 FIX=circuits/fixtures
-WASM=contracts/target/wasm32v1-none/release/we_regret.wasm
+WASM=contracts/target/wasm32v1-none/release/postpaid.wasm
 HORIZON=https://horizon-testnet.stellar.org
 AMOUNT=500000000 # 50 test XLM
 REFUND_AFTER=70  # seconds: long enough for the checks that need it open

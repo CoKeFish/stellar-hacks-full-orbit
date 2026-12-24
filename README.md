@@ -1,4 +1,4 @@
-# We Regret
+# Postpaid
 
 *Approve a payment by sending an email.*
 
@@ -109,7 +109,7 @@ Two independent payers on the same contract, [`CA44EXFQ…`](https://stellar.exp
 
 - [zk-email-verify](https://github.com/zkemail/zk-email-verify) circuits and helpers (MIT).
 - [circomlib](https://github.com/iden3/circomlib) and [snarkjs](https://github.com/iden3/snarkjs) (GPL-3.0).
-- `contracts/we-regret/src/groth16.rs` follows the structure of Stellar's [Groth16 verifier example](https://github.com/stellar/soroban-examples/tree/main/groth16_verifier).
+- `contracts/postpaid/src/groth16.rs` follows the structure of Stellar's [Groth16 verifier example](https://github.com/stellar/soroban-examples/tree/main/groth16_verifier).
 - The web app uses the [Stellar JavaScript SDK](https://github.com/stellar/js-stellar-sdk) (Apache-2.0), [Varial SDK](https://github.com/stellar/freighter) (Apache-2.0), [poseidon-lite](https://github.com/vimwitch/poseidon-lite) (MIT), [Vite](https://github.com/vitejs/vite) (MIT), [Public Sans](https://github.com/uswds/public-sans) and [Source Serif 4](https://github.com/adobe-fonts/source-serif) (OFL-1.1). The sky illustration was generated for this demo with OpenAI ImageGen.
 
 ## Related work

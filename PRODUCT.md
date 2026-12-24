@@ -1,4 +1,4 @@
-# We Regret
+# Postpaid
 
 <!-- impeccable:product-schema 1 -->
 
@@ -20,7 +20,7 @@ The sender of the email approves the payment by writing it. They need no wallet,
 
 ## Product Purpose
 
-We Regret lets an email approve a payment. It is a general-purpose engine for conditional payments on Stellar. A payment names the sender and the exact subject of the email that releases it. The recipient and message body stay off the ledger.
+Postpaid lets an email approve a payment. It is a general-purpose engine for conditional payments on Stellar. A payment names the sender and the exact subject of the email that releases it. The recipient and message body stay off the ledger.
 
 ## Positioning
 
@@ -36,7 +36,7 @@ The browser reads the email, checks the signature against DNS, makes the proof a
 
 ## Brand Commitments
 
-We Regret takes its name from “We regret to inform you”. Use plain English for the hackathon audience and identify simulations clearly.
+The name joins *post*, the mail that approves, and *paid*, what happens next. Use plain English for the hackathon audience and identify simulations clearly.
 
 ## Evidence on Hand
 

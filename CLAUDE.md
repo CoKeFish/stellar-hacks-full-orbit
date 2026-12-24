@@ -8,8 +8,9 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 
 ## Estado
 
-- **Idea:** **We Regret** es un motor general de pagos condicionados a un correo firmado (zkEmail). Cada pago define el remitente y el asunto exigidos. El vuelo y el concierto son ejemplos.
+- **Idea:** **Postpaid** es un motor general de pagos condicionados a un correo firmado (zkEmail). Cada pago define el remitente y el asunto exigidos. El vuelo y el concierto son ejemplos.
 - **Funciona en testnet (2026-12-23):** quien paga elige un correo de muestra, firma una vez y recibe un enlace; quien cobra abre el enlace, suelta el correo y recibe el dinero sin billetera ni comisión. La prueba ZK se genera en su navegador. Solo vale un correo enviado después del depósito y antes del plazo; hay una semana más para cobrar y luego el dinero puede volver. La web abre con "aprueba un pago por correo". Identificadores en [deployments/testnet.json](deployments/testnet.json).
+- **Nombre:** se llamaba We Regret hasta el 2026-12-24. Con el nombre nuevo el contrato compila a otra huella (`f4bb2b4d…`) que la del desplegado (`b5c70d89…`): hay que volver a desplegar y publicar otro release antes de subir el cambio.
 - **Llave de prueba:** `build/circuit/subject_proof.zkey` y `web/public/prover/` corresponden al contrato desplegado y solo existen en el Mac. Volver a correr `setup.sh keys` crea otra y obliga a desplegar de nuevo.
 - **Archivos de la llave:** van en un release de GitHub llamado `prover-<8 primeras letras del contrato>`; `npm run prover` los baja. Con cada contrato nuevo hay que publicar otro. `web/Dockerfile` arma la demo.
 - **Web:** en `web/`, en inglés. Arranca con `cd web && npm ci && npm run dev`. `LIVE_TESTNET=1 npm test` recorre todo contra testnet.

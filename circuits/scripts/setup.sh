@@ -26,7 +26,7 @@ case "${1:-all}" in
   keys|all)
     snarkjs groth16 setup "$OUT/subject_proof.r1cs" "$PTAU" "$OUT/initial.zkey"
     snarkjs zkey contribute "$OUT/initial.zkey" "$OUT/subject_proof.zkey" \
-      --name="we-regret testnet" -e="$(head -c 64 /dev/urandom | base64 -w0)"
+      --name="postpaid testnet" -e="$(head -c 64 /dev/urandom | base64 -w0)"
     rm "$OUT/initial.zkey"
     snarkjs zkey export verificationkey "$OUT/subject_proof.zkey" "$OUT/verification_key.json"
     node scripts/pack-key.mjs

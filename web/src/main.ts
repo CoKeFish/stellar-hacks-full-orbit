@@ -53,7 +53,7 @@ async function route(event?: Event) {
     if (name) title.textContent = name
     else title.innerHTML = home
     get('#intro').textContent = intro
-    document.title = name ? `${name} · We Regret` : 'We Regret · Approve payments by email'
+    document.title = name ? `${name} · Postpaid` : 'Postpaid · Approve payments by email'
   }
   get('#loading').hidden = false
   get('#back').hidden = !view

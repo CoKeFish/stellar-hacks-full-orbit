@@ -4,7 +4,7 @@ type Packed = { size: number, parts: { file: string, size: number, sha256: strin
 type Manifest = { circuit: Packed, key: Packed }
 /** Where the output of circuits/scripts/pack-key.mjs is served. */
 const BASE: string = import.meta.env.VITE_PROVER_URL ?? './prover/'
-const CACHE = 'we-regret-prover'
+const CACHE = 'postpaid-prover'
 
 async function manifest(): Promise<Manifest> {
   const response = await fetch(BASE + 'manifest.json', { cache: 'no-cache' })
