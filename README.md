@@ -30,7 +30,7 @@ A payer deposits in escrow in a Stellar contract and chooses the email that rele
 
 ### The mailbox
 
-`web/mailbox` is a mail server and a small web server with one job queue. It answers each email before it accepts it: if the signature, the sender, the subject or the date is wrong, the mail service of the sender returns the message with the reason. An approval that arrives before the receiver has a wallet waits for it. Proofs are made one at a time by [rapidsnark](https://github.com/iden3/rapidsnark), in about ten seconds with two processors and less than 1 GB of memory.
+`web/mailbox` is a mail server and a small web server with one job queue. It answers each email before it accepts it: if the signature, the sender, the subject or the date is wrong, the mail service of the sender returns the message with the reason. An approval that arrives before the receiver has a wallet waits for it. Proofs are made one at a time by [rapidsnark](https://github.com/iden3/rapidsnark), in ten to thirty seconds with two processors and less than 1 GB of memory.
 
 It proves an example before it opens, so a server that cannot make proofs never takes an email.
 
