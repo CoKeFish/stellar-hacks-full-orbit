@@ -1,4 +1,5 @@
 import { es, type Text } from './es'
+import { fill, type Values } from './words'
 
 // The page is written in English. The English text is the key of its Spanish
 // translation, so the compiler finds any text that lacks one.
@@ -6,13 +7,8 @@ const STORE = 'postpaid:language'
 let spanish = (localStorage.getItem(STORE) ?? navigator.language).startsWith('es')
 export const locale = () => spanish ? 'es' : 'en'
 
-type Names<T extends string> = T extends `${string}{${infer Name}}${infer Rest}` ? Name | Names<Rest> : never
-
 /** Text in the current language, with its {names} filled in. */
-export function t<T extends Text>(text: T, ...[values]: [Names<T>] extends [never] ? [] : [Record<Names<T>, string>]) {
-  const words: string = spanish ? es[text] : text
-  return words.replace(/\{(\w+)\}/g, (_, name) => (values as Record<string, string>)[name])
-}
+export const t = <T extends Text>(text: T, ...[values]: Values<T>) => fill(spanish ? es[text] : text, values)
 
 /** Translates a message that arrives in English with its values inside. */
 export function translate(message: string) {

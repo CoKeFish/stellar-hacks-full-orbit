@@ -1,12 +1,15 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { StrKey } from '@stellar/stellar-sdk/base'
+import { readFileSync } from 'node:fs'
+import { createTransport } from 'nodemailer'
 import { samples } from '../samples'
 import { pack, unpack } from '../src/details'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
 
-// The whole product against testnet, with a proof made in the browser. It needs
-// the prover files: see "Prover files" in the README.
+// The whole product against testnet. The mailbox makes the proofs, except in the
+// first test, which does without it and needs the prover files in this computer.
+// VITE_MAILBOX_URL chooses another mailbox, and MAILBOX_SMTP its mail server.
 test.skip(!process.env.LIVE_TESTNET, 'Set LIVE_TESTNET=1 to run it')
 test.use({ actionTimeout: 20_000 })
 test.describe.configure({ timeout: 240_000, mode: 'parallel' })
@@ -73,8 +76,22 @@ async function simulated(page: Page) {
   return (await download).path()
 }
 
-test('someone with only the link collects each milestone with its own email', async ({ page, browser }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'Proving needs a computer')
+/** The transactions about an escrow that the account of this one sent, as Stellar keeps them. */
+async function writtenOnStellar(hash: string, escrow: string) {
+  const read = async (path: string) => (await fetch(`https://horizon-testnet.stellar.org/${path}`)).json()
+  const { source_account } = await read(`transactions/${hash}`)
+  const { _embedded } = await read(`accounts/${source_account}/transactions?order=desc&limit=100`)
+  return (_embedded.records as { envelope_xdr: string }[])
+    .map(({ envelope_xdr }) => Buffer.from(envelope_xdr, 'base64').toString('latin1'))
+    .filter(text => text.includes(Buffer.from(escrow, 'hex').toString('latin1')))
+}
+
+/** As if the mailbox were down: then the browser makes the proof. */
+const withoutMailbox = (page: Page) => page.context().route(/\/escrows\//, route => route.abort())
+
+test('someone with only the link collects each milestone with its own email, also without the mailbox', async ({ page, browser }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Proving in the browser needs a computer')
+  await withoutMailbox(page)
   // Two escrows wait for the same words. Each needs its own approval.
   await deposit(page, 'Approved: BK5519-1', ['50'], WALLET)
   await as(page, 'The receiver')
@@ -87,6 +104,7 @@ test('someone with only the link collects each milestone with its own email', as
 
   // Another person: a clean browser, without a wallet.
   const receiver = await (await browser.newContext()).newPage()
+  await withoutMailbox(receiver)
   await receiver.goto(link)
   await expect(receiver.locator('#ledger strong')).toHaveText(['Approved: BK5519-1', 'Approved: BK5519-2'], { timeout: 20_000 })
   await expect(receiver.locator('#share')).toBeHidden()
@@ -100,6 +118,12 @@ test('someone with only the link collects each milestone with its own email', as
   await expect(receiver.locator('#escrow-result')).toContainText('This email is from alerts@regional-air.example')
   await receiver.locator('#received-file').setInputFiles(older)
   await expect(receiver.locator('#escrow-result')).toContainText('sent before the deposit', { timeout: 20_000 })
+
+  // The public site has no prover files, so there it can only say that the mailbox is down.
+  await receiver.route('**/prover/manifest.json', route => route.fulfill({ status: 404 }))
+  await receiver.locator('#received-file').setInputFiles(email)
+  await expect(receiver.locator('#escrow-result')).toContainText('Postpaid does not answer now', { timeout: 20_000 })
+  await receiver.unroute('**/prover/manifest.json')
 
   await receiver.locator('#received-file').setInputFiles(email)
   await expect(receiver.locator('#escrow-result')).toContainText('7 XLM sent', { timeout: 120_000 })
@@ -119,10 +143,11 @@ test('someone with only the link collects each milestone with its own email', as
   await expect(page.locator('#simulate')).toBeVisible()
 })
 
-/** Every text that leaves the browser, also inside base64. */
+/** Every text that leaves the browser for the network of Stellar or anyone else, also inside base64. */
 function sentBy(page: Page) {
   const sent: string[] = []
   page.context().on('request', request => {
+    if (request.url().includes('/escrows/')) return // the mailbox does read it
     const body = request.postData() ?? ''
     sent.push(request.url(), body, ...[...body.matchAll(/[A-Za-z0-9+/=]{40,}/g)].map(match => Buffer.from(match[0], 'base64').toString('latin1')))
   })
@@ -181,28 +206,28 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   const email = new URL((await last.getAttribute('href'))!)
   const written = (...names: string[]) => names.map(name => email.searchParams.get(name)).find(Boolean)
   expect(written('subject', 'su')).toBe(subject)
-  expect(written('to') ?? email.pathname).toBe('postpaid.receiver@gmail.com')
+  expect(written('to') ?? email.pathname).toMatch(/^pay@/)
+  expect(written('cc')).toBe('postpaid.receiver@gmail.com') // everyone keeps the record
   await press(last)
   await expect(approver.locator('#approval-done')).toContainText('Did you send it?')
   const { violations } = await new AxeBuilder({ page: approver }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
   expect(violations).toEqual([])
   expect(await approver.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
-  // The receiver starts with a wallet. A phone sends them to a computer for the proof.
+  // The receiver starts with a wallet, and only has to send one email.
   await approver.goto(theirs)
   await expect(step(approver, '#collect')).toHaveText('Choose your wallet', { timeout: 20_000 })
   await approver.locator('#write-address').click()
   await approver.locator('#wallet').fill(WALLET)
   await approver.locator('#use-wallet').click()
   await expect(step(approver, '#collect')).toHaveText('Confirm it with an email')
-  await approver.locator('#mailbox').fill('postpaid.receiver@gmail.com')
-  await approver.locator('#write').click()
-  await expect(approver.locator('#mailbox-error')).toContainText('another address')
-  await approver.locator('#mailbox').fill('friend@business.com')
+  await expect(approver.locator('#escrow .primary:visible')).toHaveCount(1)
+  const choice = new URL((await approver.locator('#write').getAttribute('href'))!)
+  expect(choice.searchParams.get('to') ?? choice.pathname).toMatch(/^pay@/)
+  expect(choice.searchParams.get('subject') ?? choice.searchParams.get('su')).toBe(`Send my Postpaid money to ${WALLET}`)
   await press(approver.locator('#write'))
-  await expect(step(approver, '#collect')).toHaveText('Bring the email that arrived')
-  await expect(approver.locator('#bring .drop')).toBeVisible({ visible: testInfo.project.name === 'desktop' })
-  await expect(approver.getByText('Continue on a computer.').first()).toBeVisible({ visible: testInfo.project.name !== 'desktop' })
+  await expect(approver.locator('#confirm-wait')).toBeVisible()
+  await expect(approver.locator('#write')).toHaveText('Open it again')
   await approver.goto(link.replace(/.{12}$/, 'AAAAAAAAAAAA'))
   await expect(approver.locator('#title')).toHaveText('Escrow not found', { timeout: 20_000 })
 
@@ -223,8 +248,7 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   await expect(other.locator('#send-receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
 })
 
-test('the owner of an email gets paid in a wallet made with a fingerprint, and no email reaches the network', async ({ page: payer, browser }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'Proving needs a computer')
+test('the owner of an email gets paid in a wallet made with a fingerprint, and no email reaches Stellar', async ({ page: payer, browser }) => {
   const { page } = await device(browser)
   const sent = [sentBy(payer), sentBy(page)]
   await deposit(payer, 'Approved: BK5521-1', ['9'])
@@ -255,8 +279,8 @@ test('the owner of an email gets paid in a wallet made with a fingerprint, and n
   await payer.locator('#simulate').click()
   await expect(payer.locator('#escrow-result')).toContainText('Wallet confirmed', { timeout: 120_000 })
   await expect(payer.locator('#escrow-wallet')).toHaveText(/^C/)
-  // Coming back to the page is enough to see it.
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  // The page of the receiver finds out alone.
+  await expect(page.locator('#escrow-result')).toContainText('Wallet confirmed', { timeout: 20_000 })
   await expect(step(page, '#collect')).toHaveText('Get the money', { timeout: 20_000 })
   const reminder = new URL((await page.locator('#ask-approval').getAttribute('href'))!)
   expect([reminder.pathname, reminder.searchParams.get('body')]).toEqual(['dana@studio.example', expect.stringContaining('/#/approve/')])
@@ -266,8 +290,13 @@ test('the owner of an email gets paid in a wallet made with a fingerprint, and n
   await page.locator('#wallet-link').click()
   await expect(page.locator('#balance')).toHaveText('9 XLM', { timeout: 20_000 })
 
-  expect(sent.flat().some(text => text.includes('set_wallet'))).toBe(true) // the reading of the requests works
-  for (const secret of [/studio\.example/i, /BK5521/, /Bakery/]) expect(sent.flat().filter(text => secret.test(text))).toEqual([])
+  // Neither the browsers nor the mailbox told Stellar anything readable.
+  await page.goto(new URL(`#/escrow/${id}/${packed}`, page.url()).href)
+  await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\//, { timeout: 20_000 })
+  const written = await writtenOnStellar((await page.locator('#receipt').getAttribute('href'))!.split('/').pop()!, id)
+  for (const call of ['set_wallet', 'release']) expect(written.filter(text => text.includes(call)), call).toHaveLength(1)
+  expect(sent.flat().some(text => text.includes('deposit'))).toBe(true) // the reading of the requests works
+  for (const secret of [/studio\.example/i, /BK5521/, /Bakery/]) expect([...sent.flat(), ...written].filter(text => secret.test(text))).toEqual([])
 
   // Someone with only the id sees the public part.
   const stranger = await (await browser.newContext()).newPage()
@@ -278,18 +307,16 @@ test('the owner of an email gets paid in a wallet made with a fingerprint, and n
   await expect(stranger.locator('body')).not.toContainText('BK5521')
 })
 
-test('the demo goes from the deposit to the payment with simulated people', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'Proving needs a computer')
+test('the demo goes from the deposit to the payment with simulated people', async ({ page }) => {
   await page.goto('/#/demo')
   for (const next of ['Continue', 'Continue', 'Deposit 100 XLM']) await page.getByRole('button', { name: next, exact: true }).click()
   await deposited(page)
-  await page.getByRole('link', { name: 'See it as the receiver' }).click()
-  await page.getByRole('button', { name: 'Simulate the email of Ana' }).click()
-  await expect(page.locator('#escrow-result')).toContainText('Wallet confirmed', { timeout: 120_000 })
+  // The approval can come first: it waits for the wallet of the receiver.
   await as(page, 'The approver')
   await page.getByRole('link', { name: 'Approve 100 XLM' }).click()
+  await expect(page.locator('#approval-done')).toContainText('as soon as the receiver has a wallet', { timeout: 30_000 })
   await page.getByRole('link', { name: 'See it as the receiver' }).click()
-  await page.getByRole('button', { name: 'Simulate the approval of Dana' }).click()
+  await page.getByRole('button', { name: 'Simulate the email of Ana' }).click()
   await expect(page.locator('#escrow-result')).toContainText('100 XLM sent', { timeout: 120_000 })
   await expect(page.locator('#worth-of')).toHaveText('Paid')
   await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
@@ -297,6 +324,25 @@ test('the demo goes from the deposit to the payment with simulated people', asyn
   expect(await page.locator('#escrow-wallet').textContent()).not.toBe(await page.locator('#escrow-payer').textContent())
   await as(page, 'The payer')
   await expect(page.locator('#intro')).toHaveText('Everything was paid.')
+  await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
+})
+
+test('the mail server takes the emails of an escrow and refuses the rest with the reason', async ({ page }) => {
+  test.skip(!process.env.MAILBOX_SMTP, 'Set MAILBOX_SMTP=host:port to run it')
+  const [host, port] = process.env.MAILBOX_SMTP!.split(':')
+  const server = createTransport({ host, port: Number(port), requireTLS: true, tls: { rejectUnauthorized: false } })
+  const send = (raw: Buffer, to = `pay@${host}`) => server.sendMail({ envelope: { from: 'dana@studio.example', to }, raw })
+    .then(({ response }) => response, (reason: { response: string }) => reason.response)
+  await deposit(page, 'Approved: BK5522-1', ['6'], WALLET)
+  await as(page, 'The receiver')
+  await page.waitForResponse(response => response.url().includes('/escrows/') && response.ok())
+  const email = readFileSync(await simulated(page))
+  expect(await send(email, `someone@${host}`)).toContain('550 Only pay@')
+  expect(await send(Buffer.from(email.toString('latin1').replace('BK5522-1', 'BK5522-2'), 'latin1'))).toContain('was changed after it was sent')
+  expect(await send(Buffer.from(samples.flight.raw, 'latin1'))).toContain('No escrow of Postpaid waits for this email')
+  // Only the headers matter: a long message or an attachment changes nothing.
+  expect(await send(Buffer.concat([email, Buffer.alloc(2e6, 'a line of an attachment\r\n')]))).toContain('250')
+  await expect(page.locator('#escrow-result')).toContainText('6 XLM sent', { timeout: 60_000 })
 })
 
 test('the contract decides when the money can go back, not the clock of the browser', async ({ page }) => {

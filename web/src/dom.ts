@@ -1,14 +1,13 @@
 import { contract } from './claims'
 import { locale, t } from './i18n'
 
+export { shortKey } from './words'
+
 export function get<T extends HTMLElement = HTMLElement>(selector: string) {
   const element = document.querySelector<T>(selector)
   if (!element) throw new Error(`Missing element ${selector}`)
   return element
 }
-
-/** The word joiner keeps both ends on one line. */
-export const shortKey = (key: string) => `${key.slice(0, 5)}…\u2060${key.slice(-5)}`
 
 /** Lets a long email address break after the @ instead of anywhere. */
 export function showAddress(target: HTMLElement, address: string) {

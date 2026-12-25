@@ -1,4 +1,5 @@
 import type { SnarkProof } from '../../circuits/lib/proof.ts'
+import { MAILBOX } from './mailbox'
 
 type Packed = { size: number, parts: { file: string, size: number, sha256: string }[] }
 type Manifest = { circuit: Packed, key: Packed }
@@ -10,7 +11,9 @@ async function manifest(): Promise<Manifest> {
   const response = await fetch(BASE + 'manifest.json', { cache: 'no-cache' })
   // A development server answers unknown paths with the page itself.
   if (!response.ok || !response.headers.get('content-type')?.includes('json')) {
-    throw new Error('The proving files are not on this server. See "Prover files" in the README.')
+    // This is the second way: someone who has a mailbox only needs to know that it is down.
+    throw new Error(MAILBOX ? 'Postpaid does not answer now. Nothing was spent: try again in a few minutes.'
+      : 'The proving files are not on this server. See "Prover files" in the README.')
   }
   return response.json()
 }

@@ -335,8 +335,10 @@ footer { min-height: 78px; color: var(--body); font-size: .94rem; font-weight: 5
 .now .share { margin-bottom: 6px; }
 .then .typed { margin-right: 14px; font-size: 1rem; }
 .now .hint { display: flex; flex-wrap: wrap; gap: 0 22px; }
-.on-phone { display: none; }
-.on-phone p { margin-bottom: 14px; }
+.waiting { display: flex; align-items: center; gap: 11px; margin-top: 16px; font-weight: 600; }
+.waiting::before, #approval-done[data-busy] h2::before { content: ''; flex: none; width: 20px; height: 20px; border: 2.5px solid #b9cdea; border-top-color: var(--blue); border-radius: 50%; animation: spin .8s linear infinite; }
+.now > .with-file { margin-top: 18px; }
+.with-file > :is(p, .drop) { margin-top: 12px; }
 
 .note { margin-top: 14px; color: var(--print); font-weight: 600; text-wrap: pretty; overflow-wrap: anywhere; }
 .note:empty { display: none; }
@@ -478,7 +480,6 @@ time { white-space: nowrap; }
 #approval-help { margin-bottom: 22px; }
 #approval-help h2 { font-size: 2.1rem; }
 #approval-help > p { margin-top: 6px; font-size: 1.1rem; }
-#approval-mailbox { margin-top: 18px; }
 #approvals .row > :is(.primary, .secondary) { min-height: 46px; padding: 0 20px; font-size: 1rem; }
 #approvals.single { border: 0; background: none; }
 #approvals.single .row { display: block; padding: 0; border: 0; }
@@ -487,7 +488,8 @@ time { white-space: nowrap; }
 #approval-done { margin-bottom: 22px; }
 #approval-done h2 { font-size: 2.1rem; }
 #approval-done p { margin-top: 6px; font-size: 1.1rem; }
-#approval-done a { margin-top: 18px; }
+#approval-done h2 { display: flex; align-items: center; gap: 14px; }
+#approval-done .buttons:has(:not([hidden])) { margin-top: 18px; }
 #loading { padding: 60px var(--side); color: var(--body); }
 
 /* Landing */
@@ -717,8 +719,4 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-}
-@media (pointer: coarse) {
-  .with-file:not([data-here]) .on-phone { display: block; }
-  .with-file:not([data-here]) .on-computer { display: none; }
 }

@@ -8,12 +8,12 @@ web
 
 ## Stack
 
-Delegated choice for the demo. HTML, CSS and TypeScript with Vite let a judge run it locally or open a static build. Verification runs in the browser.
+Delegated choice for the demo. HTML, CSS and TypeScript with Vite let a judge run it locally or open a static build. A small mailbox on a server makes the proofs.
 
 ## Users
 
 - **Payer:** deposits money that an email will release. Wants to set it up in minutes, sign once and get a refund if nothing happens.
-- **Receiver:** has a link and, one day, an email. May have no wallet, no XLM and no idea of what a proof is. Their email address is enough to be paid: they choose a wallet later, with an email of their own that works for every escrow.
+- **Receiver:** has a link and, one day, an email. May have no wallet, no XLM and no idea of what a proof is. Their email address is enough to be paid: they choose a wallet later, with an email of their own that is already written.
 - **Hackathon judge:** plays the three roles alone in one browser, in the demo.
 
 The approver releases a milestone with an email. Their link opens it already written. They need no wallet, no account and nothing to install.
@@ -28,11 +28,11 @@ One circuit and one contract serve any approver and subject. The contract holds 
 
 ## Operating Context
 
-The payer and the approver can work from any device. The receiver needs a computer to download the email and make the proof. The links are the only thing they exchange, and they carry the private data. A wallet that opens with a fingerprint is offered first, and Varial is the alternative.
+Everyone can work from any device, and nobody downloads anything. The links are the only thing they exchange, and they carry the private data. A wallet that opens with a fingerprint is offered first, and Varial is the alternative.
 
 ## Capabilities and Constraints
 
-The browser reads the email, checks the signature against DNS, makes the proof and sends it from a throwaway testnet account. The first proof downloads 244 MB. Only the sender, the subject and the date are proved, and only the date is public. The email must be sent after the deposit. Everything runs on testnet.
+People write to the mailbox of Postpaid. It checks the signature against DNS, makes the proof and sends it from a throwaway testnet account. If it does not answer, the browser of the receiver can do the same from the file of the email, after a download of 244 MB. Only the sender, the subject and the date are proved, and only the date is public. The email must be sent after the deposit. Everything runs on testnet.
 
 ## Brand Commitments
 
@@ -52,5 +52,6 @@ The signed emails, public keys, proofs and verification key live in `circuits/fi
 - The service and the demo do not mix. Everything simulated lives in the bar of the demo, which real people never see. The tag of the test network is always visible.
 - Describe the escrow first. Keep specific use cases inside examples. They do not define product categories, audiences or navigation.
 - Make the original evidence easy to inspect.
-- Distinguish what the browser verifies from what the network confirms.
+- Distinguish what the mailbox or the browser verifies from what the network confirms.
+- Say who can read what. The mailbox reads the emails that people send to it; Stellar never does.
 - Keep private information off the network.

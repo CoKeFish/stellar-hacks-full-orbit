@@ -1,37 +1,60 @@
+import { explorer } from './claims'
 import { showCompose } from './compose'
 import { pack } from './details'
 import { escrowLink, formatDate, get, rememberSent, shortKey, showAddress } from './dom'
 import { showSubject } from './example'
-import { localize, t } from './i18n'
-import { isSimulated } from './mail'
-import { isEmail } from './people'
-import { findEscrow, milestonesOf, money } from './record'
+import { localize, t, translate } from './i18n'
+import { canSimulate, isSimulated, simulateEmail } from './mail'
+import { follow, handIn, MAILBOX, type Progress } from './mailbox'
+import { findEscrow, milestonesOf, money, type Found } from './record'
+import { getEscrow } from './stellar'
 
 // The approver's page: one button per milestone, which opens the email that
 // releases it already written. There is nothing to sign up for or to install.
-const address = get<HTMLInputElement>('#approval-address')
-const problem = get('#approval-error')
-address.addEventListener('input', () => { problem.textContent = '' })
+type Page = Found & {
+  demo: boolean
+  progress: Progress
+  /** The milestone whose email was opened last. */
+  last?: number
+  /** The mailbox does not answer, so the receiver has to use the email. */
+  alone?: boolean
+}
+let current: Page | undefined
+const details = (page: Page) => page.details!
 
-/** What is left to do once the email is open. Only the mailbox knows if it was sent. */
-function showDone(demo: boolean) {
+/** How the last email is going. */
+function showDone(page: Page) {
+  const { record: { escrow }, demo, progress, alone } = page
+  const milestones = milestonesOf(page)
+  const index = page.last ?? milestones.find(({ index }) => progress[index])?.index
   const done = get('#approval-done')
-  done.hidden = false
-  done.querySelector('h2')!.textContent = demo ? t('Approved') : t('Did you send it?')
-  done.querySelector('p')!.textContent = demo ? t('The demo sends no real email. Now get the money as the receiver.')
-    : t('That is all. The receiver uses your email to get the money.')
-  done.querySelector('a')!.hidden = !demo
+  done.hidden = index === undefined
+  if (index === undefined) return
+  const { state, amount } = milestones[index]
+  const { state: job, transaction, problem = '' } = progress[index] ?? {}
+  const paid = state === 'paid' || job === 'done'
+  const [title, text] = paid ? [t('Approved and paid'), t('The receiver already has {amount}.', { amount: money(amount, escrow) })]
+    : job === 'held' ? [t('Approved'), t('The money leaves as soon as the receiver has a wallet.')]
+      : job === 'failed' ? [t('Not done yet'), translate(problem)]
+        : job ? [t('Your email arrived'), t('Paying now. It takes less than a minute.')]
+          : demo ? [t('Approved'), alone ? t('The demo sends no real email. Now get the money as the receiver.') : t('Paying now. It takes less than a minute.')]
+            : [t('Did you send it?'), t('That is all. The money leaves when your email arrives, and you can close this page.')]
+  done.querySelector('h2')!.textContent = title
+  done.querySelector('p')!.textContent = text
+  done.toggleAttribute('data-busy', !paid && !alone && (job === 'queued' || job === 'proving' || demo && !job))
+  get('#approval-next').hidden = !demo || !paid && !alone && job !== 'held'
+  const receipt = get<HTMLAnchorElement>('#approval-receipt')
+  receipt.hidden = !transaction
+  receipt.href = `${explorer}/tx/${transaction}`
 }
 
-/** Returns the heading of the page, or undefined if the link is not whole. */
-export async function openApproval(id: string, packed?: string): Promise<[title: string, intro: string, demo: boolean] | undefined> {
-  const found = await findEscrow(id, packed)
-  if (!found?.details) return undefined
-  const { record: { escrow, wallet }, details: { name, approver, receiver } } = found
-  const milestones = milestonesOf(found)
-  const open = milestones.filter(({ state }) => state === 'open')
+/** Shows the escrow to its approver and returns the title and introduction for the page. */
+function show(page: Page): [title: string, intro: string] {
+  const { id, record: { escrow, wallet, created_at }, demo, progress, last } = page
+  const { name, approver, receiver } = details(page)
+  const milestones = milestonesOf(page)
+  const open = milestones.filter(({ state, index }) => state === 'open' && progress[index]?.state !== 'done')
   const single = milestones.length === 1
-  const demo = approver.keys.some(isSimulated)
 
   get('#approval-amount').textContent = money((open.length ? open : milestones).reduce((all, { amount }) => all + amount, 0n), escrow)
   get('#approval-of').textContent = open.length ? t('To approve') : t('Nothing left to approve')
@@ -40,22 +63,23 @@ export async function openApproval(id: string, packed?: string): Promise<[title:
   get('#approval-due').parentElement!.hidden = !single
   get('#approval-due').textContent = formatDate(milestones[0].email_by)
   showAddress(get('#approval-from'), approver.email)
-  get('#approval-help').hidden = !open.length
-  get('#approval-mailbox').hidden = !!receiver || demo
-  get('#approval-done').hidden = true
-  get<HTMLAnchorElement>('#approval-done a').href = escrowLink(id, pack(found.details))
+  const waiting = (index: number) => progress[index] && progress[index].state !== 'failed'
+  get('#approval-help').hidden = !open.length || single && (last !== undefined || waiting(0))
+  get<HTMLAnchorElement>('#approval-next').href = escrowLink(id, pack(details(page)))
+  showDone(page)
 
   const list = get('#approvals')
-  list.hidden = single && !open.length
+  list.hidden = single && (!open.length || waiting(0) || demo && last !== undefined)
   list.classList.toggle('single', single)
-  list.replaceChildren(...milestones.map(({ index, subject, state, amount, email_by }) => {
+  const first = open.find(({ index }) => !waiting(index))?.index
+  list.replaceChildren(...milestones.map(({ index, subject, signed, state, amount, email_by }) => {
     const row = get<HTMLTemplateElement>('#approval-row').content.cloneNode(true) as DocumentFragment
     localize(row)
     const place = row.querySelector<HTMLElement>('.place')!
     place.textContent = String(index + 1)
-    place.dataset.state = state
+    place.dataset.state = progress[index]?.state === 'done' ? 'paid' : state
     showSubject(row.querySelector('strong')!, subject)
-    row.querySelector('.status')!.textContent = {
+    row.querySelector('.status')!.textContent = progress[index]?.state === 'done' ? t('Paid') : waiting(index) ? t('Approved') : {
       open: () => t('Approve by {date}', { date: formatDate(email_by) }),
       late: () => t('The day to approve it has passed'),
       expired: () => t('The day to approve it has passed'),
@@ -63,29 +87,47 @@ export async function openApproval(id: string, packed?: string): Promise<[title:
       refunded: () => t('Refunded'),
     }[state]()
     const link = row.querySelector('a')!
-    link.hidden = state !== 'open'
-    link.className = index === open[0]?.index ? 'primary' : 'secondary'
-    link.textContent = t('Approve {amount}', { amount: money(amount, escrow) })
-    const write = () => showCompose(link, { to: receiver?.email ?? address.value.trim(), subject, body: t('I approve “{name}”.', { name }) }, approver.email)
-    write()
-    link.addEventListener('click', event => {
+    const again = last === index
+    link.hidden = state !== 'open' || waiting(index)
+    link.className = index === first && !again ? 'primary' : 'secondary'
+    link.textContent = again && !demo ? t('Open it again') : t('Approve {amount}', { amount: money(amount, escrow) })
+    showCompose(link, { to: MAILBOX ?? receiver?.email, cc: MAILBOX && receiver?.email, subject, body: t('I approve “{name}”.', { name }) }, approver.email)
+    link.addEventListener('click', async event => {
       if (demo) event.preventDefault()
-      else if (!receiver && !isEmail(address.value.trim())) {
-        event.preventDefault()
-        problem.textContent = t('Write an email address.')
-        return address.focus()
-      }
-      write()
       rememberSent(id, 'approver')
-      showDone(demo)
-      if (!single) return
-      get('#approval-help').hidden = true
-      list.hidden = demo
-      link.className = 'secondary'
-      link.textContent = t('Open it again')
+      if (!demo) return void setTimeout(() => update(page, { last: index })) // after the browser follows the link
+      update(page, { last: index })
+      const answer = canSimulate(approver.keys) ? await handIn(id, pack(details(page)), await simulateEmail(signed!, created_at)).catch(() => undefined) : undefined
+      if (answer) await hear(page, answer)
+      else update(page, { alone: true })
     })
     return row
   }))
   return [open.length ? t('Do you approve this payment?') : name,
-    open.length ? t('You approve “{name}”. One email of yours releases the money.', { name }) : t('There is nothing left to approve.'), demo]
+    open.length ? t('You approve “{name}”. One email of yours releases the money.', { name }) : t('There is nothing left to approve.')]
+}
+
+/** Changes something in the page, if it is still open. */
+function update(page: Page, changes: Partial<Page>) {
+  Object.assign(page, changes)
+  if (current !== page) return
+  const [title, intro] = show(page)
+  get('#title').textContent = title
+  get('#intro').textContent = intro
+}
+
+async function hear(page: Page, progress: Progress) {
+  const paid = Object.values(progress).some(({ state }) => state === 'done')
+  update(page, { progress, ...paid && { record: await getEscrow(page.id).catch(() => undefined) ?? page.record } })
+}
+
+/** Returns the heading of the page, or undefined if the link is not whole. */
+export async function openApproval(id: string, packed?: string): Promise<[title: string, intro: string, demo: boolean] | undefined> {
+  const found = await findEscrow(id, packed)
+  if (!found?.details) return undefined
+  const page: Page = { ...found, demo: found.details.approver.keys.some(isSimulated), progress: {} }
+  current = page
+  const heading = show(page)
+  if (milestonesOf(page).some(({ state }) => state === 'open')) follow(id, pack(found.details), progress => hear(page, progress))
+  return [...heading, page.demo]
 }

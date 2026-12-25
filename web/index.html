@@ -313,34 +313,25 @@
                 <li id="confirm">
                   <h2>Confirm it with an email</h2>
                   <div class="now">
-                    <p>So nobody else can choose for you. It opens already written: send it from <b id="write-from"></b> to another mailbox.</p>
-                    <div class="share">
-                      <label for="mailbox">Another email of yours, or of someone you trust</label>
-                      <div><input id="mailbox" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="mailbox-error"><a class="primary" id="write">Write the email</a></div>
-                      <p role="alert" class="error" id="mailbox-error"></p>
-                    </div>
-                    <button type="button" class="text-link" id="have-email">I already sent it</button>
-                    <details>
-                      <summary>See the subject</summary>
-                      <p class="typed" id="wallet-subject"></p>
-                      <button type="button" class="text-link" id="copy-subject">Copy</button>
+                    <p>So nobody else can choose for you. It opens already written: send it from <b id="write-from"></b>.</p>
+                    <div class="buttons"><a class="primary" id="write">Write the email</a></div>
+                    <p class="waiting" id="confirm-wait" role="status" hidden>Waiting for your email. It can take a minute.</p>
+                    <details class="with-file">
+                      <summary>Use a file instead</summary>
+                      <p>Send that email to another mailbox of yours. Download it there and drop it here.</p>
+                      <p><span class="typed" id="wallet-subject"></span> <button type="button" class="text-link" id="copy-subject">Copy the subject</button></p>
                     </details>
-                  </div>
-                  <p class="then"><button type="button" class="text-link" id="write-again">Send it again</button></p>
-                </li>
-                <li id="bring">
-                  <h2>Bring the email that arrived</h2>
-                  <div class="now">
-                    <p>Open that other mailbox, download the email and drop it here.</p>
-                    <div class="with-file"></div>
                   </div>
                 </li>
                 <li id="claim">
                   <h2>Get the money</h2>
                   <div class="now">
-                    <p>The approval comes from <b id="claim-from"></b> to your mailbox. Download that email and drop it here.</p>
-                    <div class="with-file"></div>
+                    <p>There is nothing else to do. The money arrives when <b id="claim-from"></b> approves by email.</p>
                     <p class="hint"><a class="text-link" id="ask-approval">Ask for the approval</a> <button type="button" class="text-link" id="change-wallet">Use another wallet</button></p>
+                    <details class="with-file">
+                      <summary>Use a file instead</summary>
+                      <p>If you got that email, download it and drop it here.</p>
+                    </details>
                   </div>
                 </li>
               </ol>
@@ -349,11 +340,11 @@
                 <h2 id="proof-title"></h2>
                 <ol class="steps" id="steps">
                   <li><span>Check the email</span></li>
-                  <li><span>Get the proving files, 244 MB the first time</span><progress max="1" value="0" aria-label="Download"></progress></li>
+                  <li id="files-step"><span>Get the proving files, 244 MB the first time</span><progress max="1" value="0" aria-label="Download"></progress></li>
                   <li><span>Prove it without revealing it</span></li>
                   <li><span id="last-step"></span></li>
                 </ol>
-                <p class="hint">Keep this page open. The email does not leave this computer.</p>
+                <p class="hint" id="proof-note"></p>
               </div>
               <div class="buttons" id="ending">
                 <a class="primary" id="receipt" target="_blank" rel="noopener noreferrer" hidden><span></span><svg aria-hidden="true"><use href="#external"/></svg></a>
@@ -389,16 +380,11 @@
               <div id="approval-help">
                 <h2>Send one email</h2>
                 <p>It opens already written. Send it from <b id="approval-from"></b> without changing the subject.</p>
-                <div id="approval-mailbox" class="share">
-                  <label for="approval-address">Email of the receiver, to send it to them</label>
-                  <div><input id="approval-address" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="approval-error"></div>
-                  <p role="alert" class="error" id="approval-error"></p>
-                </div>
               </div>
               <div id="approval-done" role="status" hidden>
                 <h2></h2>
                 <p></p>
-                <a class="primary" hidden>See it as the receiver</a>
+                <div class="buttons"><a class="primary" id="approval-next" hidden>See it as the receiver</a><a class="text-link" id="approval-receipt" target="_blank" rel="noopener noreferrer" hidden>View transaction</a></div>
               </div>
               <ol class="order" id="approvals"></ol>
             </div>
@@ -505,17 +491,11 @@
       </li>
     </template>
     <template id="email-file">
-      <div class="on-phone">
-        <p><strong>Continue on a computer.</strong> This step needs more memory than a phone has.</p>
-        <div class="buttons"><a class="primary">Send me the link</a><button type="button" class="text-link">Do it here anyway</button></div>
-      </div>
-      <div class="on-computer">
-        <button type="button" class="drop">
-          <svg aria-hidden="true"><use href="#upload"/></svg>
-          <span>Choose the email (.eml)</span><span class="drop-hint">or drop it here</span>
-        </button>
-        <details class="file-help"></details>
-      </div>
+      <button type="button" class="drop">
+        <svg aria-hidden="true"><use href="#upload"/></svg>
+        <span>Choose the email (.eml)</span><span class="drop-hint">or drop it here</span>
+      </button>
+      <details class="file-help"></details>
     </template>
     <template id="file-help">
       <summary>How do I get the file?</summary>
@@ -539,7 +519,7 @@
         <li><strong>The payer</strong> deposits and sends two links.</li>
         <li><strong>The receiver</strong> opens theirs and chooses a wallet.</li>
         <li><strong>The approver</strong> sends an email that is already written.</li>
-        <li><strong>The receiver</strong> drops that email on their page and gets the money.</li>
+        <li><strong>The money</strong> reaches the receiver by itself.</li>
       </ol>
       <details>
         <summary>Dates and refunds</summary>
@@ -548,6 +528,7 @@
       <details>
         <summary>What everyone can see</summary>
         <p>The amounts, the dates and the wallets are public on Stellar. The emails and the subjects are not: they travel in the links, so share them only with these people.</p>
+        <p>The mailbox of Postpaid reads the emails that you send to it. It keeps only their headers, and only until it uses them.</p>
       </details>
     </dialog>
     <dialog id="original" aria-labelledby="original-title">

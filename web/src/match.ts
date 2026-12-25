@@ -1,0 +1,76 @@
+import { signerOf, subjectHash, type Details, type Person } from './details'
+import { decodeWords, domainOf, keyHash, publishedKeys, WALLET_SUBJECT, walletIn, type SignedEmail } from './mail'
+import { Failure, isAccount, isAddress, Status, type Action, type Record } from './stellar'
+import { say, shortKey } from './words'
+
+// What an email means for an escrow. The pages and the mailbox share it, and
+// the contract checks it again: here it only saves time and explains the reason.
+
+/** Anyone can write a link. This one is about this escrow only if its fingerprints are the same. */
+export const fits = ({ subjects, code, receiver }: Details, { escrow: { milestones, receiver: { tag } } }: Record) =>
+  subjects.length === milestones.length && (tag === 'Email') === !!receiver
+  && milestones.every(({ subject }, index) => subjectHash(subjects[index], code) === subject)
+
+export const signersOf = ({ escrow: { approver, receiver } }: Record) =>
+  ({ approver, receiver: receiver.tag === 'Email' ? receiver.values[0] : [] })
+/** The published keys with which a person can sign for this escrow. */
+export const keysIn = async ({ email, keys }: Person, signers: bigint[], code: bigint) =>
+  (await publishedKeys(keys)).filter(({ hash }) => signers.includes(signerOf(email, hash, code)))
+
+/** The wallet that an email names, unless the escrow waits for that very subject. */
+const walletNamed = ({ subject }: SignedEmail, { subjects }: Details) => subjects.includes(subject) ? undefined : walletIn(subject)
+
+/** Is this email from someone in the escrow, about something that it waits for? */
+export function concerns(email: SignedEmail, details: Details) {
+  const from = email.sender.toLowerCase()
+  return walletNamed(email, details) !== undefined ? details.receiver?.email === from
+    : details.approver.email === from && details.subjects.includes(email.subject)
+}
+
+export type Purpose = {
+  action: Action
+  signer: bigint
+  /** Who presents the proof. Missing for an approval that arrives before the receiver has a wallet. */
+  wallet?: string
+}
+
+/** What an email does in an escrow. Fails with the reason if it does nothing. */
+export async function purposeOf(email: SignedEmail, details: Details, record: Record): Promise<Purpose> {
+  const { approver, receiver, subjects, code } = details
+  const named = walletNamed(email, details)
+  if (named !== undefined && !receiver) throw new Error(say('The payer already wrote the wallet of this escrow, and nobody can change it.'))
+  const expected = named === undefined ? approver.email : receiver!.email
+  if (email.sender.toLowerCase() !== expected) {
+    throw new Error(say('This email is from {actual}. The escrow needs one from {expected}.', { actual: email.sender, expected }))
+  }
+  const signer = signerOf(email.sender, keyHash(email.modulus), code)
+  const signers = signersOf(record)
+  if (!(named === undefined ? signers.approver : signers.receiver).includes(signer)) {
+    throw new Error(say('{domain} signed it with a different key than the ones in this escrow. Ask the payer for a new one.', { domain: domainOf(email.keyName) ?? '' }))
+  }
+  if (named !== undefined) {
+    // The email decides, not the page: whoever has it can finish this for its owner.
+    if (!isAddress(named)) throw new Error(say('Its subject is “{actual}”. It has to be exactly the one that the page wrote.', { actual: WALLET_SUBJECT + named }))
+    if (!(await isAccount(named))) throw new Error(say('{wallet} has no account on Testnet. It needs one before it can get paid.', { wallet: shortKey(named) }))
+    return { action: { wallet: named }, signer, wallet: named }
+  }
+  const milestone = subjects.indexOf(email.subject)
+  if (milestone < 0) {
+    const waiting = subjects.filter((_, index) => record.outcomes[index].status === Status.Open).map(subject => `“${decodeWords(subject)}”`)
+    throw new Error(say('Its subject is “{actual}”. The escrow waits for {subjects}.', { actual: decodeWords(email.subject), subjects: waiting.join(', ') }))
+  }
+  return { action: { milestone }, signer, wallet: record.wallet }
+}
+
+/** Why the contract said no, or undefined if the reason is another one. */
+export function reasonOf(failure?: Failure, choosing = false) {
+  switch (failure) {
+    case Failure.Closed: return say('This milestone was already paid or refunded.')
+    case Failure.Expired: return say('The time to use the email has passed.')
+    case Failure.NotExpired: return say('The receiver still has time to get it.')
+    case Failure.EmailTooEarly: return choosing ? say('A more recent email already chose the wallet.') : say('This email was sent before the deposit. It needs a newer one.')
+    case Failure.EmailTooLate: return choosing ? say('The date of this email is in the future. Check the clock of the computer that sent it.') : say('This email was sent after its last day.')
+    case Failure.NoWallet: return say('The receiver has not chosen a wallet yet.')
+    case Failure.EmailAlreadyUsed: return say('This email already released another milestone from the same payer. Each email works once.')
+  }
+}

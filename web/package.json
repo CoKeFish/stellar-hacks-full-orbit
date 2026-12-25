@@ -12,7 +12,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "playwright test",
-    "prover": "node scripts/get-prover.mjs"
+    "prover": "node scripts/get-prover.mjs",
+    "mailbox": "vite build --config mailbox/vite.config.ts && node dist-mailbox/main.js"
   },
   "dependencies": {
     "@fontsource-variable/familjen-grotesk": "5.3.1",
@@ -21,6 +22,7 @@
     "@stellar/varial-sdk": "7.0.0",
     "poseidon-lite": "0.3.0",
     "smart-account-kit": "0.11.1",
+    "smtp-server": "3.23.1",
     "snarkjs": "0.8.1"
   },
   "devDependencies": {
@@ -28,7 +30,9 @@
     "@playwright/test": "1.58.2",
     "@stellar/stellar-sdk": "17.4.0",
     "@types/node": "22.20.8",
+    "@types/smtp-server": "3.5.13",
     "@types/snarkjs": "0.7.9",
+    "nodemailer": "11.1.0",
     "playwright-core": "1.58.2",
     "typescript": "5.9.3",
     "vite": "8.4.5"

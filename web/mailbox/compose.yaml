@@ -1,0 +1,47 @@
+# The mailbox on the server, behind the proxy that is already there (Traefik on
+# the `coolify` network), which also gets the certificate. No secrets: the only
+# key is a testnet account that the service makes for itself, to pay the fees.
+#
+# To publish or update it, from the root of the repository on the server:
+#   docker compose -f web/mailbox/compose.yaml up -d --build
+# The files of `npm run prover` have to be in web/public/prover.
+name: postpaid-mailbox
+
+services:
+  mailbox:
+    build:
+      context: ../..
+      dockerfile: web/mailbox/Dockerfile
+    container_name: postpaid-mailbox
+    restart: unless-stopped
+    environment:
+      MAIL_HOST: ${MAIL_HOST:-postpaid.suchima.com}
+    ports: ["25:2525"]
+    volumes:
+      - ../public/prover:/prover:ro
+      - data:/data
+    # Its neighbours come first.
+    mem_limit: 1500m
+    cpus: 2
+    cpu_shares: 256
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }
+    networks: [coolify]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: coolify
+      traefik.http.routers.postpaid-mailbox.entrypoints: https
+      traefik.http.routers.postpaid-mailbox.rule: Host(`${MAIL_HOST:-postpaid.suchima.com}`)
+      traefik.http.routers.postpaid-mailbox.tls: "true"
+      traefik.http.routers.postpaid-mailbox.tls.certresolver: letsencrypt
+      traefik.http.services.postpaid-mailbox.loadbalancer.server.port: "8025"
+
+volumes:
+  data:
+
+networks:
+  coolify:
+    external: true

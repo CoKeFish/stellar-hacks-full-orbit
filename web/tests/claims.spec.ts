@@ -39,7 +39,7 @@ async function chooseExample(page: Page, sample: typeof samples.flight) {
 }
 
 /** Checks that would leave the page. Stellar stays silent unless a test answers for it. */
-const offline = (page: Page) => page.route('https://soroban-testnet.stellar.org/**', route => route.abort())
+const offline = (page: Page) => page.route(/soroban-testnet\.stellar\.org|\/escrows\//, route => route.abort())
 
 const eml = (raw: string) => ({ name: 'mail.eml', mimeType: 'message/rfc822', buffer: Buffer.from(raw) })
 
@@ -334,17 +334,18 @@ test('an address is enough when its mail service publishes a known key', async (
 })
 
 test('an approval opens already written in the mail service of the approver', () => {
-  const draft = { to: 'ana+pay@studio.example', subject: 'Approved: 50% & more', body: 'One\n\nhttps://x.example/#/a' }
+  const draft = { to: 'ana+pay@studio.example', cc: 'bob@studio.example', subject: 'Approved: 50% & more', body: 'One\n\nhttps://x.example/#/a' }
   const at = (touch: boolean, from?: string) => {
     Object.assign(globalThis, { matchMedia: () => ({ matches: touch }) })
     return new URL(composeLink(draft, from))
   }
   const gmail = at(false, 'dana@gmail.com')
-  expect([gmail.host, ...['authuser', 'to', 'su', 'body'].map(name => gmail.searchParams.get(name))]).toEqual(['mail.google.com', 'dana@gmail.com', draft.to, draft.subject, draft.body])
+  expect([gmail.host, ...['authuser', 'to', 'cc', 'su', 'body'].map(name => gmail.searchParams.get(name))]).toEqual(['mail.google.com', 'dana@gmail.com', draft.to, draft.cc, draft.subject, draft.body])
   const outlook = at(false, 'dana@hotmail.com')
-  expect([outlook.host, ...['to', 'subject', 'body'].map(name => outlook.searchParams.get(name))]).toEqual(['outlook.live.com', draft.to, draft.subject, draft.body])
+  expect([outlook.host, ...['to', 'cc', 'subject', 'body'].map(name => outlook.searchParams.get(name))]).toEqual(['outlook.live.com', draft.to, draft.cc, draft.subject, draft.body])
   // Phones and other services use the mail app of the device.
   for (const link of [at(true, 'dana@gmail.com'), at(false, 'dana@studio.example'), at(false)]) {
+    expect(link.searchParams.get('cc')).toBe(draft.cc)
     expect(link.href.replace(/&body.*/, '')).toBe('mailto:ana%2Bpay@studio.example?subject=Approved%3A%2050%25%20%26%20more')
   }
 })

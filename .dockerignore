@@ -5,3 +5,7 @@ build
 **/target
 web/public/prover
 web/test-results
+**/dist-mailbox
+web/data
+contracts
+web/tests

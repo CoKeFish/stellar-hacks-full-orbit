@@ -15,7 +15,7 @@ THESIS — An approver and an exact signed subject release the money. The produc
 
 OWN-WORLD — Postal stationery in daylight. Navy ink and cobalt actions on warm paper. The same envelope stamp identifies the product on every screen.
 
-STORY — Pay for one milestone or several, share the link, drop the email, get paid. Each page belongs to one person and one moment. Distinguish a local proof check from what the network confirms.
+STORY — Pay for one milestone or several, share the links, approve with an email, get paid. Each page belongs to one person and one moment. Distinguish a local proof check from what the network confirms.
 
 FIRST VIEWPORT — One sentence beside a letter that plays an example in five scenes: the form fills in, the link leaves, the receiver opens a wallet, the approver sends an email, and the money arrives with the emails as the record. Two actions: deposit in escrow, or try the demo. It can be paused, and without motion it is a list of still pictures.
 

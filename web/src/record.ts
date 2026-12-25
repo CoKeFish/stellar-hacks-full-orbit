@@ -1,7 +1,8 @@
-import { subjectHash, unpack, type Details } from './details'
+import { unpack, type Details } from './details'
 import { formatAmount, remembered } from './dom'
 import { t } from './i18n'
 import { decodeWords } from './mail'
+import { fits } from './match'
 import { getEscrow, Status, XLM, type Escrow, type Record } from './stellar'
 
 // An escrow as the pages use it: what Stellar has, and what its link says.
@@ -30,12 +31,6 @@ export function milestonesOf({ record: { escrow, outcomes }, details }: Omit<Fou
   })
 }
 export const collectable = (state: State) => state === 'open' || state === 'late'
-
-/** Anyone can write a link. This one is about this escrow only if its fingerprints are the same. */
-const fits = ({ subjects, code, receiver }: Details, { escrow: { milestones, receiver: { tag } } }: Record) =>
-  subjects.length === milestones.length && (tag === 'Email') === !!receiver
-  && milestones.every(({ subject }, index) => subjectHash(subjects[index], code) === subject)
-
 
 /** Undefined if there is no such escrow, or if the link is not about it. */
 export async function findEscrow(id: string, packed?: string): Promise<Found | undefined> {
