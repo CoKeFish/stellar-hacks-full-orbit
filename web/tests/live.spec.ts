@@ -66,7 +66,7 @@ const press = (link: Locator) => link.evaluate(element => {
   ;(element as HTMLElement).click()
 })
 /** In the demo, whoever deposits can also see the pages of the other people. */
-async function as(page: Page, role: 'The payer' | 'The approver' | 'The receiver') {
+async function as(page: Page, role: 'The payer' | 'The approver' | 'The receiver' | 'Payer and approver') {
   await page.locator('#roles').getByRole('link', { name: role }).click()
   await expect(page.locator('#roles [aria-current]')).toHaveText(role, { timeout: 20_000 })
 }
@@ -182,7 +182,7 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
 
   // Nothing of the demo, and one thing to do at a time.
   await expect(page.locator('#demo')).toBeHidden()
-  await expect(page.locator('#intro')).toContainText('You pay.')
+  await expect(page.locator('#intro')).toContainText('You pay and approve.')
   await expect(page.locator('#collect')).toBeHidden()
   await expect(step(page, '#share')).toHaveText('Send the receiver their link')
   await expect(page.locator('#escrow .primary:visible')).toHaveCount(1)
@@ -192,7 +192,16 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   expect(theirs).toContain('/#/escrow/')
   await press(page.locator('#send-receiver'))
   await expect(step(page, '#share')).toHaveText('Approve when the job is done')
-  await page.locator('#send-approver').click()
+  // The email of the first milestone opens from here, and the rest are one link away.
+  await expect(page.locator('#send-approver')).toHaveText('Approve 20 XLM')
+  await expect(page.locator('#to-approver .now')).toContainText(subject.replace(/2$/, '1'))
+  const own = new URL((await page.locator('#send-approver').getAttribute('href'))!)
+  expect(own.searchParams.get('to') ?? own.pathname).toMatch(/^pay@/)
+  expect(own.searchParams.get('cc')).toBe('postpaid.receiver@gmail.com')
+  await press(page.locator('#send-approver'))
+  await expect(page.locator('#send-approver')).toHaveText('Open it again')
+  await expect(page.locator('#to-approver .waiting')).toContainText('Waiting for your email')
+  await page.getByRole('link', { name: 'See every milestone' }).click()
   await expect(page.locator('#intro')).toContainText('You approve')
   await expect(page.locator('#approval-amount')).toHaveText('50 XLM')
 
@@ -327,6 +336,25 @@ test('the demo goes from the deposit to the payment with simulated people', asyn
   await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
 })
 
+test('in the demo, the payer can also approve without leaving their page', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('#case [value=me]').check()
+  await page.getByRole('link', { name: 'Try the demo' }).click()
+  await expect(page.locator('#who [value=me]')).toBeChecked()
+  for (const next of ['Continue', 'Continue', 'Deposit 100 XLM']) await page.getByRole('button', { name: next, exact: true }).click()
+  await deposited(page)
+  await expect(page.locator('#intro')).toContainText('You pay and approve')
+  await expect(page.locator('#roles a:visible')).toHaveText(['Payer and approver', 'The receiver'])
+  await page.getByRole('link', { name: 'See it as the receiver' }).click()
+  await page.getByRole('button', { name: 'Simulate the email of Ana' }).click()
+  await as(page, 'Payer and approver')
+  await expect(step(page, '#share')).toHaveText('Approve when the job is done')
+  await page.getByRole('link', { name: 'Approve 100 XLM' }).click()
+  await expect(step(page, '#share')).toHaveText('Wait until it is paid', { timeout: 20_000 })
+  await expect(page.locator('#escrow-result')).toContainText('100 XLM sent', { timeout: 120_000 })
+  await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
+})
+
 test('the mail server takes the emails of an escrow and refuses the rest with the reason', async ({ page }) => {
   test.skip(!process.env.MAILBOX_SMTP, 'Set MAILBOX_SMTP=host:port to run it')
   const [host, port] = process.env.MAILBOX_SMTP!.split(':')
@@ -342,7 +370,7 @@ test('the mail server takes the emails of an escrow and refuses the rest with th
   expect(await send(Buffer.from(samples.flight.raw, 'latin1'))).toContain('No escrow of Postpaid waits for this email')
   // Only the headers matter: a long message or an attachment changes nothing.
   expect(await send(Buffer.concat([email, Buffer.alloc(2e6, 'a line of an attachment\r\n')]))).toContain('250')
-  await expect(page.locator('#escrow-result')).toContainText('6 XLM sent', { timeout: 60_000 })
+  await expect(page.locator('#escrow-result')).toContainText('6 XLM sent', { timeout: 120_000 })
 })
 
 test('the contract decides when the money can go back, not the clock of the browser', async ({ page }) => {

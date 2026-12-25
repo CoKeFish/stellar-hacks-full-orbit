@@ -69,7 +69,7 @@
             <p class="lead">The money waits in escrow. An email releases it.</p>
             <div class="buttons">
               <a class="primary" href="#/new">Deposit in escrow</a>
-              <a class="secondary" href="#/demo">Try the demo</a>
+              <a class="secondary" id="try" href="#/demo">Try the demo</a>
             </div>
             <p class="hint">Did you get a link? <a href="#/receive">Open it</a></p>
           </div>
@@ -88,7 +88,7 @@
                   <div class="order" aria-hidden="true">
                     <div class="cell" style="--at: .3s; --n: 18"><span>Who receives the money?</span><p class="type">ana@studio.example</p></div>
                     <div class="cells">
-                      <div class="cell" style="--at: 1.5s; --n: 19"><span>Who approves?</span><p class="type">dana@studio.example</p></div>
+                      <div class="cell" style="--at: 1.5s; --n: 19"><span>Who approves?</span><p class="type" data-for="other">dana@studio.example</p><p class="type" data-for="me" style="--n: 2; --typing: 92ms" hidden>Me</p></div>
                       <div class="cell" style="--at: 2.75s; --n: 3"><span>XLM</span><p class="type">100</p></div>
                     </div>
                   </div>
@@ -128,7 +128,8 @@
                   </div>
                 </div>
                 <div data-scene inert>
-                  <h2>Dana approves by email</h2>
+                  <h2 data-for="other">Dana approves by email</h2>
+                  <h2 data-for="me" hidden>The payer approves by email</h2>
                   <div class="letter" aria-hidden="true">
                     <dl class="facts"><div><dt>From</dt><dd>dana@studio.example</dd></div></dl>
                     <p class="mail-subject">Approved: website</p>
@@ -157,7 +158,11 @@
               </div>
             </div>
             <div class="playback">
-              <span>Example of a payment</span>
+              <fieldset id="case">
+                <legend>Who approves?</legend>
+                <label><input type="radio" name="case" value="me"><span>The payer</span></label>
+                <label><input type="radio" name="case" value="other" checked><span>Someone else</span></label>
+              </fieldset>
               <button type="button" class="text-link" id="pause"></button>
             </div>
           </div>
@@ -306,13 +311,14 @@
                   <h2></h2>
                   <div class="now">
                     <p></p>
-                    <div class="buttons"><a class="primary" id="send-approver"></a><button type="button" class="text-link" id="copy-approver">Copy link</button></div>
+                    <div class="buttons"><a class="primary" id="send-approver"></a><button type="button" class="text-link" id="copy-approver">Copy link</button><a class="text-link" id="other-approvals" hidden>See every milestone</a></div>
+                    <p class="waiting" role="status" hidden></p>
                   </div>
                   <p class="then"><button type="button" class="text-link">Send it again</button></p>
                 </li>
                 <li>
                   <h2>Wait until it is paid</h2>
-                  <div class="now"><p>There is nothing else to do.</p></div>
+                  <div class="now"><p>There is nothing else to do.</p><p class="waiting" role="status" hidden></p></div>
                 </li>
               </ol>
               <ol class="path" id="collect" hidden>
@@ -542,7 +548,7 @@
       <ol>
         <li><strong>The payer</strong> deposits and sends two links.</li>
         <li><strong>The receiver</strong> opens theirs and chooses a wallet.</li>
-        <li><strong>The approver</strong> sends an email that is already written.</li>
+        <li><strong>The approver</strong> sends an email that is already written. It can be the payer.</li>
         <li><strong>The money</strong> reaches the receiver by itself.</li>
       </ol>
       <details>

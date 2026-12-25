@@ -18,7 +18,7 @@ A payer deposits in escrow in a Stellar contract and chooses the email that rele
 |---|---|
 | **Payer** | Writes the email addresses of the approver and the receiver, and the amount and the last day of each milestone. The app suggests the subjects. Signs once, with a fingerprint if they want, and all the money moves into the contract. Sends each person the link of their own page, in an email that is already written. |
 | **Receiver** | Opens the link, creates a wallet with a fingerprint or brings one, and confirms it with an email of their own that names it, already written. The money arrives alone after each approval. No extension or fees needed. |
-| **Approver** | Opens their link, taps *Approve* and sends the email that appears, or writes it on their own. Mail servers already sign what they send (DKIM), so there is nothing to install. |
+| **Approver** | Opens their link, taps *Approve* and sends the email that appears, or writes it on their own. Mail servers already sign what they send (DKIM), so there is nothing to install. It can be the payer, who then approves from their own page. |
 | **Mailbox** | Gets both emails at `pay@postpaid.suchima.com`, proves each one and sends the proof. It cannot take the money or send it anywhere else. |
 | **Contract** | Holds the money, checks each proof and pays that milestone. Only an email sent after the deposit and before its last day counts. What nobody collects in time can be refunded to the payer. |
 
@@ -86,6 +86,8 @@ Open the local URL that Vite prints. No wallet, keys or environment variables ar
 1. The deposit is already filled in: *Continue*, *Continue*, **Deposit 100 XLM**. A test wallet pays.
 2. **See it as the receiver**, then *Simulate the email of Ana* in the bar. The mailbox proves which wallet Ana chose, and the contract stores it.
 3. In the bar, open the page of **The approver** and press **Approve 100 XLM**. The mailbox makes the proof and the contract pays Ana. The page shows the transaction.
+
+**With two people.** Often the payer is also the one who approves. Choose *Me* in “Who approves?”, or *The payer* under the example on the home before you press *Try the demo*. The payer then approves from their own page.
 
 **Paid examples**, in the bar when the demo starts, checks two saved proofs in the browser, and their transactions.
 

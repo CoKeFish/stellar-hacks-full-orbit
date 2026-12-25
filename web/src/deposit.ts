@@ -19,6 +19,8 @@ const REVIEW = 2
 let stage = 0
 /** The form of the demo comes filled in and pays with a test wallet. */
 let demo: boolean | undefined
+/** In the example of the demo, the payer also approves. */
+let alone = false
 const result = get('#deposit-result')
 /** An email from the approver, for the services whose keys cannot be found from an address. */
 let sample: SignedEmail | undefined
@@ -176,7 +178,7 @@ const chosen = (who: string) => get<HTMLInputElement>(`#who [value=${who}]`)
 function start() {
   if (sample) useSample()
   reset()
-  chosen(demo ? 'other' : 'me').checked = true
+  chosen(demo && !alone ? 'other' : 'me').checked = true
   name.value = demo ? t('Bakery website') : ''
   approver.set(demo ? addressOf(SIMULATED.approver) : '')
   receiver.set(demo ? addressOf(SIMULATED.receiver) : '')
@@ -185,9 +187,10 @@ function start() {
   go(0)
 }
 
-export function openDeposit(milestones: boolean, simulated: boolean) {
-  if (demo !== simulated) {
+export function openDeposit(milestones: boolean, simulated: boolean, self: boolean) {
+  if (demo !== simulated || alone !== self) {
     demo = simulated
+    alone = self
     start()
   }
   if (!edited && !sample) reset(milestones ? 3 : 1)
@@ -439,7 +442,7 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     }, wallet, accepted => {
       // Before the money moves: only this browser has the code that the receiver needs.
       id = accepted
-      remember({ id, title: `${details.name}, ${formatAmount(total())} XLM`, details: packed, receipts: {}, mine: true, demo, self: !demo && chosen('me').checked })
+      remember({ id, title: `${details.name}, ${formatAmount(total())} XLM`, details: packed, receipts: {}, mine: true, demo, self: chosen('me').checked })
     })
     finish()
   } catch (reason) {

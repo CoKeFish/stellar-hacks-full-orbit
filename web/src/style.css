@@ -337,6 +337,7 @@ footer { min-height: 78px; color: var(--body); font-size: .94rem; font-weight: 5
 .now .hint { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .waiting { display: flex; align-items: center; gap: 11px; margin-top: 16px; font-weight: 600; }
 .waiting::before, #approval-done[data-busy] h2::before { content: ''; flex: none; width: 20px; height: 20px; border: 2.5px solid #b9cdea; border-top-color: var(--blue); border-radius: 50%; animation: spin .8s linear infinite; }
+.waiting[data-still]::before { display: none; }
 .now > .with-file { margin-top: 18px; }
 .with-file > :is(p, .drop) { margin-top: 12px; }
 
@@ -599,6 +600,13 @@ time { white-space: nowrap; }
 .receipt .postage svg { width: 88px; color: #243c5899; animation: cancel-stamp .32s 3.28s var(--arrive) backwards; }
 
 .playback { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 0; font-weight: 500; font-size: .96rem; min-height: 48px; }
+#case { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+#case legend { float: left; margin-right: 8px; font: inherit; letter-spacing: 0; word-spacing: 0; }
+#case label { position: relative; cursor: pointer; }
+#case input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+#case span { display: grid; place-items: center; min-height: 44px; padding: 0 12px; border-radius: 6px; font-weight: 600; }
+#case :checked + span { color: var(--blue); background: white; box-shadow: inset 0 0 0 2px var(--blue); }
+#case :focus-visible + span { outline: 3px solid var(--deep); outline-offset: 2px; }
 #pause { color: var(--ink); font-size: inherit; }
 #pause::before { content: ''; width: 5px; height: 14px; border-inline: 4px solid; }
 [data-paused] #pause::before { width: 0; height: 0; border: 8px solid transparent; border-right: 0; border-left: 13px solid; border-left-color: currentColor; }
@@ -781,6 +789,9 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
   #scenes li:first-child { flex: 1.25; }
   #scenes li:nth-child(4) { flex: 1.1; }
   #scenes button { font-size: clamp(.8rem, 3.8vw, .97rem); }
+  .playback { align-items: start; }
+  #case { gap: 0 4px; }
+  #case legend { flex-basis: 100%; line-height: 44px; }
   [data-scene] { gap: 14px; }
   .reel h2 { font-size: 1.75rem; }
   .reel .cells { grid-template-columns: 1fr 22%; }

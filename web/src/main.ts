@@ -29,7 +29,7 @@ function openHome() {
   }))
 }
 
-/** In the demo, whoever made the deposit can also see the pages of the other two people. */
+/** In the demo, whoever made the deposit can also see the pages of the other people. */
 function showRoles(view: string, id?: string) {
   const entry = remembered().find(entry => entry.id === id && entry.mine && entry.demo)
   const links = { deposit: depositLink, approve: approvalLink, escrow: escrowLink }
@@ -38,7 +38,9 @@ function showRoles(view: string, id?: string) {
   if (entry) for (const [role, link] of Object.entries(links)) {
     const tab = get<HTMLAnchorElement>(`#roles [data-role=${role}]`)
     tab.href = link(entry.id, entry.details)
-    if (role === view) tab.ariaCurrent = 'page'
+    tab.hidden = role === 'approve' && !!entry.self
+    if (role === 'deposit') tab.textContent = entry.self ? t('Payer and approver') : t('The payer')
+    if (role === view || role === 'deposit' && view === 'approve' && entry.self) tab.ariaCurrent = 'page'
     else tab.removeAttribute('aria-current')
   }
 }
@@ -47,7 +49,7 @@ function showRoles(view: string, id?: string) {
 async function open(view: string, argument = '', details = ''): Promise<[section: string, heading: Heading]> {
   if (view === 'new' || view === 'demo') {
     const demo = view === 'demo'
-    ;(await import('./deposit')).openDeposit(argument === 'milestones', demo)
+    ;(await import('./deposit')).openDeposit(argument === 'milestones', demo, argument === 'me')
     return ['deposit-form', [t('Deposit in escrow'),
       demo ? t('You pay. The example is already filled in: follow the steps.') : t('You pay. The money waits until the approver sends an email.'), demo]]
   }

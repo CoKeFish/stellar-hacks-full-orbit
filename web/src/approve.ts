@@ -5,7 +5,7 @@ import { escrowLink, formatDate, get, rememberSent, shortKey, showAddress } from
 import { showSubject } from './example'
 import { localize, t, translate } from './i18n'
 import { canSimulate, isSimulated, simulateEmail } from './mail'
-import { follow, handIn, MAILBOX, type Progress } from './mailbox'
+import { approvalEmail, follow, handIn, type Progress } from './mailbox'
 import { findEscrow, milestonesOf, money, type Found } from './record'
 import { getEscrow } from './stellar'
 
@@ -91,7 +91,7 @@ function show(page: Page): [title: string, intro: string] {
     link.hidden = state !== 'open' || waiting(index)
     link.className = index === first && !again ? 'primary' : 'secondary'
     link.textContent = again && !demo ? t('Open it again') : t('Approve {amount}', { amount: money(amount, escrow) })
-    showCompose(link, { to: MAILBOX ?? receiver?.email, cc: MAILBOX && receiver?.email, subject, body: t('I approve “{name}”.', { name }) }, approver.email)
+    showCompose(link, approvalEmail(details(page), subject), approver.email)
     link.addEventListener('click', async event => {
       if (demo) event.preventDefault()
       rememberSent(id, 'approver')

@@ -94,6 +94,21 @@ test('the example of the home moves alone, stops and also works without motion',
   await accessible(page)
 })
 
+test('the example also shows a payer who approves', async ({ page }) => {
+  await page.goto('/')
+  const title = page.locator('.reel h2:visible')
+  await page.locator('#scenes').getByRole('button', { name: 'Approve' }).click()
+  await expect(title).toHaveText('Dana approves by email')
+  await page.locator('#case [value=me]').check()
+  await expect(page.locator('#scenes [aria-current]')).toHaveText('Deposit') // from the beginning
+  await expect(page.locator('.reel .type:visible')).toHaveText(['ana@studio.example', 'Me', '100'])
+  await page.locator('#scenes').getByRole('button', { name: 'Approve' }).click()
+  await expect(title).toHaveText('The payer approves by email')
+  await expect(page.getByRole('link', { name: 'Try the demo' })).toHaveAttribute('href', '#/demo/me')
+  await accessible(page)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test('the service and the demo do not mix', async ({ page }) => {
   await offline(page)
   for (const view of ['', 'new', 'receive', 'wallet']) {

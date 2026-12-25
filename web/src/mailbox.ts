@@ -1,5 +1,6 @@
 import type { Progress } from '../mailbox/desk'
-import { translate } from './i18n'
+import type { Details } from './details'
+import { t, translate } from './i18n'
 
 // The mailbox of Postpaid: people write to it, and it proves their emails and
 // sends the proofs, so nobody downloads anything. The app also works without
@@ -9,6 +10,11 @@ import { translate } from './i18n'
 const SERVER: string = import.meta.env.VITE_MAILBOX_URL ?? 'https://postpaid.suchima.com'
 /** Where people send their emails. */
 export const MAILBOX = SERVER ? `pay@${new URL(SERVER).hostname}` : undefined
+
+/** The email that releases a milestone. The receiver gets a copy, so everyone keeps the record. */
+export const approvalEmail = ({ name, receiver }: Details, subject: string) => ({
+  to: MAILBOX ?? receiver?.email, cc: MAILBOX && receiver?.email, subject, body: t('I approve “{name}”.', { name }),
+})
 
 type Answer = { progress?: Progress, problem?: string }
 /** Undefined when it does not answer. */

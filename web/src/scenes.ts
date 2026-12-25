@@ -24,6 +24,17 @@ for (const [i, step] of steps.entries()) step.querySelector('button')!.addEventL
 root.addEventListener('animationend', event => {
   if (event.animationName === 'elapse' && event.target === steps[now]) show((now + 1) % scenes.length)
 })
+// The same example with two people: the payer also approves.
+get('#case').addEventListener('change', () => {
+  const who = get<HTMLInputElement>('#case :checked').value
+  for (const part of root.querySelectorAll<HTMLElement>('[data-for]')) part.hidden = part.dataset.for !== who
+  get<HTMLAnchorElement>('#try').href = who === 'me' ? '#/demo/me' : '#/demo'
+  // From the beginning, also if it was there.
+  for (const scene of scenes) scene.inert = true
+  for (const step of steps) step.dataset.state = 'next'
+  void root.offsetWidth
+  show(0)
+})
 pause.addEventListener('click', () => {
   const paused = root.toggleAttribute('data-paused')
   if (!paused) root.removeAttribute('data-still')
