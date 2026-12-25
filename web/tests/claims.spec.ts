@@ -75,9 +75,22 @@ test('the example of the home moves alone, stops and also works without motion',
   await page.waitForTimeout(200)
   expect(await bar()).not.toBe(stopped)
 
+  // Choosing a different step while paused shows its completed illustration.
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.locator('#scenes').getByRole('button', { name: 'Receive' }).click()
+  await expect(title).toHaveText('Ana sets up her wallet')
+  await expect(page.locator('.reader .outcome').last()).toHaveCSS('opacity', '1')
+  const ready = await bar()
+  await page.getByRole('button', { name: 'Play' }).click()
+  await page.waitForTimeout(200)
+  expect(await bar()).not.toBe(ready)
+
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('#pause')).toBeHidden()
   await page.locator('#scenes').getByRole('button', { name: 'Paid' }).click()
   await expect(title).toHaveText('That email brings the money, and it is all in writing')
+  await expect(page.locator('.receipt .postage')).toHaveCSS('opacity', '1')
+  expect(await page.locator('#example').evaluate(root => root.getAnimations({ subtree: true }).length)).toBe(0)
   await accessible(page)
 })
 
