@@ -247,7 +247,7 @@ export const es = {
   'The wallet was not created. Try again, or choose another option.': 'La billetera no se creó. Vuelve a intentar o elige otra opción.',
   'No wallet was opened. Try again, or create one.': 'No se abrió ninguna billetera. Vuelve a intentar o crea una.',
 
-  // The demo bar and the test network
+  // The demo bar and testnet
   Demo: 'Demo',
   'Simulated people and test money': 'Personas simuladas y dinero de prueba',
   'You see it as': 'Lo ves como',
@@ -260,11 +260,11 @@ export const es = {
   'You pay. The example is already filled in: follow the steps.': 'Tú pagas. El ejemplo ya está escrito: sigue los pasos.',
   'The demo pays with test money.': 'La demo paga con dinero de prueba.',
   'The demo sends no real email. Now get the money as the receiver.': 'La demo no envía correos reales. Ahora recibe el dinero como quien recibe.',
-  'A made-up email that already released money on testnet.': 'Un correo inventado que ya liberó dinero en la red de prueba.',
-  'Test network': 'Red de prueba',
+  'A made-up email that already released money on testnet.': 'Un correo inventado que ya liberó dinero en testnet.',
+  Testnet: 'Testnet',
   Menu: 'Menú',
   'This money is not real': 'Este dinero no es real',
-  'Postpaid runs on Stellar’s test network. Its XLM has no value, and the contract has not been audited.': 'Postpaid funciona en la red de prueba de Stellar. Sus XLM no tienen valor y el contrato no está auditado.',
+  'Postpaid runs on Stellar Testnet. Its XLM has no value, and the contract has not been audited.': 'Postpaid funciona en Stellar Testnet. Sus XLM no tienen valor y el contrato no está auditado.',
 
   // Home and help
   'The money waits in escrow. An email releases it.': 'El dinero espera en garantía. Un correo lo libera.',
