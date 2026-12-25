@@ -31,6 +31,13 @@ export const CASES = {
     wallet: 1,
     body: 'I have a new wallet.',
   },
+  // Approves the first milestone of a Trustless Work escrow: scripts/trustless-work.mjs.
+  approval: {
+    domain: 'north-studio.example',
+    from: 'Dana Reyes <dana@north-studio.example>',
+    milestone: 0,
+    body: 'The first part is good.',
+  },
 };
 
 const fixture = (name) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url));

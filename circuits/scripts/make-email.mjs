@@ -1,10 +1,11 @@
 // node scripts/make-email.mjs <wallet of the receiver> <another wallet> [case...]
+// The approval of a Trustless Work escrow also needs its address in TW_ESCROW.
 // Writes fixtures/<case>.eml, DKIM-signed with a throwaway key, and publishes
 // the public half in fixtures/dns.json as a DNS record would.
 import { generateKeyPairSync, createPublicKey } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import nodemailer from 'nodemailer';
-import { WALLET_SUBJECT } from '../lib/email.ts';
+import { approvalSubject, WALLET_SUBJECT } from '../lib/email.ts';
 import { CASES } from './cases.mjs';
 
 const KEYS = new URL('../../build/private/', import.meta.url);
@@ -24,11 +25,12 @@ for (const [name, c] of Object.entries(CASES)) {
     writeFileSync(keyFile, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
   }
   const names = c.wallet !== undefined;
-  const subject = names ? WALLET_SUBJECT + wallets[c.wallet] : c.subject;
+  const approves = c.milestone !== undefined;
+  const subject = names ? WALLET_SUBJECT + wallets[c.wallet] : approves ? approvalSubject(process.env.TW_ESCROW, c.milestone) : c.subject;
   const privateKey = readFileSync(keyFile, 'utf8');
   const der = createPublicKey(privateKey).export({ type: 'spki', format: 'der' });
   dns[`${SELECTOR}._domainkey.${c.domain}`] = `v=DKIM1; k=rsa; p=${der.toString('base64')}`;
-  if (only.length && !only.includes(name)) continue;
+  if (only.length ? !only.includes(name) : approves && !process.env.TW_ESCROW) continue;
 
   const transport = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'windows' });
   const { message } = await transport.sendMail({

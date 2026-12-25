@@ -16,6 +16,15 @@ const LIMBS = 17
 export const WALLET_SUBJECT = 'Send my Postpaid money to '
 export const walletIn = (subject: string) => subject.startsWith(WALLET_SUBJECT) ? subject.slice(WALLET_SUBJECT.length) : undefined
 
+/** The subject that approves a milestone of a Trustless Work escrow, as the contract has it. They count from zero. */
+export const approvalSubject = (escrow: string, milestone: number) => `Approve milestone ${milestone + 1} of ${escrow}`
+export function approvalIn(subject: string) {
+  const [, number, escrow] = subject.match(/^Approve milestone ([1-9]\d?) of (C[A-Z2-7]{55})$/) ?? []
+  return escrow ? { escrow, milestone: Number(number) - 1 } : undefined
+}
+/** These say in the open what they do, because a contract reads them. The others only leave a fingerprint. */
+export const isShown = (subject: string) => walletIn(subject) !== undefined || approvalIn(subject) !== undefined
+
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
 
 /** Returns the TXT records published under a DNS name. */
@@ -293,8 +302,7 @@ export function circuitInput(email: SignedEmail, claimant: bigint, code: bigint)
     dateLength: decimal(date.value.length),
     code: decimal(code),
     claimant: decimal(claimant),
-    // Only the email that names a wallet shows its subject: the contract compares it.
-    reveal: decimal(Number(walletIn(email.subject) !== undefined)),
+    reveal: decimal(Number(isShown(email.subject))),
   }
 }
 

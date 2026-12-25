@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["postpaid"]
+members = ["approver", "postpaid", "signed-email"]
 
 [profile.release]
 opt-level = "z"

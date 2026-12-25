@@ -1,9 +1,9 @@
 // node scripts/prove.mjs <claimant address> [case...]
-// An email that names a wallet is proved for that wallet.
+// An email that names a wallet or an escrow is proved for it.
 // Writes fixtures/<case>.claim.json and fixtures/verifying_key.json.
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as snarkjs from 'snarkjs';
-import { circuitInput, readEmail, walletIn } from '../lib/email.ts';
+import { approvalIn, circuitInput, readEmail, walletIn } from '../lib/email.ts';
 import { encodeProof } from '../lib/proof.ts';
 import { CASES, CODE, emailOf, lookup } from './cases.mjs';
 import { claimantSignal, encodeVerifyingKey } from './soroban.mjs';
@@ -19,7 +19,7 @@ save('verifying_key.json', encodeVerifyingKey(vk));
 
 for (const name of only.length ? only : Object.keys(CASES)) {
   const email = await readEmail(emailOf(name), lookup);
-  const claimant = walletIn(email.subject) ?? holder;
+  const claimant = walletIn(email.subject) ?? approvalIn(email.subject)?.escrow ?? holder;
   const t = performance.now();
   const { proof, publicSignals } = await snarkjs.groth16.fullProve(
     circuitInput(email, claimantSignal(claimant), CODE), BUILD + 'subject_proof_js/subject_proof.wasm', BUILD + 'subject_proof.zkey');

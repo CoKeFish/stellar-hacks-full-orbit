@@ -10,9 +10,10 @@ use soroban_sdk::{
 };
 use std::rc::Rc;
 
+use signed_email::{Email, FIELD_ORDER, MAX_SIGNERS, Proof, VerifyingKey};
+
 use crate::{
-    CLOCK_SLACK, Email, Error, Escrow, FIELD_ORDER, MAX_MILESTONES, MAX_SIGNERS, Milestone, Outcome, Postpaid,
-    PostpaidClient, Proof, Receiver, Status, VerifyingKey, date,
+    CLOCK_SLACK, Error, Escrow, MAX_MILESTONES, Milestone, Outcome, Postpaid, PostpaidClient, Receiver, Status, date,
 };
 
 // Real proofs, made from the emails in circuits/fixtures.

@@ -2,16 +2,16 @@ DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
  d=live-nights.example; q=dns/txt; s=test;
  bh=j/5enkHXj/nrmQ8vGhMp41GeJIL+wZK3SS2iDnYzP5c=;
  h=from:subject:date:message-id:to:mime-version:content-type:content-transfer-encoding;
- b=IX2XjXHlK6RrpCKQ1K2TtQp2uNBbhXeAn6yXBdkUgYlaWSNuUfR0coSFuRbxdZJR7yKwvzjhL
- ADkFXTHG6UWSXssPDmCpTE++1GLZ75+NgSW5QaYYPI/uSOBJEzca7+KBVw06mqwK1EZErFsccUA
- Q4AYXzZqH2Y0/zK7bVRSpItDAZjHGNDHulF/B7/U59mNxuZ/bEcA0O64B7M3rGJM8aWfhDa5Z+A
- 8DeUNxMDZz+JtoggwRBhUqrpcT/LhhySSQWPVZTM40HvDKDfEc2kJQxg/C/r7A0ph4pYAXSBRGV
- bwXA8viPZbcvO/KV/YlVPlyz+h5WefhMllFAYltzp0PA==
+ b=DhqnWdcJgFY8F0RhjLxw/ZO6d119RzIuAj+jJ49hyZy1H+5kKW5lAcz45ROmMoFDGm5G8Gt+H
+ 2KKR243nXe2qrwNhKVd/JWp4Vr3/JSxWXc7kc8ZHBniV0DRc+caeJOXx79gDIgkTQXSItiOox4h
+ ILPi8o/ck7gqAJwYTaV6SBQamOd4p+q4ETBviR3ueyHDZyhiD23FKkH+nggNDCzRa4/7YofZ8+3
+ ewfzGk4PFwiry73H5eoxDRt7DMkSSIPtrJ6+Yqx3+8UhUqyguVCi0/Ici2RSpPazBtjnGjE5q8O
+ lFn3JhxbYBrmo1+a3Kx2mZJz0LqGouwr40czOjACR+Tw==
 From: Live Nights <tickets@live-nights.example>
 To: Customer <customer@mail.example>
 Subject: Cancelled: Aurora Tour, Bogota, 2027-02-14
 Message-ID: <concert-0001@live-nights.example>
-Date: Thu, 24 Dec 2026 20:16:11 +0000
+Date: Fri, 25 Dec 2026 07:48:57 +0000
 Content-Transfer-Encoding: 7bit
 MIME-Version: 1.0
 Content-Type: text/plain; charset=utf-8

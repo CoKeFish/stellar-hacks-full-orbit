@@ -111,8 +111,10 @@ both open
   && node scripts/prove.mjs "$HOLDER" flight concert) 2>"$LOG/prove" || { fail prove "$LOG/prove"; exit 1; }
 both check
 
-jq -n --arg id "$ID" --arg wasm "$(sha256sum "$WASM" | cut -d' ' -f1)" --arg amount "$AMOUNT" \
+# The example of Trustless Work comes from circuits/scripts/trustless-work.mjs, and stays.
+jq --arg id "$ID" --arg wasm "$(sha256sum "$WASM" | cut -d' ' -f1)" --arg amount "$AMOUNT" \
   --slurpfile f "$LOG/flight.json" --slurpfile c "$LOG/concert.json" --arg named "$(tx_of "$LOG/wallet")" \
   '{network:"testnet",contract:$id,wasm_sha256:$wasm,token:"native",amount:$amount,
-    escrows:{flight:$f[0],concert:($c[0] + {set_wallet:$named})}}' \
-  | tee deployments/testnet.json
+    escrows:{flight:$f[0],concert:($c[0] + {set_wallet:$named})}} + (. | {trustless_work})' \
+  deployments/testnet.json >"$LOG/deployment.json"
+tee deployments/testnet.json <"$LOG/deployment.json"

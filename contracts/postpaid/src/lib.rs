@@ -18,21 +18,14 @@
 //! There is no admin: nobody can change an escrow or move its money elsewhere.
 
 mod date;
-mod groth16;
 #[cfg(test)]
 mod test;
 
+use signed_email::{Email, Rejection, Subject, VerifyingKey, are_signers, is_signal};
 use soroban_sdk::{
     Address, Bytes, BytesN, Env, U256, Vec, contract, contracterror, contractevent, contractimpl,
-    contracttype, crypto::bn254::Bn254Fr, token::TokenClient, xdr::ToXdr,
+    contracttype, token::TokenClient, xdr::ToXdr,
 };
-
-pub use groth16::{Proof, VerifyingKey};
-
-/// Must match the circuit: text travels in chunks of 31 bytes.
-const CHUNK_LEN: u32 = 31;
-const SUBJECT_CHUNKS: u32 = 4;
-const DATE_CHUNKS: u32 = 2;
 
 /// The Subject with which a receiver names their wallet: this and its address.
 /// It says what it does, because sending it is the authorization.
@@ -40,17 +33,8 @@ const WALLET_SUBJECT: &[u8] = b"Send my Postpaid money to ";
 /// How far ahead of the ledger the clock of a mail server can be. Without a
 /// limit, one email from the future would block every later change of wallet.
 const CLOCK_SLACK: u64 = 86_400;
-/// A mail service has a few keys at a time, and any of them can sign.
-const MAX_SIGNERS: u32 = 8;
-
 /// Every release writes the whole record again, so it has to stay small.
 const MAX_MILESTONES: u32 = 20;
-
-/// Order of the BN254 scalar field, big endian.
-const FIELD_ORDER: [u8; 32] = [
-    0x30, 0x64, 0x4e, 0x72, 0xe1, 0x31, 0xa0, 0x29, 0xb8, 0x50, 0x45, 0xb6, 0x81, 0x81, 0x58, 0x5d,
-    0x28, 0x33, 0xe8, 0x48, 0x79, 0xb9, 0x70, 0x91, 0x43, 0xe1, 0xf5, 0x93, 0xf0, 0x00, 0x00, 0x01,
-];
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -64,7 +48,7 @@ pub enum Error {
     NotExpired = 5,
     InvalidAmount = 6,
     InvalidExpiry = 7,
-    /// Without one to `MAX_SIGNERS` fingerprints of who approves.
+    /// Without one to `signed_email::MAX_SIGNERS` fingerprints of who approves.
     InvalidApprover = 8,
     InvalidSubject = 9,
     InvalidNullifier = 10,
@@ -77,7 +61,7 @@ pub enum Error {
     EmailTooLate = 15,
     /// None, or more than `MAX_MILESTONES`.
     InvalidMilestones = 16,
-    /// Without one to `MAX_SIGNERS` fingerprints, or a wallet that nobody can change.
+    /// Without one to `signed_email::MAX_SIGNERS` fingerprints, or a wallet that nobody can change.
     InvalidReceiver = 17,
     /// The receiver has not named a wallet yet.
     NoWallet = 18,
@@ -154,19 +138,6 @@ pub struct Record {
     pub named_at: u64,
     /// One per milestone, in the same order.
     pub outcomes: Vec<Outcome>,
-}
-
-/// What a proof says in the open about an email.
-#[contracttype]
-#[derive(Clone)]
-pub struct Email {
-    /// Which of the expected signers sent it.
-    pub signer: U256,
-    /// Identifies the email without revealing it.
-    pub nullifier: U256,
-    /// Its Date header, byte for byte.
-    pub date: Bytes,
-    pub proof: Proof,
 }
 
 #[contracttype]
@@ -330,16 +301,6 @@ impl Postpaid {
     }
 }
 
-/// A circuit signal has one form as an integer. Without this, `value + order`
-/// would pass as a different email, person or Subject.
-fn is_signal(env: &Env, value: &U256) -> bool {
-    *value < U256::from_be_bytes(env, &Bytes::from_array(env, &FIELD_ORDER))
-}
-
-fn are_signers(env: &Env, signers: &Vec<U256>) -> bool {
-    (1..=MAX_SIGNERS).contains(&signers.len()) && signers.iter().all(|signer| is_signal(env, &signer))
-}
-
 /// Checks the milestones of a new escrow and adds up their amounts.
 fn check_milestones(env: &Env, milestones: &Vec<Milestone>, now: u64) -> Result<i128, Error> {
     if milestones.is_empty() || milestones.len() > MAX_MILESTONES {
@@ -386,37 +347,13 @@ fn settle(env: &Env, id: &BytesN<32>, milestone: u32, mut record: Record, status
     TokenClient::new(env, &token).transfer(&env.current_contract_address(), to, &amount);
 }
 
-enum Subject {
-    /// An approval only shows the fingerprint of its Subject.
-    Hidden(U256),
-    /// The email that names a wallet shows it, so the contract can read it.
-    Shown(Bytes),
-}
-
-/// Checks that one of `signers` sent an email with this Subject and date, and
-/// that the proof was made for `claimant`.
 fn check_proof(env: &Env, signers: &Vec<U256>, subject: Subject, email: &Email, claimant: &Address) -> Result<(), Error> {
-    if !signers.contains(&email.signer) {
-        return Err(Error::UnknownSigner);
-    }
-    if !is_signal(env, &email.nullifier) {
-        return Err(Error::InvalidNullifier);
-    }
-    let (fingerprint, text, shown) = match subject {
-        Subject::Hidden(fingerprint) => (fingerprint, Bytes::new(env), 0),
-        Subject::Shown(text) => (U256::from_u32(env, 0), text, 1),
-    };
-    // In the order the circuit declares them.
-    let mut public = Vec::new(env);
-    public.push_back(Bn254Fr::from_u256(email.nullifier.clone()));
-    public.push_back(Bn254Fr::from_u256(email.signer.clone()));
-    public.push_back(Bn254Fr::from_u256(fingerprint));
-    push_text(env, &text, SUBJECT_CHUNKS, &mut public);
-    push_text(env, &email.date, DATE_CHUNKS, &mut public);
-    public.push_back(claimant_signal(env, claimant));
-    public.push_back(Bn254Fr::from_u256(U256::from_u32(env, shown)));
     let vk: VerifyingKey = env.storage().instance().get(&DataKey::VerifyingKey).unwrap();
-    if groth16::verify(env, &vk, &email.proof, &public) { Ok(()) } else { Err(Error::InvalidProof) }
+    signed_email::check(env, &vk, signers, subject, email, claimant).map_err(|reason| match reason {
+        Rejection::UnknownSigner => Error::UnknownSigner,
+        Rejection::InvalidNullifier => Error::InvalidNullifier,
+        Rejection::InvalidProof => Error::InvalidProof,
+    })
 }
 
 fn read_date(date: &Bytes) -> Result<u64, Error> {
@@ -424,25 +361,4 @@ fn read_date(date: &Bytes) -> Result<u64, Error> {
     let text = text.get_mut(..date.len() as usize).ok_or(Error::InvalidDate)?;
     date.copy_into_slice(text);
     date::parse(text).ok_or(Error::InvalidDate)
-}
-
-/// Same packing as the circuit's `PackBytes`: 31 bytes per signal, little endian.
-fn push_text(env: &Env, text: &Bytes, chunks: u32, out: &mut Vec<Bn254Fr>) {
-    for chunk in 0..chunks {
-        let mut be = [0u8; 32];
-        for i in 0..CHUNK_LEN {
-            if let Some(byte) = text.get(chunk * CHUNK_LEN + i) {
-                be[(31 - i) as usize] = byte;
-            }
-        }
-        out.push_back(Bn254Fr::from_bytes(BytesN::from_array(env, &be)));
-    }
-}
-
-/// First 31 bytes of the address hash, so it always fits in the field.
-fn claimant_signal(env: &Env, claimant: &Address) -> Bn254Fr {
-    let hash = env.crypto().sha256(&claimant.to_xdr(env)).to_array();
-    let mut be = [0u8; 32];
-    be[1..].copy_from_slice(&hash[..31]);
-    Bn254Fr::from_bytes(BytesN::from_array(env, &be))
 }

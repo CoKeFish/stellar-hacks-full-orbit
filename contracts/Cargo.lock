@@ -31,6 +31,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "approver"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde_json",
+ "signed-email",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "arbitrary"
 version = "1.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1312,6 +1322,7 @@ version = "0.1.0"
 dependencies = [
  "hex",
  "serde_json",
+ "signed-email",
  "soroban-sdk",
 ]
 
@@ -1635,6 +1646,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
 dependencies = [
  "digest 0.11.3",
+]
+
+[[package]]
+name = "signed-email"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
 ]
 
 [[package]]
