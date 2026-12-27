@@ -23,7 +23,10 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Portada (2026-12-24):** un ejemplo animado en cinco escenas (`web/src/scenes.ts`), que se puede pausar.
 - **Quien cobra** también puede ser una dirección o un nombre de Stellar (`ana*lobstr.co`). Falta probarlo con un Gmail real.
 - **Nombre:** se llamaba We Regret hasta el 2026-12-24.
-- **Contrato vigente:** `CBU4KGFF…`, desplegado el 2026-12-24 con un circuito y una llave nuevos. **Antes de subir** hay que publicar el release `prover-CBU4KGFF` con los archivos de `web/public/prover/`; sin él, un clon limpio no puede hacer la prueba sin el buzón.
+- **Contrato vigente:** `CCFRRAVS…`, desplegado el 2026-12-25 con la misma llave de prueba. **Antes de subir** hay que publicar el release `prover-CCFRRAVS` con los archivos de `web/public/prover/`; sin él, un clon limpio no puede hacer la prueba sin el buzón. La web y el buzón se publican a la vez: los dos leen `deployments/testnet.json`.
+- **USDC (2026-12-26):** la web deposita, paga y envía en USDC o en XLM (`web/src/money.ts`). Las billeteras normales de Stellar tienen que aceptar USDC antes de recibirlo; la web lo avisa antes de depositar. El USDC de prueba se compra con XLM en el mercado de testnet.
+- **Trustless Work (2026-12-26):** se suma a lo nuestro, no lo reemplaza. El contrato `approver` (`CBZF7K5M…`) se pone como approver y release signer en un depósito de Trustless Work, y entonces un correo aprueba y paga cada hito. Página `#/trustless`, con un ejemplo real en testnet. Solo sirve para sus depósitos multi-release V2 con el código de su fábrica de testnet; en mainnet su función cambia. Su repo no tiene licencia: no se copia código.
+- **Contratos:** `postpaid`, `approver` y `signed-email` (la comprobación del correo, que usan los dos).
 - **Llave de prueba:** `build/circuit/subject_proof.zkey` y `web/public/prover/` corresponden al contrato desplegado y solo existen en el Mac. Volver a correr `setup.sh keys` crea otra y obliga a desplegar de nuevo.
 - **Archivos de la llave:** van en un release de GitHub llamado `prover-<8 primeras letras del contrato>`; `npm run prover` los baja. Con cada contrato nuevo hay que publicar otro.
 - **Textos de la web:** el inglés es la clave y `web/src/es.ts` tiene el español; una prueba falla si falta alguno.

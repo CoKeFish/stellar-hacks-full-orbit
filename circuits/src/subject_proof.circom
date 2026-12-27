@@ -119,7 +119,8 @@ template Lowercase(LENGTH) {
 /// The signer is the sender's address and the DKIM key that signed. Signer and
 /// Subject come out as fingerprints: hashes with a secret code, so nobody can
 /// find them by trying addresses. The Subject comes out in the open only when
-/// `reveal` says so, for the email in which a receiver names their wallet.
+/// `reveal` says so, for the emails whose subject is public: the one in which a
+/// receiver names their wallet and the approvals of Trustless Work.
 ///
 /// Public signals, in order: nullifier, signer, subjectHash, subject chunks,
 /// date chunks, claimant, reveal.

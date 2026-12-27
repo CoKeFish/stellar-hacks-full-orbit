@@ -2,13 +2,13 @@
 
 *Escrow on Stellar, released by an email.*
 
-A payer deposits in escrow in a Stellar contract and chooses the email that releases the money: who sends it and its exact subject, such as “Approved: milestone 2”. Once that email is sent, the receiver gets paid. A long job can have several milestones: one deposit, one signature and one email for each. Whoever approves needs no wallet and no account: a link opens the email already written. The payer and the receiver can use a wallet that opens with a fingerprint or a face, with nothing to install.
+A payer deposits in escrow in a Stellar contract and chooses the email that releases the money: who sends it and its exact subject, such as “Approved: milestone 2”. Once that email is sent, the receiver gets paid. A long job can have several milestones: one deposit, one signature and one email for each. The money can be USDC or XLM. Whoever approves needs no wallet and no account: a link opens the email already written. The payer and the receiver can use a wallet that opens with a fingerprint or a face, with nothing to install.
 
 **No email ends up on the blockchain.** The addresses, the subjects and the messages never reach Stellar, only fingerprints and a zero-knowledge proof. A mailbox makes the proof from the email that it gets, so nobody downloads or installs anything.
 
-**Who it is for:** anyone who pays when somebody else confirms something by email, such as a client who approves work, a supplier who confirms a delivery or a company that announces a cancellation. The payer chooses any approver and any subject, without a new circuit or contract.
+**Who it is for:** anyone who pays when somebody else confirms something by email, such as a client who approves work, a supplier who confirms a delivery or a company that announces a cancellation. The payer chooses any approver and any subject, without a new circuit or contract. People who already use [Trustless Work](https://www.trustlesswork.com) can keep their escrow there and [approve it by email](#approve-a-trustless-work-escrow-by-email).
 
-> **Testnet demo.** Everything below works on Stellar Testnet with test XLM. Not audited and not for real funds. See [What is not done](#what-is-not-done).
+> **Testnet demo.** Everything below works on Stellar Testnet with test USDC and test XLM. Not audited and not for real funds. See [What is not done](#what-is-not-done).
 
 **Try it now:** [postpaid-stellar.vercel.app](https://postpaid-stellar.vercel.app), with nothing to install. *Try the demo* goes through the whole payment with simulated people.
 
@@ -42,9 +42,27 @@ It proves an example before it opens, so a server that cannot make proofs never 
 
 ### The wallet that opens with a fingerprint
 
-It is a smart account: a contract on Stellar that obeys a [passkey](https://developers.stellar.org/docs/build/guides/contract-accounts/smart-wallets). The device keeps the key and signs with the fingerprint, the face or the PIN, and the contract checks that signature (secp256r1). The app uses Stellar's [Smart Account Kit](https://github.com/stellar/smart-account-kit) and the contracts that its authors deployed on testnet. The *My wallet* page shows its balance and sends XLM to any Stellar address.
+It is a smart account: a contract on Stellar that obeys a [passkey](https://developers.stellar.org/docs/build/guides/contract-accounts/smart-wallets). The device keeps the key and signs with the fingerprint, the face or the PIN, and the contract checks that signature (secp256r1). The app uses Stellar's [Smart Account Kit](https://github.com/stellar/smart-account-kit) and the contracts that its authors deployed on testnet. The *My wallet* page shows its balance and sends USDC or XLM to any Stellar address.
 
 The kit has a public index to find a wallet from another device, but it does not have yet the transaction that created each wallet. `web/src/passkey.ts` finds it in the history of Stellar, and the kit checks it before it opens the wallet. The escrow contract did not change: for it, this wallet is one more address.
+
+### USDC and XLM
+
+The contract takes any Stellar token. The app offers USDC and XLM, and shows any other token as unknown. A classic Stellar account has to accept USDC before it can receive it, so the app checks that before the deposit and before a wallet is chosen, and the mailbox holds an approval until the money can arrive. The wallets with a fingerprint need nothing. Test USDC is the one that [Circle issues on testnet](https://developers.circle.com/stablecoins/usdc-contract-addresses); the app buys it with test XLM on Stellar's own exchange.
+
+### Approve a Trustless Work escrow by email
+
+[Trustless Work](https://www.trustlesswork.com) already runs escrows with milestones on Stellar, but whoever approves there needs a wallet. A second contract, [`approver`](contracts/approver/src/lib.rs), lets them do it with an email, while Trustless Work keeps the money and its own rules.
+
+1. The payer creates the escrow in Trustless Work and names the address of `approver` as its *approver* and its *release signer*.
+2. The admin of that escrow says who approves, once, with `set_approver`. Only a fingerprint of the email address is stored.
+3. That person sends an email with the subject `Approve milestone 1 of <escrow>`. The mailbox proves it, and `approve` checks the proof and calls `approve_and_release_milestones` in the escrow, which pays the receiver.
+
+**Try it:** open [With Trustless Work](https://postpaid-stellar.vercel.app/#/trustless) and press *Try it with an example*. It creates a real escrow with their public factory on testnet, deposits 100 USDC and opens the page of whoever approves. The people are simulated; the escrow, the money and the proof are not.
+
+`approver` has no admin, never holds money and uses the same circuit and key as the main contract. Both share the check of an email in [`contracts/signed-email`](contracts/signed-email/src/lib.rs), which any other Soroban contract can use too.
+
+**Its limits.** It works with multi-release escrows of Trustless Work V2, which is in beta, and only with the version that their testnet factory creates today; the app rejects the others. On mainnet that function takes other arguments, so `approver` would need a change. It was tested against their contracts on testnet, not with their app or their API. The subject of these emails is public, because it only names the escrow and the milestone. Trustless Work keeps 0.3% of each payment.
 
 ### What is public and what is private
 
@@ -83,15 +101,15 @@ Open the local URL that Vite prints. No wallet, keys or environment variables ar
 
 **Try the whole flow alone.** Press **Try the demo** on the home. A dark bar at the top marks everything that is simulated and lets you see the page of each person.
 
-1. The deposit is already filled in: *Continue*, *Continue*, **Deposit 100 XLM**. A test wallet pays.
+1. The deposit is already filled in: *Continue*, *Continue*, **Deposit 100 USDC**. A test wallet pays.
 2. **See it as the receiver**, then *Simulate the email of Ana* in the bar. The mailbox proves which wallet Ana chose, and the contract stores it.
-3. In the bar, open the page of **The approver** and press **Approve 100 XLM**. The mailbox makes the proof and the contract pays Ana. The page shows the transaction.
+3. In the bar, open the page of **The approver** and press **Approve 100 USDC**. The mailbox makes the proof and the contract pays Ana. The page shows the transaction.
 
 **With two people.** Often the payer is also the one who approves. Choose *Me* in “Who approves?”, or *The payer* under the example on the home before you press *Try the demo*. The payer then approves from their own page.
 
 **Paid examples**, in the bar when the demo starts, checks two saved proofs in the browser, and their transactions.
 
-**Use it with real people.** Press **Deposit in escrow**. The form asks who receives and who approves, then how much and until when, and then shows the agreement in words. It pays from a wallet that opens with your fingerprint, face or PIN and that starts with test XLM, or with Varial (formerly Freighter). After the deposit, the page of each person shows one step at a time. If you approve yourself, choose *Me*. To see what everyone else sees, open a link without its last part: `#/escrow/<id>`.
+**Use it with real people.** Press **Deposit in escrow**. The form asks who receives and who approves, then how much and until when, and then shows the agreement in words. It pays from a wallet that opens with your fingerprint, face or PIN and that the app fills with test money, or with Varial (formerly Freighter). After the deposit, the page of each person shows one step at a time. If you approve yourself, choose *Me*. To see what everyone else sees, open a link without its last part: `#/escrow/<id>`.
 
 ### Run your own mailbox
 
@@ -114,7 +132,7 @@ To create your own key and a contract that matches it, use Docker with 8 GB of m
 ```sh
 docker compose build
 docker compose run --rm tools bash -c '
-  for k in payer1 payer2 holder; do stellar keys generate $k --network testnet --fund; done
+  for k in payer1 payer2 holder admin; do stellar keys generate $k --network testnet --fund; done
   cd circuits && npm ci
   node scripts/make-email.mjs $(stellar keys address holder) $(stellar keys address payer2)   # example emails, signed with fresh keys
   ./scripts/setup.sh                   # downloads 1.2 GB, then creates the key and the prover files
@@ -123,10 +141,20 @@ docker compose run --rm tools bash -c '
 docker compose run --rm tools scripts/testnet-check.sh   # deploys, and updates the examples and deployments/testnet.json
 ```
 
+`approver` uses the same key, so it needs its own deployment too. The last command creates an escrow in Trustless Work, checks everything against it and saves the ids:
+
+```sh
+docker compose run --rm tools bash -c '
+  APPROVER=$(stellar contract deploy --wasm contracts/target/wasm32v1-none/release/approver.wasm --source admin --network testnet -- \
+    --verifying_key "$(jq -c . circuits/fixtures/verifying_key.json)" \
+    --fee_address GA6KH5VWPCHBOEF63X57SPX6T4H366YFFKKGCVDBTXT2N7JVL6PJCK7G)   # where Trustless Work gets its fee on testnet
+  cd circuits && node scripts/trustless-work.mjs $APPROVER'
+```
+
 ### Tests
 
 ```sh
-docker compose run --rm tools bash -c 'cd contracts && cargo test'                  # contract, with real proofs
+docker compose run --rm tools bash -c 'cd contracts && cargo test'                  # both contracts, with real proofs
 docker compose run --rm tools node circuits/scripts/test-circuit.mjs                 # genuine and forged emails
 docker compose run --rm tools node circuits/scripts/test-real-emails.mjs             # emails signed by iCloud and Outlook
 cd web && npx playwright install chromium && npm test                                # screens, offline
@@ -137,19 +165,30 @@ The circuit tests need `setup.sh`. In the live ones, the test that does without 
 
 ## Testnet examples
 
-Two independent payers on the same contract, [`CBU4KGFF…`](https://stellar.expert/explorer/testnet/contract/CBU4KGFFG7WM5L5ADPZKX3JG6YA7TPACQ2MVFGFM4J6AHHBAHD7A5ADE). Each deposited 100 test XLM once, for two milestones. The first pays a Stellar address. The second pays an email address, whose owner named a wallet when the money was already in escrow: [`5bf822ea…`](https://stellar.expert/explorer/testnet/tx/5bf822ea2997b0fe0c3a640a64754399786c3ccda1fbb7574867f5b4d6a787f6).
+Two independent payers on the same contract, [`CCFRRAVS…`](https://stellar.expert/explorer/testnet/contract/CCFRRAVSAXMWF3VAGLKENL4M67E7MVY764EXE3FPCL35HEBPGYAVMGYY). Each deposited 100 test XLM once, for two milestones. The first pays a Stellar address. The second pays an email address, whose owner named a wallet when the money was already in escrow: [`17c0b1b0…`](https://stellar.expert/explorer/testnet/tx/17c0b1b0048b4e0c4dc980d08ecfa47eff46becb5897f81ad1fc8a521407c714).
 
 | Example | First milestone: 50 test XLM to the receiver | Second milestone: expired and refunded |
 |---|---|---|
-| Flight cancelled, to a wallet | [`076abc0d…`](https://stellar.expert/explorer/testnet/tx/076abc0d828e6637326a07c10ef088c1f3449fa179c2b7139e3ab0d3b7664c43) | [`83655f85…`](https://stellar.expert/explorer/testnet/tx/83655f85d5419cc56ed976082ef4c15585f6ebbd7eb4aba976d5b426280190e5) |
-| Concert cancelled, to an email address | [`5b2a80ab…`](https://stellar.expert/explorer/testnet/tx/5b2a80abf718b911ff3a0bde2f99ddb17be7d6af6cd7632628aeddd46c6e958b) | [`ac69b7e5…`](https://stellar.expert/explorer/testnet/tx/ac69b7e590725c72a31b794eb1200649d78c35ac8c9038422db2442e201bd91c) |
+| Flight cancelled, to a wallet | [`46cb9a4d…`](https://stellar.expert/explorer/testnet/tx/46cb9a4dfa24991cfd9f3032e773d80fb308c683cb61fba1da479bcee6fa31d8) | [`0ef4a982…`](https://stellar.expert/explorer/testnet/tx/0ef4a982a87d41d8ac4b27e7c572b6975962b9bf0830b8fbbf4223844e8a8941) |
+| Concert cancelled, to an email address | [`b5e21631…`](https://stellar.expert/explorer/testnet/tx/b5e21631979511ce40ec287f33f6cd66e5f64bbe4512a0453023de877b4c2431) | [`85f2a4a4…`](https://stellar.expert/explorer/testnet/tx/85f2a4a4424a569b0bca0abd1708a52feb51e78776aac88ef2d0b3e4ee780f4b) |
 
 `scripts/testnet-check.sh` made these transactions. It also checks that no email address or subject can be read in the escrow, and that the contract rejects a release before the receiver has a wallet, a wallet named by someone else or by the same email again, an email from before the deposit, the milestone of another subject, a second release and an early refund. All ids are in [`deployments/testnet.json`](deployments/testnet.json).
+
+**In Trustless Work**, with the contract [`CBZF7K5M…`](https://stellar.expert/explorer/testnet/contract/CBZF7K5MSNAFA254GSCG2VFXZIXP7ZD2TWJL7Z6X3L2A4URINBDNATWE):
+
+| Step | Transaction |
+|---|---|
+| Their factory creates [the escrow](https://stellar.expert/explorer/testnet/contract/CCFSZ5U6SVXPMVUQECLVJRQPTPUDYQ342RQ7BNTUFXHVDGNGHJY3ADKX), for two milestones of 50 USDC | [`4d14dc0e…`](https://stellar.expert/explorer/testnet/tx/4d14dc0e047bc81175c075866987107a662a9a6638a160cf03b74d590e2cdb00) |
+| Its admin says who approves | [`3b94b51e…`](https://stellar.expert/explorer/testnet/tx/3b94b51ede3ed635d50fe0f08d07f6d9222781d73866535788d1c15d853a0260) |
+| The payer deposits 100 USDC | [`3ff0d9c6…`](https://stellar.expert/explorer/testnet/tx/3ff0d9c65af1a67d8af9571f1987c71377dc713daec69e9b8e78856021f5165a) |
+| One email releases the first milestone: 49.85 USDC to the receiver and 0.15 to Trustless Work | [`cdc3b260…`](https://stellar.expert/explorer/testnet/tx/cdc3b260657f591066015270074fbbec7cb7e62684a7589d9701658d45a27cc3) |
+
+`circuits/scripts/trustless-work.mjs` made them. It also checks that nobody else can say who approves, that it cannot change later, and that the email does not work before that, for the other milestone or twice. The second milestone stays open.
 
 ## What is not done
 
 - **Someone else's email can release the money.** The proof does not cover the recipient. With a generic subject, the receiver could use an email that the approver sent to another person in the same period. The app suggests a subject with a unique reference. Avoid approvers that let the receiver choose the subject, such as automatic replies.
-- **An approval is all or nothing.** There is no way to dispute or change a milestone after the deposit: it is paid by its email or it is refunded to the payer.
+- **An approval is all or nothing.** There is no way to dispute or change a milestone after the deposit: it is paid by its email or it is refunded to the payer. An escrow in Trustless Work does have disputes, which its resolver settles there.
 - **The link is the key to the private data.** Whoever has it can read the addresses and subjects of that escrow. Without it nobody can collect, although the payer can still get a refund when the time ends. The browser of the payer keeps a copy.
 - **The fingerprint wallet is only for testnet.** The kit [has not had an independent audit](https://github.com/stellar/smart-account-kit#readme). There is no recovery: if the passkey is lost, so is the wallet. The passkey belongs to the address of the site, so a wallet made on `localhost` does not open on another domain. It was tested with Chrome's simulated reader, also on a second device, but not on real phones.
 - **There is one mailbox, and it reads the headers.** If it is down, mail services try again for some days, and the receiver can use the file of the email. Its operator can see who approves what. Only the way with the file, in a browser with the prover files, keeps that from everyone.
@@ -163,6 +202,7 @@ Two independent payers on the same contract, [`CBU4KGFF…`](https://stellar.exp
 - **The contract does not check who owns a key.** It cannot read DNS. The page of the escrow does, and warns the receiver when the domain does not publish the key.
 - **If a mail service changes its keys** between the deposit and the email, that email does not work and the payer gets a refund when the time ends.
 - **Only the sender, the subject and the date are proved**, not the message. Subjects with accents or symbols must match a past email exactly.
+- **In Trustless Work, who approves cannot change.** If that person loses their address, only a dispute there can move the money. Whoever made the link has the only copy of its secret code, in their browser.
 - **Someone pays the network fee.** On testnet it is a throwaway account that the mailbox creates. Mainnet would need a sponsor or the receiver's own wallet.
 - **Without the mailbox, proving needs a computer.** The browser uses hundreds of megabytes of memory.
 - **Varial is integrated but has no automated tests.** They pay with the fingerprint wallet and with the test wallet of the demo.
@@ -175,12 +215,13 @@ Two independent payers on the same contract, [`CBU4KGFF…`](https://stellar.exp
 - [zk-email-verify](https://github.com/zkemail/zk-email-verify) circuits and helpers (MIT).
 - [circomlib](https://github.com/iden3/circomlib) and [snarkjs](https://github.com/iden3/snarkjs) (GPL-3.0).
 - [rapidsnark](https://github.com/iden3/rapidsnark) (LGPL-3.0), compiled by the image of the mailbox, and [smtp-server](https://github.com/nodemailer/smtp-server) (MIT-0).
-- `contracts/postpaid/src/groth16.rs` follows the structure of Stellar's [Groth16 verifier example](https://github.com/stellar/soroban-examples/tree/main/groth16_verifier).
+- `contracts/signed-email/src/groth16.rs` follows the structure of Stellar's [Groth16 verifier example](https://github.com/stellar/soroban-examples/tree/main/groth16_verifier).
+- `contracts/approver` calls the public functions of the contracts of [Trustless Work](https://github.com/Trustless-Work), whose repository has no license: only their names and types are written here, and no code was copied.
 - The web app uses the [Stellar JavaScript SDK](https://github.com/stellar/js-stellar-sdk) (Apache-2.0), [Smart Account Kit](https://github.com/stellar/smart-account-kit) (Apache-2.0), [Varial SDK](https://github.com/stellar/freighter) (Apache-2.0), [poseidon-lite](https://github.com/vimwitch/poseidon-lite) (MIT), [Vite](https://github.com/vitejs/vite) (MIT), [Rokkitt](https://github.com/googlefonts/RokkittFont), [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) and [Courier Prime](https://github.com/quoteunquoteapps/CourierPrime) (OFL-1.1). The sky illustration was generated for this demo with OpenAI ImageGen.
 
 ## Related work
 
-[Sorostamp](https://github.com/ffarinas/sorostamp) and [Solvent](https://github.com/karagozemin/Solvent) proved DKIM emails on Stellar before this project. [Veya](https://github.com/kaleababayneh/veya) and [No Fake Alert](https://github.com/Gbangbolaoluwagbemiga/no-fake-alert) release money with the emails of specific banks. Here the payer chooses any approver and subject, no address is published, and the proof is made in the receiver's browser. [Trustless Work](https://github.com/Trustless-Work) offers escrows with milestones on Stellar, where whoever approves signs with a wallet: here they only send an email. [Federation](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0002.md) and [Soroban Domains](https://sorobandomains.org) already give names to Stellar wallets, through a trusted server or a name that people register. On Ethereum, [Email Wallet](https://docs.zk.email/email-wallet/) sends tokens to email addresses with zkEmail. No code was taken from them.
+[Sorostamp](https://github.com/ffarinas/sorostamp) and [Solvent](https://github.com/karagozemin/Solvent) proved DKIM emails on Stellar before this project. [Veya](https://github.com/kaleababayneh/veya) and [No Fake Alert](https://github.com/Gbangbolaoluwagbemiga/no-fake-alert) release money with the emails of specific banks. Here the payer chooses any approver and subject, no address is published, and the proof is made in the receiver's browser. [Trustless Work](https://github.com/Trustless-Work) offers escrows with milestones on Stellar, where whoever approves signs with a wallet. Postpaid works on its own or on top of it, and in both cases they only send an email. [Federation](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0002.md) and [Soroban Domains](https://sorobandomains.org) already give names to Stellar wallets, through a trusted server or a name that people register. On Ethereum, [Email Wallet](https://docs.zk.email/email-wallet/) sends tokens to email addresses with zkEmail. No code was taken from them.
 
 ## License
 
