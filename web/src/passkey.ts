@@ -44,10 +44,23 @@ async function listen<Response extends { clientExtensionResults: AuthenticationE
   return response
 }
 
+/** Extensions that keep passkeys put their own functions here. This asks the browser itself. */
+async function directly<Response>(request: () => Promise<Response>) {
+  const { credentials } = navigator
+  const { get, create } = credentials
+  try {
+    Object.assign(credentials, { get: CredentialsContainer.prototype.get, create: CredentialsContainer.prototype.create })
+    return await request()
+  } finally {
+    Object.assign(credentials, { get, create })
+  }
+}
+
+/** In this browser, only the direct way showed the window. */
+const DIRECT = 'postpaid:direct-passkeys'
 /**
- * Some browsers and password managers keep the request and never show their
- * window, above all when it does not come right after a click. Then the person
- * gets a button that asks again, and what was waiting goes on.
+ * Some of those extensions keep the request and show nothing. Then the person
+ * gets a button that asks the browser, and what was waiting goes on.
  */
 function insist<Response>(request: () => Promise<Response>) {
   const help = get('#passkey-help')
@@ -60,9 +73,10 @@ function insist<Response>(request: () => Promise<Response>) {
       button.onclick = null
     }
     let last = 0
-    const ask = () => {
+    const ask = (direct: boolean) => {
       const turn = ++last
-      request().then(response => {
+      ;(direct ? directly(request) : request()).then(response => {
+        if (direct) localStorage.setItem(DIRECT, 'yes')
         end()
         resolve(response)
       }, reason => {
@@ -71,8 +85,8 @@ function insist<Response>(request: () => Promise<Response>) {
         reject(reason)
       })
     }
-    button.onclick = ask
-    ask()
+    button.onclick = () => ask(true)
+    ask(localStorage.getItem(DIRECT) !== null)
   })
 }
 

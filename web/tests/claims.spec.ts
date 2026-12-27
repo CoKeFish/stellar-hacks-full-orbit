@@ -451,10 +451,10 @@ test('a browser without passkeys offers other ways', async ({ page }) => {
 
 test('a fingerprint window that never opened can be asked for again', async ({ page }) => {
   await offline(page)
-  // As a password manager that takes the first request and shows nothing.
+  // As an extension that takes the request and shows nothing.
   await page.addInitScript(() => {
-    let asked = 0
-    navigator.credentials.get = () => ++asked === 1 ? new Promise(() => {}) : Promise.reject(new DOMException('No', 'NotAllowedError'))
+    CredentialsContainer.prototype.get = () => Promise.reject(new DOMException('No', 'NotAllowedError'))
+    navigator.credentials.get = () => new Promise(() => {})
   })
   await page.goto('/#/wallet')
   await page.locator('#find-wallet').click()
@@ -463,7 +463,7 @@ test('a fingerprint window that never opened can be asked for again', async ({ p
   await expect(page.locator('#wallet-status')).not.toContainText('No wallet was opened')
   await accessible(page)
   await help.getByRole('button', { name: 'Show it again' }).click()
-  // The answer of the second request is the one that counts.
+  // The second request goes to the browser itself, and its answer is the one that counts.
   await expect(page.locator('#wallet-status')).toContainText('No wallet was opened')
   await expect(help).toBeHidden()
   await expect(page.locator('#find-wallet')).toBeEnabled()

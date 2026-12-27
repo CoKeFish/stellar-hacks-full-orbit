@@ -281,6 +281,9 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
 test('whoever signs in finds their escrows in a clean browser, and nobody else can read them', async ({ browser }, testInfo) => {
   const { page } = await device(browser, { prf: true })
   const home = `${testInfo.project.use.baseURL}/#/`
+  // An extension of this browser keeps the requests to sign and shows nothing.
+  await page.addInitScript(() => { navigator.credentials.get = () => new Promise(() => {}) })
+  const askTheBrowser = () => page.locator('#passkey-help').getByRole('button').click({ timeout: 90_000 })
   const saved: string[] = []
   page.on('request', request => { if (request.url().includes('/notebooks/') && request.method() === 'POST') saved.push(request.postData()!) })
   await page.goto(`${home}new`)
@@ -291,6 +294,7 @@ test('whoever signs in finds their escrows in a clean browser, and nobody else c
   await page.locator('#name').fill('Bakery website')
   await page.locator('[name=amount]').fill('12')
   await page.locator('#deposit').click()
+  await askTheBrowser()
   await deposited(page)
   await expect.poll(() => saved.length, { timeout: 20_000 }).toBe(1)
   const { data } = JSON.parse(saved[0])
@@ -309,6 +313,7 @@ test('whoever signs in finds their escrows in a clean browser, and nobody else c
   await page.locator('#wallet-link').click()
   await expect(page.locator('#intro')).toContainText('It is optional')
   await page.locator('#find-wallet').click()
+  await askTheBrowser() // this clean browser does not know it yet
   await expect(page.locator('#balance-USDC')).toHaveText('988 USDC', { timeout: 60_000 })
   await expect(page.locator('#title')).toHaveText('My wallet')
   await expect(page.locator('#account-note')).toContainText('saved, encrypted')
