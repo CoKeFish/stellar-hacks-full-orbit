@@ -310,6 +310,7 @@ test('whoever signs in finds their escrows in a clean browser, and nobody else c
   await expect(page.locator('#intro')).toContainText('It is optional')
   await page.locator('#find-wallet').click()
   await expect(page.locator('#balance-USDC')).toHaveText('988 USDC', { timeout: 60_000 })
+  await expect(page.locator('#title')).toHaveText('My wallet')
   await expect(page.locator('#account-note')).toContainText('saved, encrypted')
   await page.goto(`${home}new`)
   await expect(page.locator('#receiver-known button')).toHaveText('postpaid.receiver@gmail.com')

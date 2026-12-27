@@ -58,7 +58,10 @@ export async function openWallet(): Promise<[title: string, intro: string]> {
 
 for (const way of ['create', 'find'] as const) {
   get(`#${way}-wallet`).addEventListener('click', async ({ currentTarget }) => {
-    if (await getWallet(currentTarget as HTMLButtonElement, status, way)) await openWallet()
+    if (!(await getWallet(currentTarget as HTMLButtonElement, status, way))) return
+    const [title, intro] = await openWallet()
+    get('#title').textContent = title
+    get('#intro').textContent = intro
   })
 }
 copyButton(get<HTMLButtonElement>('#copy-address'), () => myWallet()!)
