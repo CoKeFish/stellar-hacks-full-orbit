@@ -1,6 +1,6 @@
 import type { SmartAccountKit, StorageAdapter, StoredCredential } from 'smart-account-kit'
 import { forgetAccount, QUESTION, signIn, sync } from './account'
-import { forgetAll, forgetWallet, rememberWallet } from './dom'
+import { forgetAll, forgetWallet, get, rememberWallet } from './dom'
 import { feeAccount, NETWORK, sendSigned, type Wallet } from './stellar'
 
 // A wallet opened with the fingerprint, the face or the PIN of the device. It
@@ -44,6 +44,38 @@ async function listen<Response extends { clientExtensionResults: AuthenticationE
   return response
 }
 
+/**
+ * Some browsers and password managers keep the request and never show their
+ * window, above all when it does not come right after a click. Then the person
+ * gets a button that asks again, and what was waiting goes on.
+ */
+function insist<Response>(request: () => Promise<Response>) {
+  const help = get('#passkey-help')
+  const button = help.querySelector('button')!
+  return new Promise<Response>((resolve, reject) => {
+    const patience = setTimeout(() => { help.hidden = false }, 5000)
+    const end = () => {
+      clearTimeout(patience)
+      help.hidden = true
+      button.onclick = null
+    }
+    let last = 0
+    const ask = () => {
+      const turn = ++last
+      request().then(response => {
+        end()
+        resolve(response)
+      }, reason => {
+        if (turn !== last) return // the new request cancels this one
+        end()
+        reject(reason)
+      })
+    }
+    button.onclick = ask
+    ask()
+  })
+}
+
 let finding = false
 let loading: Promise<{ kit: SmartAccountKit, storage: StorageAdapter }> | undefined
 /** The code to sign with passkeys is only downloaded when someone uses one. */
@@ -55,8 +87,8 @@ const open = () => loading ??= Promise.all([import('smart-account-kit'), import(
   return { storage, kit: new SmartAccountKit({
     ...NETWORK, storage, accountWasmHash: ACCOUNT_CODE, webauthnVerifierAddress: PASSKEY_VERIFIER,
     webAuthn: {
-      startRegistration: async options => listen(await startRegistration({ ...options, optionsJSON: { ...options.optionsJSON, extensions: { ...options.optionsJSON.extensions, ...extensions } } })),
-      startAuthentication: async options => listen(await startAuthentication({ ...options, optionsJSON: { ...options.optionsJSON, extensions: { ...options.optionsJSON.extensions, ...extensions } } })),
+      startRegistration: async options => listen(await insist(() => startRegistration({ ...options, optionsJSON: { ...options.optionsJSON, extensions: { ...options.optionsJSON.extensions, ...extensions } } }))),
+      startAuthentication: async options => listen(await insist(() => startAuthentication({ ...options, optionsJSON: { ...options.optionsJSON, extensions: { ...options.optionsJSON.extensions, ...extensions } } }))),
     },
     rpName: 'Postpaid', sessionExpiryMs: 365 * 86_400_000, // it only remembers which wallet: each payment asks for the passkey
   }) }

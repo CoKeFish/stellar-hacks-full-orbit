@@ -231,6 +231,8 @@ export const es = {
 
   // The wallet that a fingerprint or a face opens
   'My wallet': 'Mi billetera',
+  'Do you not see the window for your fingerprint?': '¿No ves la ventana para poner tu huella?',
+  'Show it again': 'Mostrarla otra vez',
   'Sign in': 'Entrar',
   'Sign out': 'Cerrar sesión',
   'Use your fingerprint or face': 'Usa tu huella o tu rostro',

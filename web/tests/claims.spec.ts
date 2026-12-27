@@ -449,6 +449,26 @@ test('a browser without passkeys offers other ways', async ({ page }) => {
   await expect(page.locator('#deposit')).toHaveText('Pay with Varial')
 })
 
+test('a fingerprint window that never opened can be asked for again', async ({ page }) => {
+  await offline(page)
+  // As a password manager that takes the first request and shows nothing.
+  await page.addInitScript(() => {
+    let asked = 0
+    navigator.credentials.get = () => ++asked === 1 ? new Promise(() => {}) : Promise.reject(new DOMException('No', 'NotAllowedError'))
+  })
+  await page.goto('/#/wallet')
+  await page.locator('#find-wallet').click()
+  const help = page.locator('#passkey-help')
+  await expect(help).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('#wallet-status')).not.toContainText('No wallet was opened')
+  await accessible(page)
+  await help.getByRole('button', { name: 'Show it again' }).click()
+  // The answer of the second request is the one that counts.
+  await expect(page.locator('#wallet-status')).toContainText('No wallet was opened')
+  await expect(help).toBeHidden()
+  await expect(page.locator('#find-wallet')).toBeEnabled()
+})
+
 test('every style that names an element finds it in the page', () => {
   const [html, css] = ['../index.html', '../src/style.css'].map(path => readFileSync(new URL(path, import.meta.url), 'utf8'))
   const named = new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap(rule => [...rule[1].matchAll(/#([a-z][\w-]*)/g)].map(id => id[1])))
