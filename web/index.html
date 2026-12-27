@@ -57,7 +57,7 @@
         <button type="button" class="network" data-dialog="testnet">Testnet</button>
       </div>
       <nav aria-label="Menu">
-        <a href="#/wallet" id="wallet-link" hidden><svg aria-hidden="true"><use href="#wallet-icon"/></svg><span>My wallet</span></a>
+        <a href="#/wallet" id="wallet-link"><svg aria-hidden="true"><use href="#wallet-icon"/></svg><span></span></a>
         <button type="button" id="help" data-dialog="guide"><svg aria-hidden="true"><use href="#question"/></svg><span>How it works</span></button>
       </nav>
     </header>
@@ -202,76 +202,79 @@
 
           <form id="deposit-form" class="sheet" novalidate hidden>
             <div class="work">
-              <ol class="progress" id="stages">
-                <li><button type="button">People</button></li>
-                <li><button type="button">Amount</button></li>
-                <li><button type="button">Review</button></li>
+              <ol class="path" id="stages">
+                <li>
+                  <h2>Who receives the money?</h2>
+                  <div class="now">
+                    <div class="known" id="receiver-known"></div>
+                    <div class="order"><label class="cell"><span>Their email or Stellar address</span><input id="receiver" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ana@mailbox.example" aria-describedby="receiver-note receiver-error"></label></div>
+                    <div class="answer">
+                      <p role="alert" class="error" id="receiver-error"></p>
+                      <p class="note" id="receiver-note" role="status"></p>
+                    </div>
+                  </div>
+                  <p class="then"><span class="typed" id="receiver-answer"></span><button type="button" class="text-link" aria-label="Change who receives">Change</button></p>
+                </li>
+                <li>
+                  <h2>Who approves?</h2>
+                  <div class="now">
+                    <div class="choice" id="who" role="radiogroup" aria-label="Who approves?">
+                      <label><input type="radio" name="who" value="me" checked><span>Me</span></label>
+                      <label><input type="radio" name="who" value="other"><span>Someone else</span></label>
+                    </div>
+                    <div class="known" id="approver-known"></div>
+                    <div class="order" id="by-address"><label class="cell"><span id="approver-label"></span><input id="approver" autocapitalize="none" spellcheck="false" placeholder="dana@studio.example" aria-describedby="approver-note approver-error"></label></div>
+                    <div id="by-sample" hidden>
+                      <p class="typed" id="sample-sender"></p>
+                      <p class="seal" id="sample-signer"></p>
+                      <button type="button" class="text-link" id="other-approver">Write an address</button>
+                    </div>
+                    <div class="answer">
+                      <p role="alert" class="error" id="approver-error"></p>
+                      <p class="note" id="approver-note" role="status"></p>
+                    </div>
+                    <div id="sample-help" hidden>
+                      <button type="button" class="drop" id="sample">
+                        <svg aria-hidden="true"><use href="#upload"/></svg>
+                        <span>Choose an email of theirs (.eml)</span><span class="drop-hint">or drop it here</span>
+                      </button>
+                      <input type="file" id="sample-file" accept=".eml,message/rfc822" aria-label="Email file" hidden>
+                      <details class="file-help"></details>
+                    </div>
+                  </div>
+                  <p class="then"><span class="typed" id="approver-answer"></span><button type="button" class="text-link" aria-label="Change who approves">Change</button></p>
+                </li>
+                <li>
+                  <h2>How much?</h2>
+                  <div class="now">
+                    <div class="order">
+                      <ol id="milestones"></ol>
+                      <div class="cells wide">
+                        <label class="cell"><span>Name of the job (optional)</span><input id="name" autocomplete="off" maxlength="60" placeholder="Bakery website"></label>
+                        <label class="cell"><span>Currency</span><select id="currency"><option>USDC</option><option>XLM</option></select></label>
+                      </div>
+                      <div class="total">
+                        <button type="button" class="text-link" id="add"><svg aria-hidden="true"><use href="#plus"/></svg><span></span></button>
+                        <p id="total-line"><span>Total</span> <strong id="total"></strong></p>
+                      </div>
+                    </div>
+                    <button type="button" class="text-link" id="edit-subjects">Choose the subject of the email</button>
+                    <p class="hint" id="subject-help" hidden>The email that releases the money needs this exact subject. Change it if you wait for one that already has its own, such as a notice of delivery.</p>
+                    <p class="note" data-state="warning" id="subject-hint"></p>
+                    <p class="agreement narrow"></p>
+                    <p class="note" data-state="warning" id="review-note"></p>
+                    <p class="hint" id="links-note"></p>
+                    <p class="note" id="wallets-status" role="status"></p>
+                    <button type="button" class="text-link" id="top-up" hidden>Get test money</button>
+                    <div role="status"><div class="result" id="deposit-result" hidden>
+                      <svg aria-hidden="true"><use href="#check"/></svg>
+                      <div><strong></strong><p></p></div>
+                    </div></div>
+                  </div>
+                </li>
               </ol>
-              <div data-stage>
-                <h2 id="ask-receiver">Who receives the money?</h2>
-                <div class="order"><label class="cell"><span>Their email or Stellar address</span><input id="receiver" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ana@mailbox.example" aria-describedby="receiver-note receiver-error"></label></div>
-                <div class="answer">
-                  <p role="alert" class="error" id="receiver-error"></p>
-                  <p class="note" id="receiver-note" role="status"></p>
-                </div>
-                <fieldset>
-                  <legend>Who approves?</legend>
-                  <div class="choice" id="who">
-                    <label><input type="radio" name="who" value="me" checked><span>Me</span></label>
-                    <label><input type="radio" name="who" value="other"><span>Someone else</span></label>
-                  </div>
-                  <div class="order" id="by-address"><label class="cell"><span id="approver-label"></span><input id="approver" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="dana@studio.example" aria-describedby="approver-note approver-error"></label></div>
-                  <div id="by-sample" hidden>
-                    <p class="typed" id="sample-sender"></p>
-                    <p class="seal" id="sample-signer"></p>
-                    <button type="button" class="text-link" id="other-approver">Write an address</button>
-                  </div>
-                  <div class="answer">
-                    <p role="alert" class="error" id="approver-error"></p>
-                    <p class="note" id="approver-note" role="status"></p>
-                  </div>
-                  <div id="sample-help" hidden>
-                    <button type="button" class="drop" id="sample">
-                      <svg aria-hidden="true"><use href="#upload"/></svg>
-                      <span>Choose an email of theirs (.eml)</span><span class="drop-hint">or drop it here</span>
-                    </button>
-                    <input type="file" id="sample-file" accept=".eml,message/rfc822" aria-label="Email file" hidden>
-                    <details class="file-help"></details>
-                  </div>
-                </fieldset>
-              </div>
-              <div data-stage hidden>
-                <h2>What are you paying for?</h2>
-                <div class="order">
-                  <div class="cells wide">
-                    <label class="cell"><span>Name of the job</span><input id="name" autocomplete="off" maxlength="60" placeholder="Bakery website"></label>
-                    <label class="cell"><span>Currency</span><select id="currency"><option>USDC</option><option>XLM</option></select></label>
-                  </div>
-                  <ol id="milestones"></ol>
-                  <div class="total">
-                    <button type="button" class="text-link" id="add"><svg aria-hidden="true"><use href="#plus"/></svg><span></span></button>
-                    <p id="total-line"><span>Total</span> <strong id="total"></strong></p>
-                  </div>
-                </div>
-                <button type="button" class="text-link" id="edit-subjects">Choose the subject of the email</button>
-                <p class="hint" id="subject-help" hidden>The email that releases the money needs this exact subject. Change it if you wait for one that already has its own, such as a notice of delivery.</p>
-                <p class="note" data-state="warning" id="subject-hint"></p>
-              </div>
-              <div data-stage hidden>
-                <h2>Review and deposit</h2>
-                <p class="agreement narrow"></p>
-                <p class="warning">Once you deposit, nobody can change it.</p>
-                <p class="note" data-state="warning" id="review-note"></p>
-                <p class="note" id="wallets-status" role="status"></p>
-                <button type="button" class="text-link" id="top-up" hidden>Get test money</button>
-                <div role="status"><div class="result" id="deposit-result" hidden>
-                  <svg aria-hidden="true"><use href="#check"/></svg>
-                  <div><strong></strong><p></p></div>
-                </div></div>
-              </div>
-              <div class="buttons">
+              <div class="buttons" id="deposit-buttons">
                 <button class="primary" id="deposit"><span></span></button>
-                <button type="button" class="text-link" id="back" hidden>Back</button>
                 <button type="button" class="text-link" id="find-passkey" hidden>I already have a wallet</button>
                 <button type="button" class="text-link" id="use-varial" hidden>Pay with Varial</button>
               </div>
@@ -279,6 +282,7 @@
             <div class="who">
               <h2 class="beside-stamp">The agreement</h2>
               <p class="agreement" id="summary"></p>
+              <p class="hint">Once you deposit, nobody can change it.</p>
             </div>
           </form>
 
@@ -305,22 +309,21 @@
               </div>
               <ol class="path" id="share" hidden>
                 <li><h2>Deposit made</h2></li>
-                <li id="to-receiver">
-                  <h2>Send the receiver their link</h2>
-                  <div class="now">
-                    <p>Without it, they cannot get the money.</p>
-                    <div class="buttons"><a class="primary" id="send-receiver"></a><button type="button" class="text-link" id="copy-receiver">Copy link</button></div>
-                  </div>
-                  <p class="then"><button type="button" class="text-link">Send it again</button></p>
-                </li>
-                <li id="to-approver">
+                <li id="to-people">
                   <h2></h2>
                   <div class="now">
                     <p></p>
-                    <div class="buttons"><a class="primary" id="send-approver"></a><button type="button" class="text-link" id="copy-approver">Copy link</button><a class="text-link" id="other-approvals" hidden>See every milestone</a></div>
+                    <div class="buttons"><a class="primary" id="send-links"></a><button type="button" class="text-link" id="copy-receiver">Copy the link of the receiver</button><button type="button" class="text-link" id="copy-approver">Copy the link of the approver</button></div>
+                  </div>
+                  <p class="then"><span id="told"></span><button type="button" class="text-link">Send it again</button></p>
+                </li>
+                <li id="to-approver">
+                  <h2>Approve when the job is done</h2>
+                  <div class="now">
+                    <p></p>
+                    <div class="buttons"><a class="primary" id="send-approver"></a><a class="text-link" id="other-approvals" hidden>See every milestone</a></div>
                     <p class="waiting" role="status" hidden></p>
                   </div>
-                  <p class="then"><button type="button" class="text-link">Send it again</button></p>
                 </li>
                 <li>
                   <h2>Wait until it is paid</h2>
@@ -479,6 +482,7 @@
                     <div class="buttons" id="work-link"><a class="primary" id="send-work">Write the email</a><button type="button" class="text-link" id="copy-work">Copy link</button></div>
                     <p class="hint" id="work-lost" hidden>Only the browser that chose who approves has that link.</p>
                   </div>
+                  <p class="then" id="work-told"></p>
                 </li>
               </ol>
             </div>
@@ -496,11 +500,13 @@
                 <button type="button" class="secondary" id="copy-address">Copy address</button>
                 <button type="button" class="secondary" id="add-money">Get test money</button>
               </div>
+              <p class="hint" id="account-note"></p>
+              <button type="button" class="text-link" id="sign-out" hidden>Sign out</button>
             </div>
             <div class="work">
               <div id="new-wallet" hidden>
-                <h2>Create your wallet</h2>
-                <p>It opens with your fingerprint or face. Nothing to install.</p>
+                <h2>Use your fingerprint or face</h2>
+                <p>There is no password and nothing to install.</p>
                 <div class="buttons">
                   <button type="button" class="primary" id="create-wallet">Create my wallet</button>
                   <button type="button" class="text-link" id="find-wallet">I already have one</button>
@@ -616,7 +622,7 @@
       <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
       <h2 id="guide-title">How it works</h2>
       <ol>
-        <li><strong>The payer</strong> deposits and sends two links.</li>
+        <li><strong>The payer</strong> deposits, and each person gets their link by email.</li>
         <li><strong>The receiver</strong> opens theirs and chooses a wallet.</li>
         <li><strong>The approver</strong> sends an email that is already written. It can be the payer.</li>
         <li><strong>The money</strong> reaches the receiver by itself.</li>
@@ -628,7 +634,8 @@
       <details>
         <summary>What everyone can see</summary>
         <p>The amounts, the dates and the wallets are public on Stellar. The emails and the subjects are not: they travel in the links, so share them only with these people.</p>
-        <p>The mailbox of Postpaid reads the emails that you send to it. It keeps only their headers, and only until it uses them.</p>
+        <p>The mailbox of Postpaid reads the emails that you send to it. It keeps only their headers, and only until it uses them. The one in which you choose your wallet stays, so the next payment arrives alone.</p>
+        <p>If you sign in, it also keeps your escrows, encrypted. Only your fingerprint or face opens them.</p>
       </details>
     </dialog>
     <dialog id="original" aria-labelledby="original-title">

@@ -1,7 +1,7 @@
 import { explorer } from './claims'
 import { showCompose } from './compose'
 import { pack } from './details'
-import { escrowLink, formatDate, formatPercent, get, rememberSent, shortKey, showAddress } from './dom'
+import { escrowLink, formatDate, formatPercent, get, shortKey, showAddress } from './dom'
 import { showSubject } from './example'
 import { localize, t, translate } from './i18n'
 import { canSimulate, isSimulated, simulateEmail } from './mail'
@@ -101,7 +101,6 @@ function show(page: Page): [title: string, intro: string] {
     showCompose(link, approvalEmail(details(page), subject), approver.email)
     link.addEventListener('click', async event => {
       if (demo) event.preventDefault()
-      rememberSent(id, 'approver')
       if (!demo) return void setTimeout(() => update(page, { last: index })) // after the browser follows the link
       update(page, { last: index })
       const answer = canSimulate(approver.keys) ? await handIn(id, pack(details(page)), await simulateEmail(signed!, created_at)).catch(() => undefined) : undefined

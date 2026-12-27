@@ -4,7 +4,8 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { SMTPServer } from 'smtp-server'
-import { progressOf, receive, receiveFor, register, rehearse, resume, status, TryLater } from './desk'
+import { progressOf, receive, receiveFor, register, rehearse, resume, sendLinks, status, TryLater } from './desk'
+import { readNotebook, writeNotebook } from './notebooks'
 import { prepare } from './prover'
 
 // Two doors to the same desk: the mail server, for the emails of people, and a
@@ -74,15 +75,24 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
   if (tooMany(request)) return [429, {}]
   const { pathname } = new URL(request.url ?? '/', 'http://localhost')
   if (request.method === 'GET' && pathname === '/health') return [200, status()]
-  const [, id, emails] = pathname.match(/^\/escrows\/([0-9a-f]{64}|C[A-Z2-7]{55})(\/emails)?$/) ?? []
+  const [, notebook] = pathname.match(/^\/notebooks\/([0-9a-f]{64})$/) ?? []
+  if (notebook && request.method === 'GET') {
+    const stored = await readNotebook(notebook)
+    return stored ? [200, stored] : [404, {}]
+  }
+  if (notebook && request.method === 'POST') {
+    return await writeNotebook(notebook, JSON.parse((await bodyOf(request)).toString('utf8'))) ? [200, {}] : [409, {}]
+  }
+  const [, id, part] = pathname.match(/^\/escrows\/([0-9a-f]{64}|C[A-Z2-7]{55})(?:\/(emails|links))?$/) ?? []
   if (!id) return [404, {}]
-  if (request.method === 'GET' && !emails) {
+  if (request.method === 'GET' && !part) {
     const progress = progressOf(id)
     return progress ? [200, progress] : [404, {}]
   }
   if (request.method !== 'POST') return [405, {}]
   const body = await bodyOf(request)
-  if (!emails) {
+  if (part === 'links') return await sendLinks(id, body.toString('utf8')) ? [200, {}] : [503, {}]
+  if (!part) {
     const progress = await register(id, body.toString('utf8'))
     return progress ? [200, progress] : [422, { problem: 'This link is not about this escrow.' }]
   }
@@ -96,7 +106,7 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
 const web = createServer(async (request, response) => {
   const [code, body] = await answer(request).catch(reason => {
     console.log(`web: ${String(reason).slice(0, 200)}`)
-    return [reason?.responseCode ?? 503, {}] as const
+    return [reason instanceof SyntaxError ? 422 : reason?.responseCode ?? 503, {}] as const
   })
   // Any copy of the app can use it. There are no sessions or cookies to protect.
   response.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })

@@ -1,8 +1,10 @@
-import { newCode, pack, signerOf, subjectHash, type Details } from './details'
-import { depositLink, emailDrop, forget, formatAmount, formatDate, get, message, myWallet, parseAmount, remember, shortKey, showAddress } from './dom'
+import { sync } from './account'
+import { newCode, pack, signerOf, subjectHash, unpack, type Details } from './details'
+import { depositLink, emailDrop, forget, formatDate, get, message, myWallet, parseAmount, remember, remembered, shortKey, showAddress, walk } from './dom'
 import { showFileHelp } from './files'
 import { localize, t, translate } from './i18n'
 import { decodeWords, domainOf, isSimulated, keyHash, MAX_SUBJECT, readEmail, signsForItself, SIMULATED, type SignedEmail } from './mail'
+import { canSendLinks } from './mailbox'
 import { hasPasskeys, passkeyWallet } from './passkey'
 import { addTestMoney, balanceOf, stock, testWallet, TOKENS, type Currency } from './money'
 import { approverNote, findApprover, findReceiver, receiverNote, type Mailbox } from './people'
@@ -10,16 +12,17 @@ import { money } from './record'
 import { depositEscrow, getEscrow, MAX_MILESTONES, varial, type Wallet } from './stellar'
 import { getWallet } from './wallet'
 
-// The payer's form, one question at a time: who, how much and until when, and
-// one signature.
+// The payer's form, one question at a time: who receives, who approves and how
+// much. What was answered folds into one line, which opens again to change it.
 const name = get<HTMLInputElement>('#name')
 const currency = get<HTMLSelectElement>('#currency')
 const list = get('#milestones')
 const deposit = get<HTMLButtonElement>('#deposit')
-const stages = [...document.querySelectorAll<HTMLElement>('[data-stage]')]
-const marks = [...document.querySelectorAll<HTMLButtonElement>('#stages button')]
-const REVIEW = 2
+const stages = [...document.querySelectorAll<HTMLElement>('#stages > li')]
+const LAST = stages.length - 1
+/** The question that is open, and the furthest one that the payer got to. */
 let stage = 0
+let reached = 0
 /** The form of the demo comes filled in and pays with a test wallet. */
 let demo: boolean | undefined
 /** In the example of the demo, the payer also approves. */
@@ -186,13 +189,16 @@ const chosen = (who: string) => get<HTMLInputElement>(`#who [value=${who}]`)
 function start() {
   if (sample) useSample()
   reset()
-  chosen(demo && !alone ? 'other' : 'me').checked = true
+  // Whoever paid before starts from what they chose then.
+  const last = demo ? undefined : payments()[0]
+  chosen(demo ? alone ? 'me' : 'other' : last && !last.self ? 'other' : 'me').checked = true
   name.value = demo ? t('Bakery website') : ''
-  approver.set(demo ? addressOf(SIMULATED.approver) : '')
+  approver.set(demo ? addressOf(SIMULATED.approver) : chosen('me').checked ? myEmail() : '')
   receiver.set(demo ? addressOf(SIMULATED.receiver) : '')
   currency.value = 'USDC'
   if (demo) rows()[0].amount.value = '100'
   edited = demo === true
+  reached = 0
   go(0)
 }
 
@@ -212,22 +218,65 @@ export function openDeposit(milestones: boolean, simulated: boolean, self: boole
   }
 }
 
-/** Shows one step of the form. The ones before it stay a click away. */
+/** Opens one question. The ones that were answered show their answer. */
 function go(next: number) {
   stage = next
-  for (const [i, part] of stages.entries()) part.hidden = i !== stage
-  for (const [i, mark] of marks.entries()) {
-    mark.disabled = i >= stage
-    mark.parentElement!.dataset.state = i < stage ? 'done' : i === stage ? 'current' : 'next'
-    if (i === stage) mark.ariaCurrent = 'step'
-    else mark.removeAttribute('aria-current')
+  reached = Math.max(reached, stage)
+  walk(get('#stages'), stages.map((_, i) => i !== stage && i < reached))
+  stages[stage].querySelector('.now')!.append(get('#deposit-buttons'))
+  const to = receiver.found()
+  if (to) {
+    if ('email' in to) showAddress(get('#receiver-answer'), to.email)
+    else get('#receiver-answer').textContent = shortKey(to.wallet)
   }
-  get('#back').hidden = !stage
+  const from = approves()
+  if (from) {
+    showAddress(get('#approver-answer'), from.email)
+    if (chosen('me').checked) get('#approver-answer').prepend(t('Me'), ', ')
+  }
+  offerKnown()
   update()
   describeWallet()
 }
-for (const [i, mark] of marks.entries()) mark.addEventListener('click', () => go(i))
-get('#back').addEventListener('click', () => go(stage - 1))
+for (const [i, step] of stages.entries()) step.querySelector('.then button')?.addEventListener('click', () => {
+  go(i)
+  focusFirst()
+})
+
+const focusFirst = () => [...stages[stage].querySelectorAll<HTMLInputElement>('.order input')].find(input => input.checkVisibility())?.focus()
+
+/** The real deposits of this browser, the newest first. */
+const payments = () => remembered().flatMap(({ details, mine, demo, work, self }) => {
+  const known = mine && !demo && !work ? unpack(details) : undefined
+  return known ? [{ ...known, self }] : []
+})
+/** The address with which this payer approved before. */
+const myEmail = () => payments().find(({ self }) => self)?.approver.email ?? ''
+/** People from other deposits, so nobody writes the same address twice. */
+function offerKnown() {
+  const all = demo ? [] : payments()
+  const offer = (field: typeof receiver | typeof approver, emails: (string | undefined)[]) => {
+    get(`#${field.input.id}-known`).replaceChildren(...[...new Set(emails)].filter(email => email !== undefined).slice(0, 4).map(email => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'person'
+      showAddress(button, email)
+      button.addEventListener('click', () => {
+        field.set(email)
+        get<HTMLFormElement>('#deposit-form').requestSubmit(deposit)
+      })
+      return button
+    }))
+  }
+  offer(receiver, all.map(({ receiver }) => receiver?.email))
+  offer(approver, chosen('me').checked ? [] : all.filter(({ self }) => !self).map(({ approver }) => approver.email))
+}
+get('#who').addEventListener('change', () => {
+  if (sample) useSample()
+  approver.set(chosen('me').checked ? myEmail() : '')
+  offerKnown()
+  approver.input.focus()
+})
 
 function showSigner() {
   if (!sample) return
@@ -311,6 +360,7 @@ function update() {
   get('#add span').textContent = all.length > 1 ? t('Add a milestone') : t('Split it into milestones')
   get('#total-line').hidden = all.length === 1
   get('#approver-label').textContent = chosen('me').checked ? t('Your email') : t('Their email')
+  approver.input.autocomplete = chosen('me').checked ? 'email' : 'off'
   // Only a few mail services need more than the address.
   get('#sample-help').hidden = !!sample || !approver.problem() || !/@/.test(approver.input.value)
   showFileHelp(get('#sample-help'), approver.input.value)
@@ -320,7 +370,7 @@ function update() {
     vague && t('Better with a reference that only this job has, such as an invoice number. Any email from this person with the same subject can release the money.'),
   ].filter(Boolean).join(' ')
   get('#total').textContent = priced(total())
-  for (const label of list.querySelectorAll('.currency')) label.textContent = currency.value
+  for (const label of list.querySelectorAll('.currency')) label.textContent = all.length > 1 ? currency.value : t('Amount in {currency}', { currency: currency.value })
   get('#review-note').textContent = receiver.note.dataset.state === 'warning' ? receiver.note.textContent : ''
   for (const agreement of document.querySelectorAll('.agreement')) agreement.textContent = summary()
   if (!deposit.disabled) showAction()
@@ -345,17 +395,18 @@ function subjectProblem(row: Row) {
   return ''
 }
 
-/** Shows every problem of this step and moves to the first one. */
+/** Shows every problem of this question and moves to the first one. */
 function validate() {
   const checks: [HTMLElement, Element, string][] = stage === 0 ? [
     [receiver.input, receiver.error, receiver.found() ? '' : receiver.problem() ?? t('Write who receives the money.')],
+  ] : stage === 1 ? [
     [approver.input, approver.error, approves() ? '' : approver.problem() ?? t('Write the email of who approves.')],
   ] : rows().flatMap((row): typeof checks => [
     [row.subject, row.error, subjectProblem(row)],
     [row.amount, row.error, parseAmount(row.amount.value) ? '' : t('Write an amount above zero, such as 12.5.')],
     [row.due, row.error, emailBy(row) * 1000 > Date.now() ? '' : t('Choose a future date.')],
   ])
-  if (stage === 1 && rows().some(subjectProblem)) showSubjects(true)
+  if (stage === LAST && rows().some(subjectProblem)) showSubjects(true)
   for (const output of new Set(checks.map(([, output]) => output))) {
     output.textContent = checks.filter(check => check[1] === output).map(([, , text]) => text).filter(Boolean).join(' ')
   }
@@ -372,31 +423,42 @@ function busy(text?: string) {
 }
 
 const walletStatus = get('#wallets-status')
-/** What the button of the last step does: a first tap may have to create the wallet. */
+/** How the button of the last question pays: the first time it also creates the wallet. */
 const way = () => demo ? 'test' : myWallet() ? 'passkey' : hasPasskeys() ? 'create' : 'varial'
 function showAction() {
-  const review = stage === REVIEW
-  get('#deposit span').textContent = !review ? t('Continue')
-    : way() === 'create' ? t('Create my wallet') : way() === 'varial' ? t('Pay with Varial')
-      : t('Deposit {amount}', { amount: priced(total()) })
-  get('#find-passkey').hidden = !review || way() !== 'create'
-  get('#use-varial').hidden = !review || way() === 'test' || way() === 'varial'
+  const paying = stage === LAST
+  get('#deposit span').textContent = !paying ? t('Continue')
+    : way() === 'varial' ? t('Pay with Varial')
+      : total() ? t('Deposit {amount}', { amount: priced(total()) }) : t('Deposit')
+  get('#find-passkey').hidden = !paying || way() !== 'create'
+  get('#use-varial').hidden = !paying || way() === 'test' || way() === 'varial'
 }
 /** Says where the money comes from. */
+let links: Promise<boolean> | undefined
+/** The payer knows before paying that the others will get an email. */
+async function tellAboutLinks() {
+  const note = get('#links-note')
+  note.textContent = ''
+  const to = receiver.found()
+  const others = to && 'email' in to || chosen('other').checked
+  if (!demo && others && await (links ??= canSendLinks()) && stage === LAST) note.textContent = t('Postpaid will send each person their link by email.')
+}
+
 async function describeWallet() {
   offerMoney()
-  if (stage !== REVIEW) return
+  if (stage !== LAST) return
+  tellAboutLinks()
   const address = myWallet()
   walletStatus.textContent = {
     test: () => t('The demo pays with test money.'),
     passkey: () => t('From your wallet {wallet}.', { wallet: shortKey(address!) }),
-    create: () => t('To pay, create a wallet with your fingerprint or face. Nothing to install.'),
+    create: () => t('You pay with your fingerprint or face. Nothing to install.'),
     varial: () => t('This browser cannot use fingerprints or faces.'),
   }[way()]()
   if (way() !== 'passkey') return
   const paying = token()
   const balance = await balanceOf(address!, paying).catch(() => undefined)
-  if (balance === undefined || paying !== token() || stage !== REVIEW) return
+  if (balance === undefined || paying !== token() || stage !== LAST) return
   walletStatus.textContent = t('From your wallet {wallet}, which has {amount}.', { wallet: shortKey(address!), amount: priced(balance) })
   offerMoney(balance < total() ? () => addTestMoney(address!, currency.value as Currency) : undefined)
 }
@@ -423,33 +485,31 @@ get('#top-up').addEventListener('click', async ({ currentTarget }) => {
 get('#deposit-form').addEventListener('submit', async event => {
   event.preventDefault()
   if (deposit.disabled) return
-  if (stage < REVIEW) {
-    busy(t('Checking…'))
-    await Promise.all([approver.lookUp(), receiver.lookUp()])
-    busy()
-    if (validate()) {
-      go(stage + 1)
-      stages[stage].querySelector('input')?.focus()
-    }
-    return
+  busy(t('Checking…'))
+  await Promise.all([approver.lookUp(), receiver.lookUp()])
+  busy()
+  if (!validate()) return
+  if (stage < LAST) {
+    // After changing an answer, back to where the payer was.
+    go(Math.max(stage + 1, reached))
+    return focusFirst()
   }
   switch (way()) {
     case 'test': return pay(() => testWallet(currency.value as Currency, total()), t('Depositing…'))
-    case 'passkey': return pay(passkeyWallet, t('Confirm with your fingerprint or face…'))
     case 'varial': return pay(varial, t('Confirm in Varial…'))
+    case 'create': if (!(await getWallet(deposit, walletStatus, 'create', currency.value as Currency))) return
   }
-  // The device only asks for a fingerprint right after a tap, so paying is another one.
-  if (await getWallet(deposit, walletStatus, 'create', currency.value as Currency)) {
-    showAction()
-    describeWallet()
-  }
+  // A new wallet asks for the finger again, to pay. A browser that wants another
+  // tap for that says no, and the button is there to try again.
+  await pay(passkeyWallet, t('Confirm with your fingerprint or face…'))
+  describeWallet()
 })
 get('#find-passkey').addEventListener('click', async ({ currentTarget }) => {
   if (!(await getWallet(currentTarget as HTMLButtonElement, walletStatus, 'find'))) return
   showAction()
   describeWallet()
 })
-get('#use-varial').addEventListener('click', () => pay(varial, t('Confirm in Varial…')))
+get('#use-varial').addEventListener('click', () => { if (validate()) pay(varial, t('Confirm in Varial…')) })
 
 async function pay(connect: () => Promise<Wallet>, waiting: string) {
   const [from, to] = [approves(), receiver.found()]
@@ -460,12 +520,13 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
   const namesOf = ({ email, keys }: Mailbox) => ({ email, keys: keys.map(key => key.name) })
   const signersOf = ({ email, keys }: Mailbox) => keys.map(({ hash }) => signerOf(email, hash, code))
   const details: Details = {
-    name: name.value.trim() || decodeWords(subjects[0]), code, subjects, approver: namesOf(from), ...'email' in to && { receiver: namesOf(to) },
+    name: name.value.trim() || t('Payment of {amount}', { amount: priced(total()) }), code, subjects, approver: namesOf(from), ...'email' in to && { receiver: namesOf(to) },
   }
   const packed = pack(details)
   let id = ''
   let wallet: Wallet | undefined
   const finish = () => {
+    sync()
     location.hash = depositLink(id, packed)
     start()
   }
@@ -483,7 +544,7 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     }, wallet, accepted => {
       // Before the money moves: only this browser has the code that the receiver needs.
       id = accepted
-      remember({ id, title: `${details.name}, ${priced(total())}`, details: packed, receipts: {}, mine: true, demo, self: chosen('me').checked })
+      remember({ id, title: name.value.trim() ? `${details.name}, ${priced(total())}` : details.name, details: packed, receipts: {}, mine: true, demo, self: chosen('me').checked })
     })
     finish()
   } catch (reason) {

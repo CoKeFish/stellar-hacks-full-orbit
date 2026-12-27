@@ -1,5 +1,6 @@
 import type { SmartAccountKit, StorageAdapter, StoredCredential } from 'smart-account-kit'
-import { rememberWallet } from './dom'
+import { forgetAccount, QUESTION, signIn, sync } from './account'
+import { forgetAll, forgetWallet, rememberWallet } from './dom'
 import { feeAccount, NETWORK, sendSigned, type Wallet } from './stellar'
 
 // A wallet opened with the fingerprint, the face or the PIN of the device. It
@@ -35,16 +36,28 @@ async function lookUp(credentialId: string): Promise<StoredCredential | null> {
 
 export const hasPasskeys = () => 'PublicKeyCredential' in window
 
+/** Each time that a passkey signs, it also gives the secret of the account. A device that cannot do it ignores the question. */
+const extensions = { prf: { eval: { first: QUESTION } } }
+async function listen<Response extends { clientExtensionResults: AuthenticationExtensionsClientOutputs }>(response: Response) {
+  const secret = response.clientExtensionResults.prf?.results?.first
+  if (secret) await signIn(secret).catch(() => {}) // paying does not depend on it
+  return response
+}
+
 let finding = false
 let loading: Promise<{ kit: SmartAccountKit, storage: StorageAdapter }> | undefined
 /** The code to sign with passkeys is only downloaded when someone uses one. */
-const open = () => loading ??= import('smart-account-kit').then(({ SmartAccountKit, IndexedDBStorage }) => {
+const open = () => loading ??= Promise.all([import('smart-account-kit'), import('@simplewebauthn/browser')]).then(([{ SmartAccountKit, IndexedDBStorage }, { startAuthentication, startRegistration }]) => {
   const storage = new class extends IndexedDBStorage {
     /** The passkey that the person just chose, if this browser does not know it. */
     override get = async (id: string) => await super.get(id) ?? (finding ? await lookUp(id) : null)
   }()
   return { storage, kit: new SmartAccountKit({
     ...NETWORK, storage, accountWasmHash: ACCOUNT_CODE, webauthnVerifierAddress: PASSKEY_VERIFIER,
+    webAuthn: {
+      startRegistration: async options => listen(await startRegistration({ ...options, optionsJSON: { ...options.optionsJSON, extensions: { ...options.optionsJSON.extensions, ...extensions } } })),
+      startAuthentication: async options => listen(await startAuthentication({ ...options, optionsJSON: { ...options.optionsJSON, extensions: { ...options.optionsJSON.extensions, ...extensions } } })),
+    },
     rpName: 'Postpaid', sessionExpiryMs: 365 * 86_400_000, // it only remembers which wallet: each payment asks for the passkey
   }) }
 })
@@ -72,10 +85,24 @@ export async function findWallet() {
   try {
     const { contractId } = (await kit.connectWallet({ fresh: true }))!
     rememberWallet(contractId)
+    await sync()
     return contractId
   } finally {
     finding = false
   }
+}
+
+/**
+ * Leaves nothing of the person in this browser.
+ * @returns false if their escrows could not be saved first
+ */
+export async function signOut() {
+  if (!(await sync())) return false
+  await (await open()).kit.disconnect()
+  forgetAll()
+  forgetAccount()
+  forgetWallet()
+  return true
 }
 
 /** The wallet of this browser, ready to pay. It asks for the passkey at the moment of signing. */

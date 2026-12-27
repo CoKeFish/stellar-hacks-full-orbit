@@ -1,17 +1,18 @@
 import { Keypair } from '@stellar/stellar-sdk/base'
 import { Server } from '@stellar/stellar-sdk/rpc'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import flight from '../../circuits/fixtures/flight.claim.json' with { type: 'json' }
 import flightEmail from '../../circuits/fixtures/flight.eml?raw'
 import { encodeProof } from '../../circuits/lib/proof.ts'
 import { unpack } from '../src/details'
-import { circuitInput, nullifierOf, readEmail, type SignedEmail } from '../src/mail'
-import { concerns, fits, purposeOf, reasonOf } from '../src/match'
+import { circuitInput, isSimulated, nullifierOf, readEmail, type SignedEmail } from '../src/mail'
+import { concerns, fits, keysIn, purposeOf, reasonOf, signersOf } from '../src/match'
 import { say } from '../src/words'
 import { checkEmail, claimantSignal, Failure, failureOf, NETWORK, sendEmail, Status, type EncodedProof, type Wallet } from '../src/stellar'
 import { approveWork, isWork, readEscrow } from '../src/trustless'
+import { canPost, post } from './post'
 import { prove } from './prover'
 
 // The work of the mailbox: it knows the escrows whose people wrote to it, finds
@@ -20,7 +21,8 @@ import { prove } from './prover'
 
 const DATA = process.env.DATA_DIR ?? './data'
 const ESCROWS = join(DATA, 'escrows')
-mkdirSync(ESCROWS, { recursive: true })
+const CHOICES = join(DATA, 'choices')
+for (const folder of [ESCROWS, CHOICES]) mkdirSync(folder, { recursive: true })
 
 export type Job = {
   /** Held: an approval that arrived before the receiver had a wallet for the money. */
@@ -36,6 +38,8 @@ type Entry = {
   progress: Progress
   /** The private part of the link. Forgotten when there is nothing left to pay. */
   packed?: string
+  /** Who already got their link from here. */
+  told?: ('receiver' | 'approver')[]
   /** The headers of the emails that still wait. */
   emails: { [about: string]: string }
 }
@@ -67,12 +71,64 @@ export async function register(id: string, packed: string): Promise<Progress | u
   const details = unpack(packed)
   const record = details && await readEscrow(id)
   if (!record || !fits(details, record)) return undefined
-  const entry: Entry = entries.get(id) ?? { id, progress: {}, packed, emails: {} }
+  const meanwhile = entries.get(id) // two pages can ask at once
+  if (meanwhile) return meanwhile.progress
+  const entry: Entry = { id, progress: {}, packed, emails: {} }
   if (record.outcomes.some(({ status }) => status === Status.Open)) {
     entries.set(id, entry)
     save(entry)
+    if (details.receiver && !record.wallet) await recall(entry, details.receiver.email)
   }
   return entry.progress
+}
+
+/** The last email with which someone chose a wallet. */
+const choiceOf = (address: string) => join(CHOICES, createHash('sha256').update(address.toLowerCase()).digest('hex'))
+function lastChoice(address: string): { sentAt: number, headers: string } | undefined {
+  const path = choiceOf(address)
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined
+}
+function keepChoice({ sender, sentAt, keyName }: SignedEmail, headers: string) {
+  // The simulated people of the demo are the same for everybody, so only the tests keep theirs.
+  if (isSimulated(keyName) && !process.env.KEEP_SIMULATED || (lastChoice(sender)?.sentAt ?? 0) >= sentAt) return
+  writeFileSync(choiceOf(sender), JSON.stringify({ sentAt, headers }), { mode: 0o600 })
+}
+/** That email is good for every escrow, so nobody has to choose again in the next one. */
+async function recall(entry: Entry, address: string) {
+  const choice = lastChoice(address)
+  if (!choice) return
+  // If their mail service changed its keys, they choose again.
+  const raw = bytes(choice.headers)
+  await read(raw).then(email => accept(entry, email, raw)).catch(() => log(entry, 'wallet', 'the last choice of the receiver does not work here'))
+}
+
+/**
+ * Sends each person their link, once.
+ * @returns false if someone did not get it
+ */
+export async function sendLinks(id: string, language: string) {
+  const entry = entries.get(id)
+  if (!canPost || !entry?.packed) return false
+  const details = unpack(entry.packed)!
+  const record = await readEscrow(id)
+  if (!record) return false
+  const signers = signersOf(record)
+  let all = true
+  for (const who of ['receiver', 'approver'] as const) {
+    const person = details[who]
+    if (!person || entry.told?.includes(who)) continue
+    entry.told = [...entry.told ?? [], who] // before it leaves: two pages can ask at once
+    // Anyone can write another address in a link, but not in the escrow.
+    const real = !person.keys.some(isSimulated) && (await keysIn(person, signers[who], details.code)).length > 0
+    const left = real && await post(who, person, id, entry.packed, details, record, language).catch(reason => {
+      log(entry, who, `the link did not leave: ${String(reason).replace(/\S+@\S+/g, '(address)').slice(0, 200)}`)
+      return false
+    })
+    if (!left) entry.told = entry.told.filter(other => other !== who)
+    all &&= left
+  }
+  save(entry)
+  return all
 }
 
 const signedHeaders = (raw: Uint8Array) => {
@@ -187,6 +243,7 @@ async function work() {
       }
       const { proof } = await prove(circuitInput(email, await claimantSignal(claimant), code))
       const transaction = await send(encodeProof(proof))
+      if (about === 'wallet') keepChoice(email, entry.emails[about])
       entry.progress[about] = { state: 'done', transaction }
       delete entry.emails[about]
       log(entry, about, `done in ${((Date.now() - start) / 1000).toFixed(1)} s`)
@@ -254,5 +311,5 @@ export function resume() {
     }
   }
 }
-export const status = () => ({ escrows: entries.size, waiting: queue.length + Number(busy), run: RUN })
+export const status = () => ({ escrows: entries.size, waiting: queue.length + Number(busy), run: RUN, links: canPost })
 const RUN = randomUUID().slice(0, 8)

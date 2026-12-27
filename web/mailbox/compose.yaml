@@ -1,6 +1,6 @@
 # The mailbox on the server, behind the proxy that is already there (Traefik on
-# the `coolify` network), which also gets the certificate. No secrets: the only
-# key is a testnet account that the service makes for itself, to pay the fees.
+# the `coolify` network), which also gets the certificate. It works without
+# secrets: the only key is a testnet account that it makes to pay the fees.
 #
 # To publish or update it, from the root of the repository on the server:
 #   docker compose -f web/mailbox/compose.yaml up -d --build
@@ -16,6 +16,11 @@ services:
     restart: unless-stopped
     environment:
       MAIL_HOST: ${MAIL_HOST:-postpaid.suchima.com}
+      # Optional, to send people their links: an address like smtps://user:key@host
+      # and the sender. MAIL_RELAY is a secret, so it only goes in the environment.
+      MAIL_RELAY: ${MAIL_RELAY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      APP_URL: ${APP_URL:-https://postpaid-stellar.vercel.app}
     ports: ["25:2525"]
     volumes:
       - ../public/prover:/prover:ro

@@ -19,7 +19,7 @@ export function composeLink({ to = '', cc = '', subject, body = '' }: Draft, fro
     if (serviceOf(from) === 'gmail') return `https://mail.google.com/mail/?${query({ view: 'cm', fs: '1', authuser: from, to, su: subject, body })}`
     if (serviceOf(from) === 'outlook') return `https://outlook.live.com/mail/0/deeplink/compose?${query({ to, subject, body })}`
   }
-  return `mailto:${encodeURIComponent(to).replace('%40', '@')}?${query({ subject, body })}`
+  return `mailto:${encodeURIComponent(to).replace(/%40/g, '@').replace(/%2C/g, ',')}?${query({ subject, body })}`
 }
 
 /** Turns a link into one that writes an email. A web page opens apart, so this one stays. */

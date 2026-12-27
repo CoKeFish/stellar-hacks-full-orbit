@@ -16,8 +16,8 @@ A payer deposits in escrow in a Stellar contract and chooses the email that rele
 
 | Who | What they do |
 |---|---|
-| **Payer** | Writes the email addresses of the approver and the receiver, and the amount and the last day of each milestone. The app suggests the subjects. Signs once, with a fingerprint if they want, and all the money moves into the contract. Sends each person the link of their own page, in an email that is already written. |
-| **Receiver** | Opens the link, creates a wallet with a fingerprint or brings one, and confirms it with an email of their own that names it, already written. The money arrives alone after each approval. No extension or fees needed. |
+| **Payer** | Answers three questions, one at a time: who receives, who approves and how much. The app suggests the dates and the subjects. One button creates the wallet, if there is none yet, and moves all the money into the contract. Then sends both people their links, in one email that is already written. The next time, choosing the same people is a tap. |
+| **Receiver** | Opens the link, creates a wallet with a fingerprint or brings one, and confirms it with an email of their own that names it, already written. The money arrives alone after each approval. No extension or fees needed. In the next escrow the same wallet is chosen by itself. |
 | **Approver** | Opens their link, taps *Approve* and sends the email that appears, or writes it on their own. Mail servers already sign what they send (DKIM), so there is nothing to install. It can be the payer, who then approves from their own page. |
 | **Mailbox** | Gets both emails at `pay@postpaid.suchima.com`, proves each one and sends the proof. It cannot take the money or send it anywhere else. |
 | **Contract** | Holds the money, checks each proof and pays that milestone. Only an email sent after the deposit and before its last day counts. What nobody collects in time can be refunded to the payer. |
@@ -36,7 +36,9 @@ It proves an example before it opens, so a server that cannot make proofs never 
 
 **What it can do.** The proof is tied to the wallet that the receiver chose, and the contract checks it. A dishonest mailbox could read the headers of the emails or ignore them, but not take the money, send it to another wallet or approve anything.
 
-**What it keeps.** The link of each escrow, until nothing is left to pay, and the headers of an email, until it is used. It never stores the message or the attachments.
+**What it keeps.** The link of each escrow, until nothing is left to pay, and the headers of an email, until it is used. It never stores the message or the attachments. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
+
+**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, once, with a limit per day. Without that account, which is how it runs today at `postpaid.suchima.com`, the payer sends the email that the app wrote.
 
 **It is optional.** The page of the receiver also takes the email as a file. If the mailbox does not answer, that browser makes the proof, with the [prover files](#prover-files). Anyone can run another mailbox: see [Run your own mailbox](#run-your-own-mailbox).
 
@@ -45,6 +47,12 @@ It proves an example before it opens, so a server that cannot make proofs never 
 It is a smart account: a contract on Stellar that obeys a [passkey](https://developers.stellar.org/docs/build/guides/contract-accounts/smart-wallets). The device keeps the key and signs with the fingerprint, the face or the PIN, and the contract checks that signature (secp256r1). The app uses Stellar's [Smart Account Kit](https://github.com/stellar/smart-account-kit) and the contracts that its authors deployed on testnet. The *My wallet* page shows its balance and sends USDC or XLM to any Stellar address.
 
 The kit has a public index to find a wallet from another device, but it does not have yet the transaction that created each wallet. `web/src/passkey.ts` finds it in the history of Stellar, and the kit checks it before it opens the wallet. The escrow contract did not change: for it, this wallet is one more address.
+
+### Signing in is optional
+
+Whoever opens a wallet with a fingerprint is also signed in: on another device, *Sign in* brings their wallet, their escrows and the people in them. Nobody has to, and whoever only approves never sees it.
+
+There is no password and no user name. While the passkey signs, it also gives a secret that only it can compute ([PRF](https://www.w3.org/TR/webauthn-3/#prf-extension)). The browser derives a key from it, encrypts the list and leaves it in the mailbox, which stores bytes that it cannot read under a name that says nothing. On a device whose passkeys have no PRF, everything stays in that browser and the page says so.
 
 ### USDC and XLM
 
@@ -109,7 +117,7 @@ Open the local URL that Vite prints. No wallet, keys or environment variables ar
 
 **Paid examples**, in the bar when the demo starts, checks two saved proofs in the browser, and their transactions.
 
-**Use it with real people.** Press **Deposit in escrow**. The form asks who receives and who approves, then how much and until when, and then shows the agreement in words. It pays from a wallet that opens with your fingerprint, face or PIN and that the app fills with test money, or with Varial (formerly Freighter). After the deposit, the page of each person shows one step at a time. If you approve yourself, choose *Me*. To see what everyone else sees, open a link without its last part: `#/escrow/<id>`.
+**Use it with real people.** Press **Deposit in escrow**. The form asks who receives, who approves and how much. Each answer folds when it is done and can be changed. It shows the agreement in words next to the button. It pays from a wallet that opens with your fingerprint, face or PIN and that the app fills with test money, or with Varial (formerly Freighter). After the deposit, the page of each person shows one step at a time. If you approve yourself, choose *Me*. To see what everyone else sees, open a link without its last part: `#/escrow/<id>`.
 
 ### Run your own mailbox
 
@@ -121,7 +129,7 @@ MAIL_HOST=pay.example.com docker compose -f web/mailbox/compose.yaml up -d --bui
 cd web && VITE_MAILBOX_URL=https://pay.example.com npm run dev
 ```
 
-The compose file expects Traefik on a network called `coolify`. It has no secrets: the service makes its own testnet account for the network fees. With `VITE_MAILBOX_URL=` empty, the app works without a mailbox.
+The compose file expects Traefik on a network called `coolify`. It needs no secrets: the service makes its own testnet account for the network fees. To let it send people their links, set `MAIL_RELAY` (such as `smtps://user:key@smtp.example.com`), `MAIL_FROM` and `APP_URL` in the environment of that command. With `VITE_MAILBOX_URL=` empty, the app works without a mailbox.
 
 ### Prover files
 
@@ -161,7 +169,7 @@ cd web && npx playwright install chromium && npm test                           
 LIVE_TESTNET=1 npm test                                                              # several people and devices, real proofs, testnet
 ```
 
-The circuit tests need `setup.sh`. In the live ones, the test that does without the mailbox needs the prover files, and the one of the mail server needs `MAILBOX_SMTP=host:port`. The web app is a static site: `npm run build` writes it to `web/dist/`.
+The circuit tests need `setup.sh`. In the live ones, the test that does without the mailbox needs the prover files, and three need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
 
 ## Testnet examples
 
@@ -190,7 +198,8 @@ Two independent payers on the same contract, [`CCFRRAVS…`](https://stellar.exp
 - **Someone else's email can release the money.** The proof does not cover the recipient. With a generic subject, the receiver could use an email that the approver sent to another person in the same period. The app suggests a subject with a unique reference. Avoid approvers that let the receiver choose the subject, such as automatic replies.
 - **An approval is all or nothing.** There is no way to dispute or change a milestone after the deposit: it is paid by its email or it is refunded to the payer. An escrow in Trustless Work does have disputes, which its resolver settles there.
 - **The link is the key to the private data.** Whoever has it can read the addresses and subjects of that escrow. Without it nobody can collect, although the payer can still get a refund when the time ends. The browser of the payer keeps a copy.
-- **The fingerprint wallet is only for testnet.** The kit [has not had an independent audit](https://github.com/stellar/smart-account-kit#readme). There is no recovery: if the passkey is lost, so is the wallet. The passkey belongs to the address of the site, so a wallet made on `localhost` does not open on another domain. It was tested with Chrome's simulated reader, also on a second device, but not on real phones.
+- **The fingerprint wallet is only for testnet.** The kit [has not had an independent audit](https://github.com/stellar/smart-account-kit#readme). There is no recovery: if the passkey is lost, so is the wallet. The passkey belongs to the address of the site, so a wallet made on `localhost` does not open on another domain. It was tested with Chrome's simulated reader, also on a second device, but not on real phones. The same is true of signing in.
+- **The mailbox does not write to people yet.** It can, and a test covers it with a local mail service, but the public one has no account to send from. Until then, the payer sends the links.
 - **There is one mailbox, and it reads the headers.** If it is down, mail services try again for some days, and the receiver can use the file of the email. Its operator can see who approves what. Only the way with the file, in a browser with the prover files, keeps that from everyone.
 - **An approval has to be written to the mailbox.** A notice that a company sends to the receiver does not arrive there. The receiver has to download it and drop it on the page: forwarding it breaks its signature.
 - **Wallets are public.** Stellar shows which wallet paid which, as in any payment. Two escrows that pay the same wallet can be related.
@@ -214,10 +223,10 @@ Two independent payers on the same contract, [`CCFRRAVS…`](https://stellar.exp
 
 - [zk-email-verify](https://github.com/zkemail/zk-email-verify) circuits and helpers (MIT).
 - [circomlib](https://github.com/iden3/circomlib) and [snarkjs](https://github.com/iden3/snarkjs) (GPL-3.0).
-- [rapidsnark](https://github.com/iden3/rapidsnark) (LGPL-3.0), compiled by the image of the mailbox, and [smtp-server](https://github.com/nodemailer/smtp-server) (MIT-0).
+- [rapidsnark](https://github.com/iden3/rapidsnark) (LGPL-3.0), compiled by the image of the mailbox, [smtp-server](https://github.com/nodemailer/smtp-server) and [Nodemailer](https://github.com/nodemailer/nodemailer) (MIT-0).
 - `contracts/signed-email/src/groth16.rs` follows the structure of Stellar's [Groth16 verifier example](https://github.com/stellar/soroban-examples/tree/main/groth16_verifier).
 - `contracts/approver` calls the public functions of the contracts of [Trustless Work](https://github.com/Trustless-Work), whose repository has no license: only their names and types are written here, and no code was copied.
-- The web app uses the [Stellar JavaScript SDK](https://github.com/stellar/js-stellar-sdk) (Apache-2.0), [Smart Account Kit](https://github.com/stellar/smart-account-kit) (Apache-2.0), [Varial SDK](https://github.com/stellar/freighter) (Apache-2.0), [poseidon-lite](https://github.com/vimwitch/poseidon-lite) (MIT), [Vite](https://github.com/vitejs/vite) (MIT), [Rokkitt](https://github.com/googlefonts/RokkittFont), [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) and [Courier Prime](https://github.com/quoteunquoteapps/CourierPrime) (OFL-1.1). The sky illustration was generated for this demo with OpenAI ImageGen.
+- The web app uses the [Stellar JavaScript SDK](https://github.com/stellar/js-stellar-sdk) (Apache-2.0), [Smart Account Kit](https://github.com/stellar/smart-account-kit) (Apache-2.0), [SimpleWebAuthn](https://github.com/MasterKale/SimpleWebAuthn) (MIT), [Varial SDK](https://github.com/stellar/freighter) (Apache-2.0), [poseidon-lite](https://github.com/vimwitch/poseidon-lite) (MIT), [Vite](https://github.com/vitejs/vite) (MIT), [Rokkitt](https://github.com/googlefonts/RokkittFont), [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) and [Courier Prime](https://github.com/quoteunquoteapps/CourierPrime) (OFL-1.1). The sky illustration was generated for this demo with OpenAI ImageGen.
 
 ## Related work
 

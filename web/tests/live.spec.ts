@@ -3,6 +3,7 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 import { StrKey } from '@stellar/stellar-sdk/base'
 import { readFileSync } from 'node:fs'
 import { createTransport } from 'nodemailer'
+import { SMTPServer } from 'smtp-server'
 import { samples } from '../samples'
 import { pack, unpack } from '../src/details'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
@@ -18,13 +19,19 @@ test.describe.configure({ timeout: 240_000, mode: 'parallel' })
 const WALLET = samples.flight.claim.claimant
 
 type Passkey = { credentialId: string, isResidentCredential: boolean, privateKey: string, signCount: number }
-/** A clean browser on a device with a fingerprint reader, which can start with the passkeys of another. */
-async function device(browser: Browser, passkeys: Passkey[] = []) {
+/**
+ * A clean browser on a device with a fingerprint reader, which can start with
+ * the passkeys of another. The simulated reader can also give the secret with
+ * which people sign in, but then it locks after a wrong finger, and that secret
+ * does not travel with a copied passkey.
+ */
+async function device(browser: Browser, { passkeys = [], prf = false }: { passkeys?: Passkey[], prf?: boolean } = {}) {
   const page = await (await browser.newContext()).newPage()
+  await quiet(page)
   const reader = await page.context().newCDPSession(page)
   await reader.send('WebAuthn.enable')
   const { authenticatorId } = await reader.send('WebAuthn.addVirtualAuthenticator', { options: {
-    protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
+    protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: prf, isUserVerified: true, automaticPresenceSimulation: true,
   } })
   for (const credential of passkeys) await reader.send('WebAuthn.addCredential', { authenticatorId, credential })
   const read = async () => (await reader.send('WebAuthn.getCredentials', { authenticatorId })).credentials
@@ -39,6 +46,8 @@ async function deposit(page: Page, first: string, amounts: string[], receiver = 
   await expect(page.locator('#receiver')).toHaveValue('ana@studio.example')
   await page.locator('#receiver').fill(receiver)
   await page.locator('#deposit').click()
+  await expect(page.locator('#approver')).toBeVisible()
+  await page.locator('#deposit').click()
   await page.locator('#name').fill('Bakery website')
   await page.locator('#edit-subjects').click()
   await page.locator('[name=subject]').fill(first)
@@ -47,7 +56,6 @@ async function deposit(page: Page, first: string, amounts: string[], receiver = 
     await page.locator('#add').click()
     await page.locator('[name=amount]').last().fill(amount)
   }
-  await page.locator('#deposit').click()
   await page.getByRole('button', { name: /^Deposit [\d.]+ USDC$/ }).click()
   await deposited(page)
 }
@@ -58,6 +66,12 @@ async function deposited(page: Page) {
   expect(await page.evaluate(key => localStorage.getItem(key), STORE)).toContain('Bakery website')
 }
 const STORE = `postpaid:escrows:${deployment.contract}`
+/**
+ * The mailbox writes to the people of an escrow, and the tests use addresses
+ * that may belong to somebody. So no test asks it, except the one that has its
+ * own mail server.
+ */
+const quiet = (page: Page) => page.context().route(/\/links$/, route => route.abort())
 /** The step of a list that is open. There is only one. */
 const step = (page: Page, list: '#share' | '#collect') => page.locator(`${list} [aria-current=step] > h2`)
 /** Presses a link that opens an email, without opening the mail app. */
@@ -70,6 +84,8 @@ async function as(page: Page, role: 'The payer' | 'The approver' | 'The receiver
   await page.locator('#roles').getByRole('link', { name: role }).click()
   await expect(page.locator('#roles [aria-current]')).toHaveText(role, { timeout: 20_000 })
 }
+const linkOf = async (page: Page, role: string) =>
+  new URL((await page.locator('#roles').getByRole('link', { name: role }).getAttribute('href'))!, page.url()).href
 async function simulated(page: Page) {
   const download = page.waitForEvent('download')
   await page.locator('#simulated-download').click()
@@ -98,7 +114,7 @@ test('someone with only the link collects each milestone with its own email, als
   const older = await simulated(page)
   await deposit(page, 'Approved: BK5519-1', ['7', '11.5'], WALLET)
   await expect(page.locator('#worth')).toHaveText('18.5 USDC')
-  const link = new URL((await page.locator('#send-receiver').getAttribute('href'))!, page.url()).href
+  const link = await linkOf(page, 'The receiver')
   await as(page, 'The receiver')
   const email = await simulated(page)
 
@@ -160,22 +176,23 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   // Real addresses. Only the public keys of their domain are read, and nothing is sent.
   await page.goto(`${testInfo.project.use.baseURL}/#/new`)
   await page.locator('#receiver').fill('postpaid.receiver@gmail.com')
+  await page.locator('#receiver').press('Enter')
   await page.locator('#approver').fill('postpaid.payer@gmail.com')
-  await button.click()
+  await page.locator('#approver').press('Enter')
   await page.locator('#name').fill('Bakery website')
   await page.locator('[name=amount]').fill('20')
   await page.locator('#add').click()
   await page.locator('[name=amount]').last().fill('30')
   const subject = await page.locator('[name=subject]').last().inputValue()
-  await button.click()
-  await button.click() // creates the wallet
-  await expect(page.locator('#wallets-status')).toContainText('which has 1,000 USDC', { timeout: 60_000 })
+  // One button creates the wallet and pays. This finger works once, and then it does not.
   await expect(button).toHaveText('Deposit 50 USDC')
-  // Without the right finger, nothing moves and nothing is kept.
-  await recognize(false)
   await button.click()
-  await expect(page.locator('#deposit-result')).toContainText('It was not confirmed', { timeout: 40_000 })
+  await expect(page.locator('#wallet-link')).toHaveText('My wallet', { timeout: 60_000 })
+  await recognize(false)
+  // Without the right finger, nothing moves and nothing is kept.
+  await expect(page.locator('#deposit-result')).toContainText('It was not confirmed', { timeout: 60_000 })
   expect(await page.evaluate(key => localStorage.getItem(key) ?? '[]', STORE)).toBe('[]')
+  await expect(page.locator('#wallets-status')).toContainText('which has 1,000 USDC', { timeout: 20_000 })
   await recognize(true)
   await button.click()
   await deposited(page)
@@ -184,13 +201,14 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   await expect(page.locator('#demo')).toBeHidden()
   await expect(page.locator('#intro')).toContainText('You pay and approve.')
   await expect(page.locator('#collect')).toBeHidden()
-  await expect(step(page, '#share')).toHaveText('Send the receiver their link')
+  await expect(step(page, '#share')).toHaveText('Send them their link')
   await expect(page.locator('#escrow .primary:visible')).toHaveCount(1)
-  const invitation = new URL((await page.locator('#send-receiver').getAttribute('href'))!)
-  expect(invitation.pathname).toBe('postpaid.receiver@gmail.com')
+  const invitation = new URL((await page.locator('#send-links').getAttribute('href'))!)
+  expect(invitation.searchParams.get('to')).toBe('postpaid.receiver@gmail.com')
+  expect(invitation.searchParams.get('authuser')).toBe('postpaid.payer@gmail.com') // opens in the mail of the payer
   const theirs = invitation.searchParams.get('body')!.split('\n').pop()!
   expect(theirs).toContain('/#/escrow/')
-  await press(page.locator('#send-receiver'))
+  await press(page.locator('#send-links'))
   await expect(step(page, '#share')).toHaveText('Approve when the job is done')
   // The email of the first milestone opens from here, and the rest are one link away.
   await expect(page.locator('#send-approver')).toHaveText('Approve 20 USDC')
@@ -241,10 +259,13 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   await expect(approver.locator('#title')).toHaveText('Escrow not found', { timeout: 20_000 })
 
   // The same passkey on another device opens the same wallet, which can pay anyone.
-  const other = (await device(browser, await passkeys())).page
+  const other = (await device(browser, { passkeys: await passkeys() })).page
   await other.goto(`${new URL(page.url()).origin}/#/wallet`)
   await other.locator('#find-wallet').click()
   await expect(other.locator('#balance-USDC')).toHaveText('950 USDC', { timeout: 60_000 })
+  // A reader that gives no secret opens the wallet too, and the page says what stays here.
+  await expect(other.locator('#account-note')).toHaveText('Your escrows are only in this browser.')
+  await expect(other.locator('#sign-out')).toBeHidden()
   await other.locator('#send-to').fill(deployment.contract)
   await other.locator('#send-amount').fill('5000')
   await other.getByRole('button', { name: 'Send' }).click()
@@ -257,11 +278,65 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   await expect(other.locator('#send-receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
 })
 
+test('whoever signs in finds their escrows in a clean browser, and nobody else can read them', async ({ browser }, testInfo) => {
+  const { page } = await device(browser, { prf: true })
+  const home = `${testInfo.project.use.baseURL}/#/`
+  const saved: string[] = []
+  page.on('request', request => { if (request.url().includes('/notebooks/') && request.method() === 'POST') saved.push(request.postData()!) })
+  await page.goto(`${home}new`)
+  await page.locator('#receiver').fill('postpaid.receiver@gmail.com')
+  await page.locator('#receiver').press('Enter')
+  await page.locator('#approver').fill('postpaid.payer@gmail.com')
+  await page.locator('#approver').press('Enter')
+  await page.locator('#name').fill('Bakery website')
+  await page.locator('[name=amount]').fill('12')
+  await page.locator('#deposit').click()
+  await deposited(page)
+  await expect.poll(() => saved.length, { timeout: 20_000 }).toBe(1)
+  const { data } = JSON.parse(saved[0])
+  expect(Buffer.from(data, 'base64').toString('latin1')).not.toMatch(/Bakery|gmail|receiver/)
+
+  // Another browser with the same passkey, as when a phone and a computer share it.
+  const clean = async () => {
+    await page.goto('about:blank')
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Storage.clearDataForOrigin', { origin: new URL(home).origin, storageTypes: 'all' })
+    await page.goto(home)
+    await expect(page.locator('#wallet-link')).toHaveText('Sign in')
+    await expect(page.locator('#recent')).toBeHidden()
+  }
+  await clean()
+  await page.locator('#wallet-link').click()
+  await expect(page.locator('#intro')).toContainText('It is optional')
+  await page.locator('#find-wallet').click()
+  await expect(page.locator('#balance-USDC')).toHaveText('988 USDC', { timeout: 60_000 })
+  await expect(page.locator('#account-note')).toContainText('saved, encrypted')
+  await page.goto(`${home}new`)
+  await expect(page.locator('#receiver-known button')).toHaveText('postpaid.receiver@gmail.com')
+  await page.goto(home)
+  await page.locator('#recent a').click()
+  await expect(page.locator('#title')).toHaveText('Bakery website', { timeout: 20_000 })
+  await expect(page.locator('#intro')).toContainText('You pay and approve.')
+
+  // Signing out leaves nothing of the person here, and everything comes back with the passkey.
+  await page.goto(`${home}wallet`)
+  await page.locator('#sign-out').click()
+  await expect(page.locator('#wallet-link')).toHaveText('Sign in', { timeout: 20_000 })
+  await expect(page.locator('#recent')).toBeHidden()
+  expect(await page.evaluate(() => Object.values(localStorage).filter(value => /Bakery|gmail|"key"/.test(value)))).toEqual([])
+  await page.goto(`${home}wallet`)
+  await page.locator('#find-wallet').click()
+  await expect(page.locator('#account-note')).toContainText('saved, encrypted', { timeout: 60_000 })
+  await page.goto(home)
+  await expect(page.locator('#recent a')).toHaveCount(1)
+})
+
 test('the owner of an email gets paid in a wallet made with a fingerprint, and no email reaches Stellar', async ({ page: payer, browser }) => {
   const { page } = await device(browser)
   const sent = [sentBy(payer), sentBy(page)]
   await deposit(payer, 'Approved: BK5521-1', ['9'])
-  await page.goto(new URL((await payer.locator('#send-receiver').getAttribute('href'))!, payer.url()).href)
+  await expect(payer.locator('#send-links')).toHaveText('See it as the receiver')
+  await page.goto(await linkOf(payer, 'The receiver'))
   await expect(page.locator('#escrow-receiver')).toHaveText('ana@studio.example', { timeout: 20_000 })
   await expect(page.locator('#escrow-wallet')).toHaveText('Not chosen yet')
   await expect(step(page, '#collect')).toHaveText('Choose your wallet')
@@ -438,6 +513,56 @@ test('the mail server takes the emails of an escrow and refuses the rest with th
   // Only the headers matter: a long message or an attachment changes nothing.
   expect(await send(Buffer.concat([email, Buffer.alloc(2e6, 'a line of an attachment\r\n')]))).toContain('250')
   await expect(page.locator('#escrow-result')).toContainText('6 USDC sent', { timeout: 120_000 })
+})
+
+test('the mailbox sends each person their link, once', async ({ browser }, testInfo) => {
+  test.skip(!process.env.MAILBOX_RELAY, 'Set MAILBOX_RELAY=port, where the mailbox under test delivers what it writes')
+  // Nothing leaves this computer: this is the mail service of the mailbox.
+  const letters: { to: string, raw: string }[] = []
+  const relay = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, { envelope }, done) {
+    const chunks: Buffer[] = []
+    stream.on('data', chunk => chunks.push(chunk)).on('end', () => {
+      letters.push({ to: envelope.rcptTo.map(({ address }) => address).join(), raw: Buffer.concat(chunks).toString() })
+      done()
+    })
+  } })
+  await new Promise<void>(ready => relay.listen(Number(process.env.MAILBOX_RELAY), ready))
+  const { page } = await device(browser)
+  await page.context().unroute(/\/links$/)
+  await page.goto(`${testInfo.project.use.baseURL}/#/new`)
+  await page.locator('#receiver').fill('postpaid.receiver@gmail.com')
+  await page.locator('#receiver').press('Enter')
+  await page.getByRole('radio', { name: 'Someone else' }).check()
+  await page.locator('#approver').fill('postpaid.approver@gmail.com')
+  await page.locator('#approver').press('Enter')
+  await expect(page.locator('#links-note')).toHaveText('Postpaid will send each person their link by email.')
+  await page.locator('#name').fill('Bakery website')
+  await page.locator('[name=amount]').fill('5')
+  await page.locator('#deposit').click()
+  await deposited(page)
+  await expect(page.locator('#told')).toHaveText('Postpaid wrote to postpaid.receiver@gmail.com, postpaid.approver@gmail.com.', { timeout: 30_000 })
+  await expect(step(page, '#share')).toHaveText('Wait until it is paid')
+  await page.reload()
+  await expect(page.locator('#told')).toContainText('Postpaid wrote to', { timeout: 20_000 })
+  expect(letters.map(({ to }) => to)).toEqual(['postpaid.receiver@gmail.com', 'postpaid.approver@gmail.com'])
+  const links = letters.map(({ raw }) => raw.replace(/=\r?\n/g, '').replace(/=3D/g, '=').match(/http\S+#\/\S+/)![0])
+  expect(links.map(link => link.split('/#/')[1].split('/')[0])).toEqual(['escrow', 'approve'])
+  const approver = await (await browser.newContext()).newPage()
+  await approver.goto(links[1])
+  await expect(approver.getByRole('link', { name: 'Approve 5 USDC' })).toBeVisible({ timeout: 20_000 })
+  await new Promise<void>(closed => relay.close(closed))
+})
+
+test('whoever chose a wallet once does nothing in the next escrow', async ({ page }) => {
+  test.skip(!process.env.MAILBOX_KEEPS, 'Set MAILBOX_KEEPS=1 if the mailbox under test runs with KEEP_SIMULATED=1')
+  await deposit(page, 'Approved: BK5523-1', ['2'])
+  await as(page, 'The receiver')
+  await page.locator('#simulate').click()
+  await expect(page.locator('#escrow-result')).toContainText('Wallet confirmed', { timeout: 120_000 })
+  const wallet = await page.locator('#escrow-wallet').textContent()
+  await deposit(page, 'Approved: BK5523-2', ['3'])
+  await expect(page.locator('#escrow-wallet')).toHaveText(wallet!, { timeout: 120_000 })
+  await expect(page.locator('#send-links')).toHaveText('See it as the approver')
 })
 
 test('the contract decides when the money can go back, not the clock of the browser', async ({ page }) => {

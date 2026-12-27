@@ -3,12 +3,13 @@ import { contract, explorer, samples } from './claims'
 import { showCompose } from './compose'
 import { offer } from './demo'
 import { pack, type Details, type Person } from './details'
-import { approvalLink, copyButton, emailDrop, escrowLink, formatDate, get, message, myWallet, remember, remembered, rememberSent, shortKey, showAddress, walk, type Invited } from './dom'
+import { approvalLink, copyButton, emailDrop, escrowLink, formatDate, get, message, myWallet, remember, remembered, rememberTold, shortKey, showAddress, walk } from './dom'
 import { showSubject } from './example'
 import { showFileHelp } from './files'
 import { localize, t, translate } from './i18n'
 import { canSimulate, domainOf, isSimulated, nullifierOf, readEmail, signsForItself, SIMULATED, simulateEmail, WALLET_SUBJECT } from './mail'
-import { approvalDraft, approvalEmail, follow, handIn, MAILBOX, progressOf, type Progress } from './mailbox'
+import { letterToAll } from './letters'
+import { approvalDraft, approvalEmail, follow, handIn, MAILBOX, progressOf, sendLinks, type Progress } from './mailbox'
 import { keysIn, purposeOf, reasonOf, signersOf } from './match'
 import { currencyOf, obstacle, receiverWallet } from './money'
 import { proveEmail, setWorking, step, working } from './proving'
@@ -35,8 +36,10 @@ let current: Found & {
   self: boolean
   /** The milestone whose email that payer opened last. Whether it left, only their mailbox knows. */
   opened?: number
-  /** The payer opens again a step that was done. */
-  again?: Invited
+  /** The payer wants to send the links again. */
+  again?: boolean
+  /** The mailbox is sending the links. */
+  telling?: boolean
   /** The wallet that the receiver chose here, before their email confirms it. */
   chosen?: string
   /** The receiver opened that email. Whether it left, only their mailbox knows. */
@@ -103,45 +106,38 @@ function showWallet(target: HTMLElement, address?: string) {
 
 const urlOf = (link: string) => new URL(link, location.href).href
 
-/** The steps of the payer: one link for each person, in an email that is already written. */
+/** The steps of the payer: the others get their links, and whoever approves does it here if it is the payer. */
 function showShare(page: Page, amount: string, anyPaid: boolean) {
-  const { id, record, details, demo, self, again } = page
+  const { id, record, details, demo, self, again, telling } = page
   const { name, approver, receiver } = details!
-  const packed = pack(details!)
-  const sent = remembered().find(entry => entry.id === id)?.sent ?? []
+  const told = remembered().find(entry => entry.id === id)?.told
   const next = nextApproval(page)
-  walk(get('#share'), [true,
-    again !== 'receiver' && (sent.includes('receiver') || anyPaid || !!receiver && !!record.wallet),
-    self ? !next : again !== 'approver' && sent.includes('approver'),
-    false])
+  const others = [receiver?.email, self ? undefined : approver.email].filter(email => email !== undefined)
+  // In the demo there are no emails: the payer goes to the page of each person.
+  const reached = demo ? self && (!!told || !!record.wallet) : !!told
+  walk(get('#share'), [true, !others.length ? undefined : !again && (reached || anyPaid), self ? !next : undefined, false])
 
-  const invite = (who: Invited, link: string, email: string | undefined, draft: { subject: string, body: string }) => {
-    const button = get<HTMLAnchorElement>(`#send-${who}`)
-    if (demo) {
-      button.href = link
-      button.textContent = who === 'receiver' ? t('See it as the receiver') : t('See it as the approver')
-    } else {
-      showCompose(button, { ...draft, to: email })
-      button.textContent = email ? t('Send it to {email}', { email }) : t('Write the email')
-    }
-  }
-  invite('receiver', escrowLink(id, packed), receiver?.email, {
-    subject: t('{amount} in escrow for you', { amount }),
-    body: t('The payment of “{name}” is already in escrow. Open this link to see it and get paid:', { name }) + `\n\n${urlOf(escrowLink(id, packed))}`,
-  })
-  get('#copy-approver').hidden = get('#to-approver .then').hidden = self
-  get('#other-approvals').hidden = true
-  const [title, words] = [get('#to-approver h2'), get('#to-approver .now p')]
-  const button = get('#send-approver')
-  button.className = 'primary'
-  if (self) {
-    title.textContent = t('Approve when the job is done')
-    if (next) showOwnApproval(page, next)
+  const [title, words, button] = [get('#to-people h2'), get('#to-people .now p'), get<HTMLAnchorElement>('#send-links')]
+  const ready = title.parentElement!.dataset.state === 'done'
+  title.textContent = ready ? others.length > 1 ? t('They have their links') : t('They have their link')
+    : others.length > 1 ? t('Send them their links') : t('Send them their link')
+  get('#told').textContent = told === 'postpaid' ? t('Postpaid wrote to {people}.', { people: others.join(', ') }) : ''
+  get('#copy-receiver').hidden = !receiver
+  get('#copy-approver').hidden = self
+  button.hidden = !!telling
+  if (demo) {
+    const toReceiver = !!receiver && !told && !record.wallet
+    words.textContent = t('Each person has a page of their own.')
+    button.href = (toReceiver ? escrowLink : approvalLink)(id, pack(details!))
+    button.textContent = toReceiver ? t('See it as the receiver') : t('See it as the approver')
   } else {
-    title.textContent = t('Send the approver their link')
-    words.textContent = t('With it, approving is one email that is already written.')
-    invite('approver', approvalLink(id, packed), approver.email, approvalDraft(details!, urlOf(approvalLink(id, packed))))
+    const packed = pack(details!)
+    words.textContent = telling ? t('Postpaid is sending them…') : t('It is only one email, and it is already written.')
+    const links = { receiver: receiver && urlOf(escrowLink(id, packed)), approver: self ? undefined : urlOf(approvalLink(id, packed)) }
+    showCompose(button, { ...letterToAll(t, { name, amount }, links), to: others.join(',') }, self ? approver.email : undefined)
+    button.textContent = t('Write the email')
   }
+  if (self && next) showOwnApproval(page, next)
 
   const arriving = Object.entries(page.progress ?? {}).filter(([about]) => about !== 'wallet').map(([, { state }]) => state)
   const now = working() === id || arriving.includes('queued') || arriving.includes('proving') ? t('Paying now. It takes less than a minute.')
@@ -278,6 +274,7 @@ export async function openEscrow(id: string, packed?: string, paying = false): P
   }
   result.hidden = true
   showByWallet(false)
+  if (paying && details && entry?.mine && !demo && !entry.told) tellPeople(current, details)
   const heading = show(current)
   get('#escrow-signer').textContent = ''
   const page = current
@@ -289,6 +286,14 @@ export async function openEscrow(id: string, packed?: string, paying = false): P
 }
 
 const obstacleOf = async ({ wallet, escrow }: Found['record']) => wallet ? obstacle(wallet, escrow.token).catch(() => undefined) : undefined
+
+/** The mailbox writes to the other people. If it cannot, the payer sees an email to send. */
+async function tellPeople(page: Page, details: Details) {
+  page.telling = true
+  if (await sendLinks(page.id, pack(details))) rememberTold(page.id, 'postpaid')
+  page.telling = false
+  refresh(page.id)
+}
 
 /** Reads the escrow again, for someone who comes back to its page. */
 export async function renew() {
@@ -462,16 +467,16 @@ function update(changes: Partial<Page>) {
   refresh(current!.id)
 }
 
-// The payer: a link is done once its email is open.
-for (const who of ['receiver', 'approver'] as const) {
-  get(`#send-${who}`).addEventListener('click', event => {
-    const page = current!
-    if (who === 'approver' && page.self) return approve(page, event)
-    rememberSent(page.id, who)
-    setTimeout(() => { if (current === page) update({ again: undefined }) }) // after the browser follows the link
+// The payer: this is done once the email is open. Whether it left, only their mailbox knows.
+get('#send-links').addEventListener('click', () => {
+  const page = current!
+  setTimeout(() => { // after the browser follows the link
+    rememberTold(page.id, 'payer')
+    if (current === page) update({ again: false })
   })
-  get(`#to-${who} .then button`).addEventListener('click', () => update({ again: who }))
-}
+})
+get('#to-people .then button').addEventListener('click', () => update({ again: true }))
+get('#send-approver').addEventListener('click', event => approve(current!, event))
 async function approve(page: Page, event: Event) {
   const { index, signed } = nextApproval(page)!
   if (!page.demo) return void setTimeout(() => { if (current === page) update({ opened: index }) }) // after the browser follows the link

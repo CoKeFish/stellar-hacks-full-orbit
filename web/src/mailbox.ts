@@ -1,13 +1,14 @@
 import type { Progress } from '../mailbox/desk'
 import type { Details } from './details'
-import { t, translate } from './i18n'
+import { locale, t, translate } from './i18n'
+import { letterToApprover } from './letters'
 
 // The mailbox of Postpaid: people write to it, and it proves their emails and
 // sends the proofs, so nobody downloads anything. The app also works without
 // it: then the proof is made in this browser, from the file of the email.
 
 /** Empty to do without it. */
-const SERVER: string = import.meta.env.VITE_MAILBOX_URL ?? 'https://postpaid.suchima.com'
+export const SERVER: string = import.meta.env.VITE_MAILBOX_URL ?? 'https://postpaid.suchima.com'
 /** Where people send their emails. */
 export const MAILBOX = SERVER ? `pay@${new URL(SERVER).hostname}` : undefined
 
@@ -17,10 +18,10 @@ export const approvalEmail = ({ name, receiver }: Details, subject: string) => (
 })
 
 /** Asks someone for that email. Their link opens it already written. */
-export const approvalDraft = ({ name }: Details, link: string) => ({
-  subject: t('Can you approve “{name}”?', { name }),
-  body: t('When it is done, approve the payment of “{name}” here. It is only one email:', { name }) + `\n\n${link}`,
-})
+export function approvalDraft({ name }: Details, link: string) {
+  const { subject, text } = letterToApprover(t, { name, amount: '' })
+  return { subject, body: `${text}\n\n${link}` }
+}
 
 type Answer = { progress?: Progress, problem?: string }
 /** Undefined when it does not answer. */
@@ -50,6 +51,19 @@ export async function handIn(id: string, packed: string, raw: Uint8Array) {
   if (answer?.problem) throw new Error(translate(answer.problem))
   return answer?.progress
 }
+
+/**
+ * Asks it to send each person of an escrow their link.
+ * @returns false if it cannot: then the payer does it
+ */
+export async function sendLinks(id: string, packed: string) {
+  if (!(await ask(id, packed))?.progress) return false // it may not know this escrow yet
+  return (await ask(`${id}/links`, locale()))?.progress !== undefined
+}
+
+/** Whether it has an account in a mail service, to write to people. */
+export const canSendLinks = () => fetch(`${SERVER}/health`, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000) })
+  .then(async answer => (await answer.json()).links === true).catch(() => false)
 
 /** What it did for an escrow, if it knows it. */
 export const progressOf = async (id: string) => (await ask(id))?.progress

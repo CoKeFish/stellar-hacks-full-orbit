@@ -1,7 +1,8 @@
+import { signedIn } from './account'
 import { copyButton, formatAmount, get, message, myWallet, parseAmount, shortKey } from './dom'
 import { t, translate } from './i18n'
 import { addTestMoney, balanceOf, CURRENCIES, obstacle, sendMoney, TOKENS, type Currency } from './money'
-import { createWallet, findWallet, hasPasskeys, passkeyWallet } from './passkey'
+import { createWallet, findWallet, hasPasskeys, passkeyWallet, signOut } from './passkey'
 import { isAddress } from './stellar'
 
 // The wallet that a fingerprint or a face opens: getting one, and its page.
@@ -49,6 +50,9 @@ export async function openWallet(): Promise<[title: string, intro: string]> {
       get(`#balance-${name}`).textContent = `${formatAmount(await balanceOf(address, TOKENS[name]))} ${name}`
     }))
   }
+  if (!address) return [t('Sign in'), t('It is optional. Your wallet, your escrows and your people, on all your devices.')]
+  get('#account-note').textContent = signedIn() ? t('Your escrows are saved, encrypted. On another device, sign in with the same passkey.') : t('Your escrows are only in this browser.')
+  get('#sign-out').hidden = !signedIn()
   return [t('My wallet'), t('Only your fingerprint or face opens it.')]
 }
 
@@ -58,6 +62,13 @@ for (const way of ['create', 'find'] as const) {
   })
 }
 copyButton(get<HTMLButtonElement>('#copy-address'), () => myWallet()!)
+get('#sign-out').addEventListener('click', async ({ currentTarget }) => {
+  const button = currentTarget as HTMLButtonElement
+  button.disabled = true
+  if (await signOut()) location.hash = '#/'
+  else status.textContent = t('Your escrows could not be saved now, so you are still signed in. Try again.')
+  button.disabled = false
+})
 
 get('#add-money').addEventListener('click', async ({ currentTarget }) => {
   const button = currentTarget as HTMLButtonElement

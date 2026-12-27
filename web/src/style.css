@@ -252,14 +252,13 @@ footer { min-height: 78px; color: var(--body); font-size: .94rem; font-weight: 5
   text-overflow: ellipsis;
 }
 .order select { cursor: pointer; }
-.cell + .cells { border-top: 1px solid var(--rule); }
+:is(.cell, #milestones) + .cells { border-top: 1px solid var(--rule); }
 .order :is(input, select):focus { outline: none; }
 .order input::placeholder { color: var(--muted); }
 .cell:hover { background: #f5f9fe; }
 .cell:focus-within { background: #eef5ff; box-shadow: inset 0 0 0 2.5px var(--blue); }
 .cell:has([aria-invalid='true']) { background: #fdf2ef; box-shadow: inset 0 0 0 2px var(--red); }
 /* Each milestone is a line of the form. The subject has its own, when somebody wants to see it. */
-#milestones { border-top: 1px solid var(--rule); }
 #milestones .row { display: grid; grid-template-columns: 58px 1fr 1fr 46px; padding: 0; gap: 0; }
 #milestones .row + .row { border-top: 1.5px solid var(--print); }
 #milestones .place { width: 34px; height: 40px; margin: auto; font-size: 1.15rem; }
@@ -286,6 +285,13 @@ footer { min-height: 78px; color: var(--body); font-size: .94rem; font-weight: 5
 .answer > * { margin: 0 !important; }
 #edit-subjects { margin-top: 6px; }
 #deposit-form .buttons { align-items: center; gap: 4px 22px; margin-top: 22px; }
+#stages .now { padding-top: 14px; }
+#stages [data-state='done'] > .then { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin-top: 2px; }
+/* People from other deposits: a tap answers the question */
+.known { display: flex; flex-wrap: wrap; gap: 8px; }
+.known:not(:empty) { margin-bottom: 12px; }
+.person { min-height: 44px; padding: 8px 16px; border-radius: 22px; color: var(--blue); background: var(--tint); font-weight: 600; overflow-wrap: anywhere; text-align: left; }
+.person:hover { box-shadow: inset 0 0 0 1.5px var(--blue); }
 .choice { display: flex; gap: 10px; margin-bottom: 12px; }
 .choice label { position: relative; flex: 1; cursor: pointer; }
 .choice input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -297,16 +303,7 @@ footer { min-height: 78px; color: var(--body); font-size: .94rem; font-weight: 5
 .agreement { margin-top: 18px; font: 500 1.3rem/1.34 var(--display); text-wrap: pretty; overflow-wrap: anywhere; }
 .agreement.narrow { display: none; margin: 0 0 16px; }
 
-/* Where someone is: the parts of the form, and the steps of an escrow */
-.progress { display: flex; gap: 8px; margin-bottom: 30px; }
-.progress li { flex: 1; border-top: 4px solid var(--line); }
-.progress button { width: 100%; padding: 7px 0; color: var(--muted); font-size: .97rem; font-weight: 600; text-align: left; }
-.progress button:disabled { cursor: default; }
-.progress [data-state='done'] { border-color: var(--green); }
-.progress [data-state='done'] button { color: var(--green); }
-.progress [data-state='done'] button:hover { text-decoration: underline; }
-.progress [data-state='current'] { border-color: var(--blue); }
-.progress [data-state='current'] button { color: var(--ink); }
+/* Where someone is: the questions of the form, and the steps of an escrow */
 .path { counter-reset: step; }
 .path > li { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 16px; padding-bottom: 20px; counter-increment: step; }
 .path > li:last-child { padding-bottom: 0; }
@@ -771,7 +768,12 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
   .facts > div { grid-template-columns: 78px 1fr; }
   .cells { grid-template-columns: 1fr; }
   .cell + .cell { border-left: 0; border-top: 1px solid var(--rule); }
-  #milestones .row { grid-template-columns: 46px 1fr 1fr 40px; }
+  /* The form takes the whole width, also under the number of its step. */
+  #stages > li > .now { grid-column: 1 / -1; }
+  #stages > [data-state='current']::after { display: none; }
+  #milestones .row { grid-template-columns: 42px minmax(0, .75fr) minmax(0, 1.25fr) 38px; }
+  #milestones .row:only-child { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #milestones ::-webkit-calendar-picker-indicator { margin: 0; }
   #milestones .cell { padding-inline: 10px; }
   .row .error { padding: 6px 14px 10px; }
   .total { padding: 4px 14px; }

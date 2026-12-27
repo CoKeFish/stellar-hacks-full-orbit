@@ -103,7 +103,7 @@ export function walk(list: HTMLElement, done: (boolean | undefined)[]) {
  * What this browser remembers of an escrow: a title, its private details, the
  * transaction that closed each milestone, and what its payer did here.
  */
-type Remembered = {
+export type Remembered = {
   id: string, title: string, details: string, receipts: { [milestone: number]: string }
   /** It is an escrow of Trustless Work. */
   work?: boolean
@@ -113,24 +113,29 @@ type Remembered = {
   self?: boolean
   /** Its people are simulated. */
   demo?: boolean
-  /** The emails that the payer already opened. Whether they left, only their mailbox knows. */
-  sent?: Invited[]
+  /** Who wrote to the other people with their links: the mailbox of Postpaid, or the payer. */
+  told?: 'postpaid' | 'payer'
 }
-export type Invited = 'receiver' | 'approver'
 const STORE = `postpaid:escrows:${contract}`
 export const remembered = (): Remembered[] => JSON.parse(localStorage.getItem(STORE) ?? '[]')
 export function remember(entry: Remembered) {
   forget(entry.id)
   localStorage.setItem(STORE, JSON.stringify([entry, ...remembered()].slice(0, 50)))
 }
-export function rememberSent(id: string, to: Invited) {
-  const list = remembered()
-  const entry = list.find(entry => entry.id === id)
-  if (!entry?.mine) return
-  entry.sent = [...new Set([...entry.sent ?? [], to])]
-  localStorage.setItem(STORE, JSON.stringify(list))
+export function rememberTold(id: string, told: Remembered['told']) {
+  localStorage.setItem(STORE, JSON.stringify(remembered().map(entry => entry.id === id ? { ...entry, told } : entry)))
+}
+/** Adds what another device remembers. */
+export function merge(others: Remembered[]) {
+  const mine = remembered()
+  const known = mine.map(entry => {
+    const other = others.find(({ id }) => id === entry.id)
+    return other ? { ...other, ...entry, receipts: { ...other.receipts, ...entry.receipts } } : entry
+  })
+  localStorage.setItem(STORE, JSON.stringify([...known, ...others.filter(({ id }) => !mine.some(entry => entry.id === id))].slice(0, 50)))
 }
 export const forget = (id: string) => localStorage.setItem(STORE, JSON.stringify(remembered().filter(other => other.id !== id)))
+export const forgetAll = () => localStorage.removeItem(STORE)
 
 /** The page of the payer. The other two are the links that the payer sends. */
 export const depositLink = (id: string, details: string) => `#/deposit/${id}/${details}`
@@ -147,5 +152,11 @@ const WALLET = 'postpaid:passkey-wallet'
 export const myWallet = () => localStorage.getItem(WALLET) ?? undefined
 export function rememberWallet(address: string) {
   localStorage.setItem(WALLET, address)
-  get('#wallet-link').hidden = false
+  showWalletLink()
 }
+export function forgetWallet() {
+  localStorage.removeItem(WALLET)
+  showWalletLink()
+}
+/** The same door for whoever has a wallet and for whoever does not. */
+export const showWalletLink = () => { get('#wallet-link span').textContent = myWallet() ? t('My wallet') : t('Sign in') }

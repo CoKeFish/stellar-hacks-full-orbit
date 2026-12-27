@@ -1,5 +1,5 @@
 import { contract, explorer, samples } from './claims'
-import { approvalLink, depositLink, escrowLink, get, myWallet, remembered, workLink } from './dom'
+import { approvalLink, depositLink, escrowLink, get, remembered, showWalletLink, workLink } from './dom'
 import { openExample, showSubject } from './example'
 import { locale, localize, switchLanguage, t } from './i18n'
 import { renameButtons } from './scenes'
@@ -73,10 +73,10 @@ async function open(view: string, argument = '', details = ''): Promise<[section
     return ['detail', [t('Paid example'), t('A made-up email that already released money on testnet.'), true]]
   }
   openHome()
+  // Another device may have saved more.
+  import('./account').then(async ({ signedIn, sync }) => { if (signedIn() && await sync()) openHome() })
   return ['home', ['', '']]
 }
-
-get('#wallet-link').hidden = !myWallet()
 
 const title = get('#title')
 let visit = 0
@@ -116,6 +116,7 @@ async function route(event?: Event) {
 
 function showLanguage() {
   renameButtons()
+  showWalletLink()
   document.documentElement.lang = locale()
   const button = get<HTMLButtonElement>('#language')
   button.lang = locale() === 'es' ? 'en' : 'es'

@@ -1,8 +1,9 @@
 import { showCompose } from './compose'
 import { newCode, pack, signerOf, unpack } from './details'
-import { approvalLink, copyButton, get, message, myWallet, remember, remembered, shortKey, showAddress, walk, workLink } from './dom'
+import { sync } from './account'
+import { approvalLink, copyButton, get, message, myWallet, remember, remembered, rememberTold, shortKey, showAddress, walk, workLink } from './dom'
 import { localize, t, translate } from './i18n'
-import { approvalDraft } from './mailbox'
+import { approvalDraft, sendLinks } from './mailbox'
 import { fits } from './match'
 import { passkeyWallet } from './passkey'
 import { findApprover } from './people'
@@ -29,12 +30,14 @@ function show() {
   const { id = '', record } = current ?? {}
   const { work, escrow } = record ?? {}
   const set = !!escrow?.approver.length
-  walk(get('#work-steps'), [!!work?.named, set, false])
+  const told = set && remembered().find(entry => entry.id === id)?.told === 'postpaid'
+  walk(get('#work-steps'), [!!work?.named, set, told])
   get('#trustless .who').hidden = !record
   get('#trustless').classList.toggle('single', !record)
   if (!record || !work || !escrow) return
 
   const link = linkOf(id, record)
+  get('#work-told').textContent = told && link ? t('Postpaid wrote to {people}.', { people: link.details.approver.email }) : ''
   get('#work-amount').textContent = money(escrow.milestones.reduce((sum, { amount }) => sum + amount, 0n), escrow)
   get('#work-balance').textContent = work.balance ? t('{amount} in escrow', { amount: money(work.balance, escrow) }) : t('Without a deposit')
   get('#work-admin').textContent = shortKey(escrow.payer)
@@ -117,7 +120,12 @@ get('#name-approver').addEventListener('submit', async event => {
   if (current !== page) return
   // The answer can get lost after Stellar accepted it.
   if (kept) page.record = await getWork(id).catch(() => undefined) ?? page.record
-  if (page.record.escrow.approver.length) result.hidden = true
+  if (page.record.escrow.approver.length) {
+    result.hidden = true
+    sync()
+    if (await sendLinks(id, linkOf(id, page.record)?.packed ?? '')) rememberTold(id, 'postpaid')
+    if (current !== page) return
+  }
   show()
 })
 copyButton(get<HTMLButtonElement>('#copy-work'), () => new URL(approvalLink(current!.id, linkOf(current!.id, current!.record)!.packed), location.href).href)
