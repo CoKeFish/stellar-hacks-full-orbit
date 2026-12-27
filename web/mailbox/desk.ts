@@ -8,7 +8,7 @@ import flightEmail from '../../circuits/fixtures/flight.eml?raw'
 import { encodeProof } from '../../circuits/lib/proof.ts'
 import { unpack } from '../src/details'
 import { circuitInput, isSimulated, nullifierOf, readEmail, type SignedEmail } from '../src/mail'
-import { concerns, fits, keysIn, purposeOf, reasonOf, signersOf } from '../src/match'
+import { aboutOf, concerns, fits, keysIn, purposeOf, reasonOf, signersOf } from '../src/match'
 import { say } from '../src/words'
 import { checkEmail, claimantSignal, Failure, failureOf, NETWORK, sendEmail, Status, type EncodedProof, type Wallet } from '../src/stellar'
 import { approveWork, isWork, readEscrow } from '../src/trustless'
@@ -155,8 +155,23 @@ export async function receive(raw: Uint8Array) {
     throw new Error('No escrow of Postpaid waits for this email. Send it from the address that the payer wrote, and do not change its subject.')
   }
   const answers = await Promise.allSettled(matches.map(entry => accept(entry, email, raw)))
+  // Its sender gets the reason from their mail service, and whoever looks at the page sees it there.
+  for (const [index, answer] of answers.entries()) {
+    if (answer.status === 'rejected' && answer.reason instanceof Refused) reject(matches[index], email, answer.reason.message)
+  }
   const refused = answers.filter(answer => answer.status === 'rejected')
-  if (refused.length === answers.length) throw refused[0].reason
+  // Their mail service sends it again, and the escrows that already took it do not mind.
+  const later = refused.find(({ reason }) => reason instanceof TryLater)
+  if (later || refused.length === answers.length) throw (later ?? refused[0]).reason
+}
+
+function reject(entry: Entry, email: SignedEmail, problem: string) {
+  const about = aboutOf(email, unpack(entry.packed!)!)
+  log(entry, about, `refused: ${problem}`)
+  // An email that came before may have done it already.
+  if ((entry.progress[about]?.state ?? 'failed') !== 'failed') return
+  entry.progress[about] = { state: 'failed', problem }
+  save(entry)
 }
 
 /** An email for one escrow. Fails with the reason if it cannot do anything there. */

@@ -4,6 +4,7 @@ import { StrKey } from '@stellar/stellar-sdk/base'
 import { readFileSync } from 'node:fs'
 import { createTransport } from 'nodemailer'
 import { SMTPServer } from 'smtp-server'
+import { signEmail } from '../../circuits/lib/email.ts'
 import { samples } from '../samples'
 import { pack, unpack } from '../src/details'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
@@ -511,14 +512,26 @@ test('the mail server takes the emails of an escrow and refuses the rest with th
   const server = createTransport({ host, port: Number(port), requireTLS: true, tls: { rejectUnauthorized: false } })
   const send = (raw: Buffer, to = `pay@${host}`) => server.sendMail({ envelope: { from: 'dana@studio.example', to }, raw })
     .then(({ response }) => response, (reason: { response: string }) => reason.response)
-  await deposit(page, 'Approved: BK5522-1', ['6'], WALLET)
+  // An email goes to every escrow that waits for it, also to the ones of a run that stopped halfway.
+  const code = `BK${Date.now()}`
+  await deposit(page, `Approved: ${code}-1`, ['6'], WALLET)
   await as(page, 'The receiver')
   await page.waitForResponse(response => response.url().includes('/escrows/') && response.ok())
   const email = readFileSync(await simulated(page))
   expect(await send(email, `someone@${host}`)).toContain('550 Only pay@')
-  expect(await send(Buffer.from(email.toString('latin1').replace('BK5522-1', 'BK5522-2'), 'latin1'))).toContain('was changed after it was sent')
+  expect(await send(Buffer.from(email.toString('latin1').replace(`${code}-1`, `${code}-2`), 'latin1'))).toContain('was changed after it was sent')
   expect(await send(Buffer.from(samples.flight.raw, 'latin1'))).toContain('No escrow of Postpaid waits for this email')
-  // Only the headers matter: a long message or an attachment changes nothing.
+  // The right person and the right subject, but from the day before the deposit. The page says it too.
+  const { key, published } = JSON.parse((await page.evaluate(() => localStorage.getItem('postpaid:simulated-sender')))!)
+  const early = await signEmail({
+    from: 'Dana Reyes <dana@studio.example>', to: `pay@${host}`, subject: `Approved: ${code}-1`, body: 'Too soon.',
+    date: new Date(Date.now() - 86_400_000).toUTCString().replace('GMT', '+0000'), keyName: 'demo._domainkey.studio.example',
+    key: await crypto.subtle.importKey('jwk', key, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']),
+    extra: [`X-Simulated-Sender-Key: ${published}`],
+  })
+  expect(await send(Buffer.from(early, 'latin1'))).toContain('550 This email was sent before the deposit')
+  await expect(page.locator('#escrow-result')).toContainText('This email was sent before the deposit', { timeout: 20_000 })
+  // The next one still works. Only the headers matter: a long message or an attachment changes nothing.
   expect(await send(Buffer.concat([email, Buffer.alloc(2e6, 'a line of an attachment\r\n')]))).toContain('250')
   await expect(page.locator('#escrow-result')).toContainText('6 USDC sent', { timeout: 120_000 })
 })

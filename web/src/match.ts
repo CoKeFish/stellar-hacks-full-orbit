@@ -1,5 +1,5 @@
 import { signerOf, subjectHash, type Details, type Person } from './details'
-import { decodeWords, domainOf, keyHash, publishedKeys, WALLET_SUBJECT, walletIn, type SignedEmail } from './mail'
+import { decodeWords, keyHash, publishedKeys, walletIn, type SignedEmail } from './mail'
 import { obstacle } from './money'
 import { subjectsOf, type Work } from './trustless'
 import { Failure, isAddress, Status, type Action, type Record } from './stellar'
@@ -33,6 +33,10 @@ export function concerns(email: SignedEmail, details: Details) {
     : details.approver.email === from && details.subjects.includes(email.subject)
 }
 
+/** What it is about there: the wallet, or one of the milestones. */
+export const aboutOf = (email: SignedEmail, details: Details) =>
+  walletNamed(email, details) !== undefined ? 'wallet' : String(details.subjects.indexOf(email.subject))
+
 /** Then nobody can release it: the resolver of the escrow divides the money. */
 export const isDisputed = ({ milestones }: Work, milestone: number) => {
   const { is_disputed, resolved } = milestones[milestone].dispute
@@ -62,11 +66,11 @@ export async function purposeOf(email: SignedEmail, details: Details, record: Re
   const signer = signerOf(email.sender, keyHash(email.modulus), code)
   const signers = signersOf(record)
   if (!(named === undefined ? signers.approver : signers.receiver).includes(signer)) {
-    throw new Error(say('{domain} signed it with a different key than the ones in this escrow. Ask the payer for a new one.', { domain: domainOf(email.keyName) ?? '' }))
+    throw new Error(say('Its mail service signed it with a different key than the ones in this escrow. Ask the payer for a new one.'))
   }
   if (named !== undefined) {
     // The email decides, not the page: whoever has it can finish this for its owner.
-    if (!isAddress(named)) throw new Error(say('Its subject is “{actual}”. It has to be exactly the one that the page wrote.', { actual: WALLET_SUBJECT + named }))
+    if (!isAddress(named)) throw new Error(say('Its subject has to be exactly the one that the page wrote.'))
     const problem = await obstacle(named, record.escrow.token)
     if (problem) throw new Error(problem)
     return { action: { wallet: named }, signer, claimant: named }
