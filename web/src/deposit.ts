@@ -4,13 +4,16 @@ import { showFileHelp } from './files'
 import { localize, t, translate } from './i18n'
 import { decodeWords, domainOf, isSimulated, keyHash, MAX_SUBJECT, readEmail, signsForItself, SIMULATED, type SignedEmail } from './mail'
 import { hasPasskeys, passkeyWallet } from './passkey'
+import { addTestMoney, balanceOf, stock, testWallet, TOKENS, type Currency } from './money'
 import { approverNote, findApprover, findReceiver, receiverNote, type Mailbox } from './people'
-import { balanceOf, depositEscrow, getEscrow, MAX_MILESTONES, testWallet, varial, type Wallet } from './stellar'
+import { money } from './record'
+import { depositEscrow, getEscrow, MAX_MILESTONES, varial, type Wallet } from './stellar'
 import { getWallet } from './wallet'
 
 // The payer's form, one question at a time: who, how much and until when, and
 // one signature.
 const name = get<HTMLInputElement>('#name')
+const currency = get<HTMLSelectElement>('#currency')
 const list = get('#milestones')
 const deposit = get<HTMLButtonElement>('#deposit')
 const stages = [...document.querySelectorAll<HTMLElement>('[data-stage]')]
@@ -29,6 +32,8 @@ let given: { field: HTMLInputElement, subject: string } | undefined
 /** The subject that the app wrote, until the payer writes another. */
 let proposed = ''
 let edited = false
+/** Gets test money for the wallet that did not have enough. */
+let topUp: (() => Promise<unknown>) | undefined
 
 /** A field that names a person, and who that is once it is known. */
 function personField<Found>(id: string, searching: () => string, find: (text: string) => Promise<Found>, describe: (found: Found) => Promise<[state: string, text: string]>) {
@@ -77,7 +82,7 @@ function personField<Found>(id: string, searching: () => string, find: (text: st
   })
   input.addEventListener('change', lookUp)
   return {
-    input, error, lookUp, clear,
+    input, note, error, lookUp, clear,
     set(text: string) {
       input.value = text
       clear()
@@ -88,7 +93,7 @@ function personField<Found>(id: string, searching: () => string, find: (text: st
   }
 }
 const approver = personField('#approver', () => t('Looking for the key of their mail service…'), findApprover, async found => approverNote(found))
-const receiver = personField('#receiver', () => t('Checking who that is…'), findReceiver, found => receiverNote(found, shortKey))
+const receiver = personField('#receiver', () => t('Checking who that is…'), findReceiver, found => receiverNote(found, token(), shortKey))
 const addressOf = (person: string) => person.match(/<(.+)>/)![1]
 
 /** Who approves, from the address or from the sample. */
@@ -109,6 +114,9 @@ const DAYS_TO_CLAIM = 7
 /** The last second of the chosen day, where the payer is. */
 const emailBy = ({ due }: Row) => due.value ? Math.floor(new Date(`${due.value}T23:59:59`).getTime() / 1000) : 0
 const refundFrom = (row: Row) => emailBy(row) + DAYS_TO_CLAIM * 86400
+const token = () => TOKENS[currency.value as Currency]
+/** An amount of the chosen currency, with its name. */
+const priced = (amount: bigint) => money(amount, { token: token() })
 const total = () => rows().reduce((sum, { amount }) => sum + parseAmount(amount.value), 0n)
 
 /** A day for a date field, counted from today or from another day. */
@@ -182,6 +190,7 @@ function start() {
   name.value = demo ? t('Bakery website') : ''
   approver.set(demo ? addressOf(SIMULATED.approver) : '')
   receiver.set(demo ? addressOf(SIMULATED.receiver) : '')
+  currency.value = 'USDC'
   if (demo) rows()[0].amount.value = '100'
   edited = demo === true
   go(0)
@@ -284,12 +293,12 @@ function summary() {
   const blank = '____'
   const found = receiver.found()
   const values = {
-    approver: approves()?.email ?? blank, amount: total() ? formatAmount(total()) : blank,
+    approver: approves()?.email ?? blank, amount: total() ? priced(total()) : blank,
     receiver: !found ? blank : 'email' in found ? found.email : shortKey(found.wallet),
   }
-  if (all.length > 1) return t('Each email from {approver} releases its milestone to {receiver}, {amount} XLM in all. What nobody collects is refunded to you from a week after its date.', values)
+  if (all.length > 1) return t('Each email from {approver} releases its milestone to {receiver}, {amount} in all. What nobody collects is refunded to you from a week after its date.', values)
   const [row] = all
-  return t('If {approver} sends “{subject}” by the end of {date}, {amount} XLM go to {receiver}. If not, you can get a refund from {refund}.', {
+  return t('If {approver} sends “{subject}” by the end of {date}, {amount} go to {receiver}. If not, you can get a refund from {refund}.', {
     ...values, subject: row.subject.value.trim() || blank,
     date: emailBy(row) ? formatDate(emailBy(row)) : blank, refund: emailBy(row) ? formatDate(refundFrom(row)) : blank,
   })
@@ -310,10 +319,17 @@ function update() {
     all[0]?.subject.readOnly && t('The first subject has accents or symbols, so the escrow needs exactly that one.'),
     vague && t('Better with a reference that only this job has, such as an invoice number. Any email from this person with the same subject can release the money.'),
   ].filter(Boolean).join(' ')
-  get('#total').textContent = `${formatAmount(total())} XLM`
+  get('#total').textContent = priced(total())
+  for (const label of list.querySelectorAll('.currency')) label.textContent = currency.value
+  get('#review-note').textContent = receiver.note.dataset.state === 'warning' ? receiver.note.textContent : ''
   for (const agreement of document.querySelectorAll('.agreement')) agreement.textContent = summary()
   if (!deposit.disabled) showAction()
 }
+// Whether a wallet can take the money depends on which one it is.
+currency.addEventListener('change', () => {
+  receiver.clear()
+  receiver.lookUp()
+})
 get('#deposit-form').addEventListener('input', () => {
   edited = true
   result.hidden = true
@@ -362,12 +378,13 @@ function showAction() {
   const review = stage === REVIEW
   get('#deposit span').textContent = !review ? t('Continue')
     : way() === 'create' ? t('Create my wallet') : way() === 'varial' ? t('Pay with Varial')
-      : t('Deposit {amount} XLM', { amount: formatAmount(total()) })
+      : t('Deposit {amount}', { amount: priced(total()) })
   get('#find-passkey').hidden = !review || way() !== 'create'
   get('#use-varial').hidden = !review || way() === 'test' || way() === 'varial'
 }
 /** Says where the money comes from. */
 async function describeWallet() {
+  offerMoney()
   if (stage !== REVIEW) return
   const address = myWallet()
   walletStatus.textContent = {
@@ -377,9 +394,31 @@ async function describeWallet() {
     varial: () => t('This browser cannot use fingerprints or faces.'),
   }[way()]()
   if (way() !== 'passkey') return
-  const balance = await balanceOf(address!).catch(() => undefined)
-  if (balance !== undefined) walletStatus.textContent = t('From your wallet {wallet}, which has {amount} XLM.', { wallet: shortKey(address!), amount: formatAmount(balance) })
+  const paying = token()
+  const balance = await balanceOf(address!, paying).catch(() => undefined)
+  if (balance === undefined || paying !== token() || stage !== REVIEW) return
+  walletStatus.textContent = t('From your wallet {wallet}, which has {amount}.', { wallet: shortKey(address!), amount: priced(balance) })
+  offerMoney(balance < total() ? () => addTestMoney(address!, currency.value as Currency) : undefined)
 }
+function offerMoney(way?: typeof topUp) {
+  topUp = way
+  get('#top-up').hidden = !way
+}
+get('#top-up').addEventListener('click', async ({ currentTarget }) => {
+  const button = currentTarget as HTMLButtonElement
+  button.disabled = true
+  result.hidden = true
+  walletStatus.textContent = t('Getting test money…')
+  try {
+    await topUp!()
+    offerMoney()
+    walletStatus.textContent = t('The test money arrived.')
+    if (way() === 'passkey') await describeWallet()
+  } catch {
+    walletStatus.textContent = t('There was no test {currency} to get now. Try again, or use another currency.', { currency: currency.value })
+  }
+  button.disabled = false
+})
 
 get('#deposit-form').addEventListener('submit', async event => {
   event.preventDefault()
@@ -395,12 +434,12 @@ get('#deposit-form').addEventListener('submit', async event => {
     return
   }
   switch (way()) {
-    case 'test': return pay(testWallet, t('Depositing…'))
+    case 'test': return pay(() => testWallet(currency.value as Currency, total()), t('Depositing…'))
     case 'passkey': return pay(passkeyWallet, t('Confirm with your fingerprint or face…'))
     case 'varial': return pay(varial, t('Confirm in Varial…'))
   }
   // The device only asks for a fingerprint right after a tap, so paying is another one.
-  if (await getWallet(deposit, walletStatus, 'create', true)) {
+  if (await getWallet(deposit, walletStatus, 'create', currency.value as Currency)) {
     showAction()
     describeWallet()
   }
@@ -425,15 +464,17 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
   }
   const packed = pack(details)
   let id = ''
+  let wallet: Wallet | undefined
   const finish = () => {
     location.hash = depositLink(id, packed)
     start()
   }
   try {
     busy(t('Opening the wallet…'))
-    const wallet = await connect()
+    wallet = await connect()
     busy(waiting)
     await depositEscrow({
+      token: token(),
       receiver: 'email' in to ? { tag: 'Email', values: [signersOf(to)] } : { tag: 'Wallet', values: [to.wallet] },
       approver: signersOf(from),
       milestones: rows().map((row, index) => ({
@@ -442,22 +483,27 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     }, wallet, accepted => {
       // Before the money moves: only this browser has the code that the receiver needs.
       id = accepted
-      remember({ id, title: `${details.name}, ${formatAmount(total())} XLM`, details: packed, receipts: {}, mine: true, demo, self: chosen('me').checked })
+      remember({ id, title: `${details.name}, ${priced(total())}`, details: packed, receipts: {}, mine: true, demo, self: chosen('me').checked })
     })
     finish()
   } catch (reason) {
     const text = String(reason)
-    // The payer said no in Varial, or did not put the finger.
+    // The payer said no in Varial, or did not put the finger. Without test money it did not even start.
     const canceled = /NotAllowedError|ceremony|not allowed/i.test(text)
-    const refused = canceled || reason instanceof Error && /^Varial/.test(reason.message)
+    const refused = canceled || reason instanceof Error && /^(Varial|There was no test)/.test(reason.message)
     if (id && refused) forget(id)
     // The answer can get lost after the money moved.
     if (id && !refused && await getEscrow(id).catch(() => undefined)) finish()
-    else message(result, 'warning', t('The deposit was not made'),
-      /balance|#10\)/i.test(text) ? t('The wallet does not have enough XLM. Lower the amount and try again.')
-        : canceled ? t('It was not confirmed. No money moved. Try again.')
-          : refused ? translate((reason as Error).message)
-            : t('Stellar Testnet did not accept it. No money moved. Try again.'))
+    else {
+      // How the contract of a token says that there is not enough of it, or none at all.
+      const poor = /balance|trustline|#1[03]\)/i.test(text)
+      if (poor && wallet && !wallet.contract && currency.value !== 'XLM') offerMoney(() => stock(wallet!, currency.value as Currency, total()))
+      message(result, 'warning', t('The deposit was not made'),
+        poor ? t('The wallet does not have enough {currency}. Lower the amount and try again.', { currency: currency.value })
+          : canceled ? t('It was not confirmed. No money moved. Try again.')
+            : refused ? translate((reason as Error).message)
+              : t('Stellar Testnet did not accept it. No money moved. Try again.'))
+    }
   }
   busy()
 }

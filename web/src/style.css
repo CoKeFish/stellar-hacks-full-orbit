@@ -236,11 +236,12 @@ footer { min-height: 78px; color: var(--body); font-size: .94rem; font-weight: 5
 /* The money order: one printed form with joined cells */
 .order { border: 1.5px solid var(--print); border-radius: 6px; background: #fff; overflow: clip; }
 .cells { display: grid; grid-template-columns: .72fr 1fr; }
+.cells.wide { grid-template-columns: 1fr 124px; }
 .cell { position: relative; display: block; padding: 9px 14px 8px; }
 .cell + .cell { border-left: 1px solid var(--rule); }
 .cell > span { color: var(--print); font-size: .88rem; font-weight: 600; }
 .cell > span { display: block; }
-.order input {
+.order :is(input, select) {
   width: 100%;
   min-height: 30px;
   padding: 0;
@@ -250,7 +251,9 @@ footer { min-height: 78px; color: var(--body); font-size: .94rem; font-weight: 5
   font: 400 1.06rem/1.4 var(--type);
   text-overflow: ellipsis;
 }
-.order input:focus { outline: none; }
+.order select { cursor: pointer; }
+.cell + .cells { border-top: 1px solid var(--rule); }
+.order :is(input, select):focus { outline: none; }
 .order input::placeholder { color: var(--muted); }
 .cell:hover { background: #f5f9fe; }
 .cell:focus-within { background: #eef5ff; box-shadow: inset 0 0 0 2.5px var(--blue); }
@@ -471,7 +474,10 @@ progress { display: none; grid-column: 2; width: 100%; height: 7px; margin-top: 
 time { white-space: nowrap; }
 
 /* The wallet that a passkey opens, and the page of the approver */
+.terms a { color: var(--blue); font-weight: 600; text-decoration: underline; }
 #my-wallet .buttons { margin-top: 22px; }
+#work-milestones { margin-top: 20px; }
+#open-work { margin-top: 16px; }
 #new-wallet p { margin-top: 8px; color: var(--body); font-size: 1.1rem; }
 #send h2 { margin-bottom: 14px; }
 #send .primary { margin-top: 18px; }
@@ -650,7 +656,7 @@ time { white-space: nowrap; }
 .inbox b { flex: none; color: var(--green); font-weight: 600; }
 .band .lead { margin-top: 14px; }
 .terms { padding: 0 var(--side) 76px; }
-.terms dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; padding-top: 34px; border-top: 1px dashed var(--line); }
+.terms dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; padding-top: 34px; border-top: 1px dashed var(--line); }
 .terms dt { font: 600 1.62rem/1.15 var(--display); }
 .terms dd { margin-top: 4px; color: var(--body); }
 .recent { padding: 34px var(--side) 0; }

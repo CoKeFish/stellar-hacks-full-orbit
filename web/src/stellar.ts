@@ -1,11 +1,10 @@
 import { Address, Keypair, Networks, Operation, StrKey, xdr } from '@stellar/stellar-sdk/base'
-import { AssembledTransaction, Client, type ClientOptions } from '@stellar/stellar-sdk/contract'
+import { AssembledTransaction, Client, type SignTransaction } from '@stellar/stellar-sdk/contract'
 import { Server, type Api } from '@stellar/stellar-sdk/rpc'
-import deployment from '../../deployments/testnet.json'
+import deployment from '../../deployments/testnet.json' with { type: 'json' }
+import type { Work } from './trustless'
 
 export const NETWORK = { rpcUrl: 'https://soroban-testnet.stellar.org', networkPassphrase: Networks.TESTNET }
-/** The contract that wraps XLM on testnet. */
-export const XLM = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC'
 
 export type Milestone = {
   amount: bigint
@@ -27,21 +26,21 @@ export const MAX_MILESTONES = 20
 export const enum Status { Open, Paid, Refunded }
 export type Outcome = { status: Status, at: bigint }
 /** The wallet is missing while a receiver who goes by email has not named one. */
-export type Record = { escrow: Escrow, created_at: bigint, wallet?: string, named_at: bigint, outcomes: Outcome[] }
-type Email = { signer: bigint, nullifier: bigint, date: Uint8Array, proof: { a: Uint8Array, b: Uint8Array, c: Uint8Array } }
+export type Record = {
+  escrow: Escrow, created_at: bigint, wallet?: string, named_at: bigint, outcomes: Outcome[]
+  /** Only for an escrow of Trustless Work. */
+  work?: Work
+}
+export type Email = { signer: bigint, nullifier: bigint, date: Uint8Array, proof: { a: Uint8Array, b: Uint8Array, c: Uint8Array } }
 
-type Call<Args, Result> = (args: Args) => Promise<AssembledTransaction<Result>>
-type Fallible<T> = { unwrap(): T }
+export type Call<Args, Result> = (args: Args) => Promise<AssembledTransaction<Result>>
+export type Fallible<T> = { unwrap(): T }
 type Contract = Client & {
   deposit: Call<{ escrow: Escrow }, Fallible<Uint8Array>>
   set_wallet: Call<{ id: Uint8Array, wallet: string, email: Email }, Fallible<void>>
   release: Call<{ id: Uint8Array, milestone: number, email: Email }, Fallible<void>>
   refund: Call<{ id: Uint8Array, milestone: number }, Fallible<void>>
   get: Call<{ id: Uint8Array }, Fallible<Record>>
-}
-type Token = Client & {
-  balance: Call<{ id: string }, bigint>
-  transfer: Call<{ from: string, to: string, amount: bigint }, void>
 }
 
 /** Numbers of the contract's Error enum that the app reacts to. */
@@ -51,8 +50,9 @@ export const failureOf = (reason: unknown) => {
   return code ? Number(code) as Failure : undefined
 }
 
-export type Wallet = Pick<ClientOptions, 'signTransaction'> & {
+export type Wallet = {
   address: string
+  signTransaction: Keypair | SignTransaction
   /** Only for a wallet that is a contract, which cannot send transactions or pay for them. */
   contract?: {
     /** The account that does it. It cannot touch the money of the wallet. */
@@ -66,21 +66,21 @@ const fromHex = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], byte =>
 const toHex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
 export const isAddress = (text: string) => StrKey.isValidEd25519PublicKey(text) || StrKey.isValidContract(text)
 
-const connect = <Kind extends Client>(contractId: string, wallet?: Wallet) =>
+export const connect = <Kind extends Client>(contractId: string, wallet?: Wallet) =>
   Client.from<Kind>({ ...NETWORK, contractId, publicKey: wallet?.contract?.sender ?? wallet?.address, signTransaction: wallet?.signTransaction }) as Promise<Kind>
 const postpaid = (wallet: Wallet) => connect<Contract>(deployment.contract, wallet)
 let reader: Promise<Contract> | undefined
 const contract = () => (reader ??= connect<Contract>(deployment.contract).catch(reason => { reader = undefined; throw reason }))
 
 /** Runs a call without sending it, and fails if the network would reject it. */
-async function simulated<Result>(call: Promise<AssembledTransaction<Result>>) {
+export async function simulated<Result>(call: Promise<AssembledTransaction<Result>>) {
   const transaction = await call
   if (transaction.simulation && 'error' in transaction.simulation) throw new Error(transaction.simulation.error)
   return transaction
 }
 
 /** Sends a call and waits until the network accepts it. */
-async function send<Result>(call: Promise<AssembledTransaction<Result>>, wallet: Wallet, before?: (result: Result) => void) {
+export async function send<Result>(call: Promise<AssembledTransaction<Result>>, wallet: Wallet, before?: (result: Result) => void) {
   const transaction = await simulated(call)
   before?.(transaction.result)
   if (wallet.contract) {
@@ -103,15 +103,15 @@ export async function getEscrow(id: string): Promise<Record | undefined> {
 }
 
 /** @param before gets the id when the contract accepts the escrow, before any money moves */
-export async function depositEscrow(escrow: Omit<Escrow, 'payer' | 'token'>, wallet: Wallet, before: (id: string) => void) {
+export async function depositEscrow(escrow: Omit<Escrow, 'payer'>, wallet: Wallet, before: (id: string) => void) {
   const client = await postpaid(wallet)
-  await send(client.deposit({ escrow: { ...escrow, payer: wallet.address, token: XLM } }), wallet, id => before(toHex(id.unwrap())))
+  await send(client.deposit({ escrow: { ...escrow, payer: wallet.address } }), wallet, id => before(toHex(id.unwrap())))
 }
 
 export type EncodedProof = { a: string, b: string, c: string }
 /** What a proof says about an email in the open. */
 export type Shown = { signer: bigint, nullifier: bigint, date: string }
-const emailArg = ({ date, ...shown }: Shown, { a, b, c }: EncodedProof): Email =>
+export const emailArg = ({ date, ...shown }: Shown, { a, b, c }: EncodedProof): Email =>
   ({ ...shown, date: new TextEncoder().encode(date), proof: { a: fromHex(a), b: fromHex(b), c: fromHex(c) } })
 
 /** The contract looks at the proof last, so a valid proof of something else gets every other answer. */
@@ -140,24 +140,12 @@ export const sendEmail = async (id: string, action: Action, shown: Shown, proof:
 export const refundMilestone = async (id: string, milestone: number, wallet: Wallet) =>
   (await send((await postpaid(wallet)).refund({ id: fromHex(id), milestone }), wallet)).hash
 
-export const balanceOf = async (address: string) => (await simulated((await connect<Token>(XLM)).balance({ id: address }))).result
-export const sendXlm = async (wallet: Wallet, to: string, amount: bigint) =>
-  (await send((await connect<Token>(XLM, wallet)).transfer({ from: wallet.address, to, amount }), wallet)).hash
-
 /** Sends a call that already has its signatures. The fee account only pays for it. */
 export async function sendSigned({ func, auth }: { func: string, auth: string[] }) {
   const fees = await feeAccount()
   return send(AssembledTransaction.buildWithOp(Operation.invokeHostFunction({
     func: xdr.HostFunction.fromXdr(func, 'base64'), auth: auth.map(entry => xdr.SorobanAuthorizationEntry.fromXdr(entry, 'base64')),
   }), { ...NETWORK, contractId: deployment.contract, publicKey: fees.address, signTransaction: fees.signTransaction, method: 'deploy', parseResultXdr: () => undefined }), fees)
-}
-
-/** Can it hold money? An account has to exist first, and a contract always can. */
-export async function isAccount(address: string) {
-  if (StrKey.isValidContract(address)) return true
-  // getAccount also says "not found" when the network does not answer.
-  const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(address).xdrAccountId() }))
-  return (await new Server(NETWORK.rpcUrl).getLedgerEntries(key)).entries.length > 0
 }
 
 /** Binds a proof to an address, as claimant_signal does in the contract. */
@@ -168,7 +156,7 @@ export async function claimantSignal(address: string) {
 }
 
 /** A testnet account kept in this browser. It never holds real money. */
-async function browserAccount(store: string): Promise<Wallet> {
+export async function browserAccount(store: string): Promise<Wallet> {
   let secret = localStorage.getItem(store)
   if (!secret) {
     const created = Keypair.random()
@@ -179,9 +167,6 @@ async function browserAccount(store: string): Promise<Wallet> {
   const keypair = Keypair.fromSecret(secret)
   return { address: keypair.publicKey(), signTransaction: keypair }
 }
-/** The payer of the demo, and its receiver. */
-export const testWallet = () => browserAccount('postpaid:test-wallet')
-export const receiverWallet = () => browserAccount('postpaid:receiver-wallet')
 /** Pays the network fee of releases and refunds, so nobody needs a wallet for them. */
 export const feeAccount = () => browserAccount('postpaid:fee-account')
 

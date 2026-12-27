@@ -16,6 +16,12 @@ export const approvalEmail = ({ name, receiver }: Details, subject: string) => (
   to: MAILBOX ?? receiver?.email, cc: MAILBOX && receiver?.email, subject, body: t('I approve “{name}”.', { name }),
 })
 
+/** Asks someone for that email. Their link opens it already written. */
+export const approvalDraft = ({ name }: Details, link: string) => ({
+  subject: t('Can you approve “{name}”?', { name }),
+  body: t('When it is done, approve the payment of “{name}” here. It is only one email:', { name }) + `\n\n${link}`,
+})
+
 type Answer = { progress?: Progress, problem?: string }
 /** Undefined when it does not answer. */
 async function ask(path: string, body?: BodyInit): Promise<Answer | undefined> {

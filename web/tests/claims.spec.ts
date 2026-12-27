@@ -1,11 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { Keypair, xdr } from '@stellar/stellar-sdk/base'
 import { createSign, generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { samples } from '../samples'
 import { composeLink } from '../src/compose'
 import { newCode, pack, signerOf, subjectHash, unpack } from '../src/details'
 import { es } from '../src/es'
+import { fits } from '../src/match'
+import type { Record } from '../src/stellar'
+import { subjectsOf } from '../src/trustless'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
 
 const horizon = 'https://horizon-testnet.stellar.org/transactions/*/operations'
@@ -111,7 +115,7 @@ test('the example also shows a payer who approves', async ({ page }) => {
 
 test('the service and the demo do not mix', async ({ page }) => {
   await offline(page)
-  for (const view of ['', 'new', 'receive', 'wallet']) {
+  for (const view of ['', 'new', 'receive', 'wallet', 'trustless']) {
     await page.goto(`/#/${view}`)
     await expect(page.locator(view ? '.sheet:visible' : '#home:visible')).toHaveCount(1)
     await expect(page.locator('#demo')).toBeHidden()
@@ -131,7 +135,7 @@ test('the service and the demo do not mix', async ({ page }) => {
     await page.locator('#deposit').click()
     await expect(page.locator(step)).toBeVisible()
   }
-  await expect(page.locator('#deposit')).toHaveText('Deposit 100 XLM')
+  await expect(page.locator('#deposit')).toHaveText('Deposit 100 USDC')
   await expect(page.locator('#wallets-status')).toHaveText('The demo pays with test money.')
   await expect(page.locator('#use-varial')).toBeHidden()
   // The service starts empty.
@@ -254,11 +258,16 @@ test('a payer answers one question at a time, learns what is missing, then what 
   await next.click()
   await expect(step).toHaveText('Review')
   await expect(page.locator('.agreement:visible')).toHaveText(
-    `If dana@studio.example sends “Approved: invoice 1” by the end of January 31, 2099, 12.5 XLM go to ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}. If not, you can get a refund from February 7, 2099.`)
+    `If dana@studio.example sends “Approved: invoice 1” by the end of January 31, 2099, 12.5 USDC go to ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}. If not, you can get a refund from February 7, 2099.`)
   await expect(page.locator('.error:not(:empty)')).toHaveCount(0)
   await expect(next).toHaveText('Create my wallet')
   await accessible(page)
-  // What was answered stays a tap away.
+  // What was answered stays a tap away, also the currency.
+  await page.getByRole('button', { name: 'Amount' }).click()
+  await page.locator('#currency').selectOption('XLM')
+  await expect(page.locator('#milestones .currency')).toHaveText('XLM')
+  await next.click()
+  await expect(page.locator('.agreement:visible')).toContainText('12.5 XLM go to')
   await page.getByRole('button', { name: 'People' }).click()
   await expect(page.locator('#receiver')).toHaveValue(WALLET)
 })
@@ -284,14 +293,14 @@ test('a long job is one deposit with a milestone per email', async ({ page }) =>
   await expect(page.locator('#milestones .place')).toHaveText(['1', '2', '3'])
 
   for (const [i, amount] of ['50', '100.25', '0.75'].entries()) await page.locator('[name=amount]').nth(i).fill(amount)
-  await expect(page.locator('#total')).toHaveText('151 XLM')
+  await expect(page.locator('#total')).toHaveText('151 USDC')
   await page.locator('#edit-subjects').click()
   await subjects.nth(2).fill(` ${reference.replace(' ', '  ')}1 `) // mail servers join the spaces
   await next.click()
   await expect(page.locator('#milestones .error').nth(2)).toContainText('its own subject')
   await subjects.nth(2).fill(`${reference}5`)
   await next.click()
-  await expect(page.locator('.agreement:visible')).toContainText('151 XLM in all')
+  await expect(page.locator('.agreement:visible')).toContainText('151 USDC in all')
   await page.locator('#back').click()
 
   while (await page.locator('#add').isEnabled()) await page.locator('#add').click()
@@ -412,6 +421,21 @@ test('a link carries its private details whole or not at all', () => {
   expect(unpack(packed)).toEqual(details)
   for (const damaged of [packed.slice(0, -9), 'hello', '', btoa('{"a":1}'), btoa('["a","zz",["b"],["c"]]'), btoa('["a","1",[],["c"]]')]) expect(unpack(damaged)).toBeUndefined()
 
+  // The subjects of Trustless Work are public, so its links show in another way that they are true.
+  const escrow = deployment.trustless_work.escrow
+  const work = { name: 'Website', code: 5n, subjects: subjectsOf(escrow, 2), approver: details.approver, key: 9n }
+  expect(unpack(pack(work))).toEqual(work)
+  const record = (id: string, signer: bigint) => ({
+    escrow: { payer: '', token: '', approver: [signer], receiver: { tag: 'Wallet', values: [''] }, milestones: work.subjects.map(() => ({ amount: 1n, subject: 0n, email_by: 0n, refund_from: 0n })) },
+    created_at: 0n, named_at: 0n, outcomes: [], work: { id, title: '', named: true, balance: 0n, fee: 0, milestones: [] },
+  }) satisfies Record
+  const signer = signerOf('dana@studio.example', 9n, 5n)
+  expect(fits(work, record(escrow, signer))).toBe(true)
+  expect(fits(work, record(deployment.contract, signer))).toBe(false)
+  expect(fits(work, record(escrow, signer + 1n))).toBe(false)
+  expect(fits({ ...work, approver: { ...work.approver, email: 'bob@studio.example' } }, record(escrow, signer))).toBe(false)
+  expect(fits({ ...work, key: undefined }, record(escrow, signer))).toBe(false)
+
   // The same person or subject cannot be recognized in another escrow.
   expect(signerOf('Dana@Studio.example', 7n, 1n)).toBe(signerOf('dana@studio.example', 7n, 1n))
   expect(signerOf('dana@studio.example', 7n, 1n)).not.toBe(signerOf('dana@studio.example', 7n, 2n))
@@ -437,7 +461,7 @@ test('the language changes in place and stays', async ({ page }) => {
   await page.locator('#deposit').click()
   await expect(page.locator('#milestones .error')).toContainText('mayor que cero, como 12,5')
   await page.locator('[name=amount]').fill('1000,5')
-  await expect(page.locator('#summary')).toContainText('1000,5 XLM van a')
+  await expect(page.locator('#summary')).toContainText('1000,5 USDC van a')
   await page.locator('#back').click()
   await page.locator('#sample-file').setInputFiles(eml(samples.flight.raw.replace('WR123', 'WR124')))
   await expect(page.locator('#approver-error')).toHaveText('La firma de regional-air.example no coincide. El correo se cambió después de enviarse.')
@@ -462,7 +486,7 @@ test('every text has a translation with the same values', async ({ page }) => {
         element.getAttribute('aria-label') ?? '', element.getAttribute('placeholder') ?? '',
       ]))
   }, used('../index.html'))
-  const same = /^[\d.,:…\s_]*$|^\d+ XLM$|^XLM$|^G…$|\.example$|^(Gmail|Apple Mail):$|^Stellar Testnet$/
+  const same = /^[\d.,:…\s_]*$|^\d+ USDC$|^USDC$|^XLM$|^[GC]…$|\.example$|^(Gmail|Apple Mail):$|^Stellar Testnet$/
   const errors = [...(used('../../circuits/lib/email.ts') + used('../src/mail.ts')).matchAll(/Error\((['`])(.+?)\1\)/g)]
     .map(match => match[2].replace('${MAX_SUBJECT}', '{max}').replace(/\$\{(\w+\.)?\w+\}/, '{domain}'))
   expect(errors.length).toBeGreaterThan(10)
@@ -526,6 +550,49 @@ test('a domain made to look like another one is refused', async ({ page }) => {
   await expect(page.locator('#sample-signer')).toHaveAttribute('data-state', 'warning')
 })
 
+test('a payer hears before the deposit that a wallet does not accept USDC', async ({ page }) => {
+  // Stellar only has the account, without a line for that asset.
+  const accountId = Keypair.fromPublicKey(WALLET).xdrAccountId()
+  const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId })).toXDR('base64')
+  const entry = xdr.LedgerEntryData.account(new xdr.AccountEntry({
+    accountId, balance: 1n, seqNum: 1n, numSubEntries: 0, inflationDest: null, flags: 0, homeDomain: '', thresholds: new Uint8Array(4), signers: [], ext: xdr.AccountEntryExt.v0(),
+  })).toXDR('base64')
+  await page.route(/soroban-testnet/, route => {
+    const { id, method } = route.request().postDataJSON()
+    return method === 'getLedgerEntries' ? route.fulfill({ json: { jsonrpc: '2.0', id, result: { latestLedger: 1, entries: [{ key, xdr: entry, lastModifiedLedgerSeq: 1 }] } } }) : route.abort()
+  })
+  await page.goto('/#/new')
+  await page.locator('#receiver').fill(WALLET)
+  await expect(page.locator('#receiver-note')).toContainText('does not accept USDC yet')
+  await page.locator('#approver').fill('dana@studio.example')
+  await page.locator('#deposit').click()
+  await page.locator('[name=amount]').fill('1')
+  await page.locator('#deposit').click()
+  await expect(page.locator('#review-note')).toContainText('does not accept USDC yet')
+  await accessible(page)
+  // XLM needs nothing.
+  await page.getByRole('button', { name: 'Amount' }).click()
+  await page.locator('#currency').selectOption('XLM')
+  await page.locator('#deposit').click()
+  await expect(page.locator('.agreement:visible')).toContainText('1 XLM go to')
+  await expect(page.locator('#review-note')).toBeEmpty()
+})
+
+test('someone who uses Trustless Work learns what their escrow needs', async ({ page }) => {
+  await offline(page)
+  await page.goto('/')
+  await page.getByRole('link', { name: 'See how' }).click()
+  await expect(page.locator('#work-steps [aria-current=step] > h2')).toHaveText('Name Postpaid in your escrow')
+  await expect(page.locator('#postpaid-address')).toHaveText(deployment.trustless_work.approver)
+  await accessible(page)
+  await page.locator('#work-id').fill('hello')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.locator('#work-error')).toContainText('It starts with C')
+  await page.locator('#work-id').fill(deployment.trustless_work.escrow)
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.locator('#title')).toHaveText('No answer from Stellar')
+})
+
 test('a broken link says what to do', async ({ page }) => {
   await page.goto('/#/receive')
   await accessible(page)
@@ -547,7 +614,7 @@ test('help is keyboard accessible and layout fits narrow screens', async ({ page
   await accessible(page)
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-dialog=guide]')).toBeFocused()
-  for (const view of ['', 'new', 'demo', 'receive', 'wallet', 'example/concert']) {
+  for (const view of ['', 'new', 'demo', 'receive', 'wallet', 'trustless', 'example/concert']) {
     await page.goto(`/#/${view}`)
     await expect(page.locator(view ? '.sheet:visible' : '#home:visible')).toHaveCount(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth), view).toBe(320)

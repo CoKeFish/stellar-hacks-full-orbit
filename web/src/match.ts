@@ -1,15 +1,21 @@
 import { signerOf, subjectHash, type Details, type Person } from './details'
 import { decodeWords, domainOf, keyHash, publishedKeys, WALLET_SUBJECT, walletIn, type SignedEmail } from './mail'
-import { Failure, isAccount, isAddress, Status, type Action, type Record } from './stellar'
-import { say, shortKey } from './words'
+import { obstacle } from './money'
+import { subjectsOf, type Work } from './trustless'
+import { Failure, isAddress, Status, type Action, type Record } from './stellar'
+import { say } from './words'
 
 // What an email means for an escrow. The pages and the mailbox share it, and
 // the contract checks it again: here it only saves time and explains the reason.
 
 /** Anyone can write a link. This one is about this escrow only if its fingerprints are the same. */
-export const fits = ({ subjects, code, receiver }: Details, { escrow: { milestones, receiver: { tag } } }: Record) =>
-  subjects.length === milestones.length && (tag === 'Email') === !!receiver
-  && milestones.every(({ subject }, index) => subjectHash(subjects[index], code) === subject)
+export function fits({ subjects, code, approver, receiver, key }: Details, { escrow, work }: Record) {
+  const { milestones, receiver: { tag } } = escrow
+  if (subjects.length !== milestones.length || (tag === 'Email') !== !!receiver) return false
+  if (!work) return milestones.every(({ subject }, index) => subjectHash(subjects[index], code) === subject)
+  return key !== undefined && escrow.approver.includes(signerOf(approver.email, key, code))
+    && subjectsOf(work.id, milestones.length).every((subject, index) => subject === subjects[index])
+}
 
 export const signersOf = ({ escrow: { approver, receiver } }: Record) =>
   ({ approver, receiver: receiver.tag === 'Email' ? receiver.values[0] : [] })
@@ -27,11 +33,21 @@ export function concerns(email: SignedEmail, details: Details) {
     : details.approver.email === from && details.subjects.includes(email.subject)
 }
 
+/** Then nobody can release it: the resolver of the escrow divides the money. */
+export const isDisputed = ({ milestones }: Work, milestone: number) => {
+  const { is_disputed, resolved } = milestones[milestone].dispute
+  return is_disputed || resolved
+}
+
 export type Purpose = {
   action: Action
   signer: bigint
-  /** Who presents the proof. Missing for an approval that arrives before the receiver has a wallet. */
-  wallet?: string
+  /**
+   * The address that the proof is for: the wallet that gets paid, or the escrow
+   * of Trustless Work. Missing for an approval that arrives before the receiver
+   * has a wallet that can take the money.
+   */
+  claimant?: string
 }
 
 /** What an email does in an escrow. Fails with the reason if it does nothing. */
@@ -51,15 +67,25 @@ export async function purposeOf(email: SignedEmail, details: Details, record: Re
   if (named !== undefined) {
     // The email decides, not the page: whoever has it can finish this for its owner.
     if (!isAddress(named)) throw new Error(say('Its subject is “{actual}”. It has to be exactly the one that the page wrote.', { actual: WALLET_SUBJECT + named }))
-    if (!(await isAccount(named))) throw new Error(say('{wallet} has no account on Testnet. It needs one before it can get paid.', { wallet: shortKey(named) }))
-    return { action: { wallet: named }, signer, wallet: named }
+    const problem = await obstacle(named, record.escrow.token)
+    if (problem) throw new Error(problem)
+    return { action: { wallet: named }, signer, claimant: named }
   }
   const milestone = subjects.indexOf(email.subject)
   if (milestone < 0) {
     const waiting = subjects.filter((_, index) => record.outcomes[index].status === Status.Open).map(subject => `“${decodeWords(subject)}”`)
     throw new Error(say('Its subject is “{actual}”. The escrow waits for {subjects}.', { actual: decodeWords(email.subject), subjects: waiting.join(', ') }))
   }
-  return { action: { milestone }, signer, wallet: record.wallet }
+  const { work, escrow } = record
+  if (work) {
+    // Trustless Work has the last word, but it does not explain itself to people.
+    if (record.outcomes[milestone].status !== Status.Open) throw new Error(say('This milestone was already paid or refunded.'))
+    if (isDisputed(work, milestone)) throw new Error(say('This milestone is in dispute in Trustless Work.'))
+    if (work.balance < escrow.milestones[milestone].amount) throw new Error(say('The escrow does not have the money of this milestone yet. Try again after the deposit.'))
+  }
+  const wallet = work ? work.milestones[milestone].receiver : record.wallet
+  const ready = wallet && !(await obstacle(wallet, escrow.token))
+  return { action: { milestone }, signer, claimant: ready ? work?.id ?? wallet : undefined }
 }
 
 /** Why the contract said no, or undefined if the reason is another one. */

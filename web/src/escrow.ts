@@ -1,4 +1,4 @@
-import deployment from '../../deployments/testnet.json'
+import deployment from '../../deployments/testnet.json' with { type: 'json' }
 import { contract, explorer, samples } from './claims'
 import { showCompose } from './compose'
 import { offer } from './demo'
@@ -8,11 +8,13 @@ import { showSubject } from './example'
 import { showFileHelp } from './files'
 import { localize, t, translate } from './i18n'
 import { canSimulate, domainOf, isSimulated, nullifierOf, readEmail, signsForItself, SIMULATED, simulateEmail, WALLET_SUBJECT } from './mail'
-import { approvalEmail, follow, handIn, MAILBOX, progressOf, type Progress } from './mailbox'
+import { approvalDraft, approvalEmail, follow, handIn, MAILBOX, progressOf, type Progress } from './mailbox'
 import { keysIn, purposeOf, reasonOf, signersOf } from './match'
+import { currencyOf, obstacle, receiverWallet } from './money'
 import { proveEmail, setWorking, step, working } from './proving'
 import { collectable, findEscrow, milestonesOf, money, type Found, type State } from './record'
-import { checkEmail, failureOf, feeAccount, getEscrow, isAddress, receiverWallet, refundMilestone, sendEmail, Status, XLM, type Action } from './stellar'
+import { checkEmail, failureOf, feeAccount, getEscrow, isAddress, refundMilestone, sendEmail, Status, type Action } from './stellar'
+import { isWork } from './trustless'
 import { getWallet } from './wallet'
 
 // The pages of the payer and of the receiver of an escrow. Each one is a list
@@ -41,6 +43,8 @@ let current: Found & {
   wrote?: boolean
   /** The receiver wants another wallet than the one they confirmed. */
   changing?: boolean
+  /** Why the wallet of the receiver cannot get this money yet. */
+  blocked?: string
   /** What the mailbox of Postpaid says about the emails that it got. */
   progress?: Progress
 } | undefined
@@ -72,6 +76,7 @@ function showLedger(page: Page) {
       expired: () => t('Nobody used the email by {date}', { date: formatDate(refund_from) }),
       paid: () => t('Paid {date}', { date: formatDate(at) }),
       refunded: () => t('Refunded {date}', { date: formatDate(at) }),
+      disputed: () => t('In dispute'),
     }[state]()
     const link = row.querySelector('a')!
     link.hidden = !receipts[index]
@@ -135,12 +140,12 @@ function showShare(page: Page, amount: string, anyPaid: boolean) {
   } else {
     title.textContent = t('Send the approver their link')
     words.textContent = t('With it, approving is one email that is already written.')
-    invite('approver', approvalLink(id, packed), approver.email, approvalDraft(id, details!))
+    invite('approver', approvalLink(id, packed), approver.email, approvalDraft(details!, urlOf(approvalLink(id, packed))))
   }
 
   const arriving = Object.entries(page.progress ?? {}).filter(([about]) => about !== 'wallet').map(([, { state }]) => state)
   const now = working() === id || arriving.includes('queued') || arriving.includes('proving') ? t('Paying now. It takes less than a minute.')
-    : arriving.includes('held') ? t('The money leaves as soon as the receiver has a wallet.')
+    : arriving.includes('held') ? t('The money leaves as soon as the wallet of the receiver is ready.')
       : next && page.opened === next.index ? t('Waiting for your email. It can take a minute.') : ''
   for (const line of document.querySelectorAll<HTMLElement>('#share .waiting')) {
     line.hidden = !now
@@ -166,10 +171,6 @@ function showOwnApproval({ id, record: { escrow }, details, demo, opened }: Page
   others.hidden = !several
   others.href = approvalLink(id, pack(details!))
 }
-const approvalDraft = (id: string, details: Details) => ({
-  subject: t('Can you approve “{name}”?', { name: details.name }),
-  body: t('When it is done, approve the payment of “{name}” here. It is only one email:', { name: details.name }) + `\n\n${urlOf(approvalLink(id, pack(details)))}`,
-})
 
 /** The steps of the receiver. Whoever was named by a Stellar address only has the last one. */
 function showCollect(page: Page) {
@@ -183,7 +184,8 @@ function showCollect(page: Page) {
   get('#write').className = wrote ? 'secondary' : 'primary'
   for (const step of ['#confirm', '#claim']) showFileHelp(get(`${step} .file-help`), receiver?.email)
   showAddress(get('#claim-from'), approver.email)
-  showCompose(get<HTMLAnchorElement>('#ask-approval'), { ...approvalDraft(id, details!), to: approver.email }, receiver?.email)
+  get('#claim-note').textContent = translate(page.blocked ?? '')
+  showCompose(get<HTMLAnchorElement>('#ask-approval'), { ...approvalDraft(details!, urlOf(approvalLink(id, pack(details!)))), to: approver.email }, receiver?.email)
   if (receiver) showAddress(get('#write-from'), receiver.email)
   get('#wallet-subject').textContent = walletSubject()
   showCompose(get<HTMLAnchorElement>('#write'), { to: MAILBOX, subject: walletSubject() }, receiver?.email)
@@ -216,7 +218,7 @@ function show(page: Page): [title: string, intro: string] {
   get('#worth').textContent = money(paid + waiting + expired + refunded, escrow)
   get('#worth-of').textContent = parts.length > 1 ? parts.join(', ')
     : paid ? t('Paid') : refunded ? t('Refunded') : t('In escrow')
-  get('#escrow-token').hidden = escrow.token === XLM
+  get('#escrow-token').hidden = currencyOf(escrow.token) !== undefined
   get<HTMLAnchorElement>('#escrow-token a').href = `${explorer}/contract/${escrow.token}`
   get('#escrow-payer').parentElement!.hidden = paying
   get('#escrow-payer').textContent = shortKey(escrow.payer)
@@ -259,6 +261,7 @@ function show(page: Page): [title: string, intro: string] {
 
 /** Returns the heading of the page, or undefined if there is no such escrow. */
 export async function openEscrow(id: string, packed?: string, paying = false): Promise<[title: string, intro: string, demo: boolean] | undefined> {
+  if (isWork(id)) return undefined // its receiver goes to Trustless Work
   const found = await findEscrow(id, packed)
   if (!found) return undefined
   const { record, details } = found
@@ -268,7 +271,7 @@ export async function openEscrow(id: string, packed?: string, paying = false): P
   const entry = remembered().find(entry => entry.id === id)
   const demo = !!details?.approver.keys.some(isSimulated)
   current = {
-    ...found, paying, demo, self: !!entry?.self,
+    ...found, paying, demo, blocked: await obstacleOf(record), self: !!entry?.self,
     // In the browser of the payer, the wallet is the payer's.
     chosen: entry?.mine ? undefined : myWallet(),
     plays: { approver: await canPlay(details?.approver, signers.approver), receiver: await canPlay(details?.receiver, signers.receiver) },
@@ -285,13 +288,16 @@ export async function openEscrow(id: string, packed?: string, paying = false): P
   return [...heading, demo]
 }
 
+const obstacleOf = async ({ wallet, escrow }: Found['record']) => wallet ? obstacle(wallet, escrow.token).catch(() => undefined) : undefined
+
 /** Reads the escrow again, for someone who comes back to its page. */
 export async function renew() {
   const page = current
   if (!page || working()) return
   const record = await getEscrow(page.id).catch(() => undefined)
+  const blocked = record && await obstacleOf(record)
   if (!record || working() || current !== page) return
-  page.record = record
+  Object.assign(page, { record, blocked })
   refresh(page.id)
 }
 
@@ -305,7 +311,7 @@ async function hear(page: Page, progress: Progress) {
   if (!refresh(page.id)) return
   for (const [about, { state, transaction = '', problem }] of changed) {
     if (state === 'failed') message(result, 'warning', t('Not done yet'), translate(problem ?? ''))
-    if (state === 'held' && !page.paying) message(result, 'success', t('Approved'), t('The money leaves as soon as the receiver has a wallet.'))
+    if (state === 'held' && !page.paying) message(result, 'success', t('Approved'), t('The money leaves as soon as the wallet of the receiver is ready.'))
     if (state !== 'done') continue
     if (about === 'wallet') {
       page.chosen = undefined
@@ -398,10 +404,10 @@ async function proveHere(page: Page, raw: Uint8Array) {
     // The receiver may have changed the wallet since the page opened.
     page.record = await getEscrow(id) ?? record
     const purpose = await purposeOf(email, details!, page.record)
-    const { signer, wallet } = purpose
+    const { signer, claimant: wallet } = purpose
     action = purpose.action
     const choosing = 'wallet' in action
-    if (!wallet) throw new Error(t('The receiver has not chosen a wallet yet.'))
+    if (!wallet) throw new Error(page.record.wallet ? await obstacle(page.record.wallet, record.escrow.token) : t('The receiver has not chosen a wallet yet.'))
     get('#proof-title').textContent = 'milestone' in action ? milestonesOf(page)[action.milestone].subject : t('Choosing your wallet')
     get('#last-step').textContent = choosing ? t('Save your wallet on Stellar') : t('Get paid')
     get('#proof-note').textContent = t('Keep this page open. The email does not leave this computer.')
@@ -485,10 +491,13 @@ get('#write-address').addEventListener('click', () => {
   showByWallet(true)
   wallet.focus()
 })
-function useWallet() {
-  const address = wallet.value.trim()
-  if (isAddress(address)) return update({ chosen: address })
-  get('#wallet-error').textContent = t('Write a Stellar address. It starts with G or C.')
+async function useWallet() {
+  const [page, address] = [current!, wallet.value.trim()]
+  const problem = isAddress(address) ? await obstacle(address, page.record.escrow.token).catch((reason: Error) => reason.message)
+    : 'Write a Stellar address. It starts with G or C.'
+  if (current !== page || wallet.value.trim() !== address) return
+  if (!problem) return update({ chosen: address })
+  get('#wallet-error').textContent = translate(problem)
   wallet.focus()
 }
 get('#use-wallet').addEventListener('click', useWallet)
@@ -515,7 +524,7 @@ copyButton(get<HTMLButtonElement>('#copy-subject'), walletSubject)
 async function writeChoice() {
   const page = current!
   try {
-    page.chosen ??= (await receiverWallet()).address
+    page.chosen ??= (await receiverWallet(currencyOf(page.record.escrow.token) ?? 'XLM')).address
   } catch (reason) {
     message(result, 'warning', t('Not done yet'), t('Stellar Testnet did not answer. Try again.'))
     throw reason

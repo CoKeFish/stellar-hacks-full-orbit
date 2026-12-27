@@ -1,6 +1,7 @@
-import { t } from './i18n'
+import { t, translate } from './i18n'
 import { isSimulated, keysOf, MAX_ADDRESS, type Key } from './mail'
-import { isAccount, isAddress } from './stellar'
+import { obstacle } from './money'
+import { isAddress } from './stellar'
 
 /** An email address and the keys that sign for it today. */
 export type Mailbox = { email: string, keys: Key[] }
@@ -64,10 +65,11 @@ type Note = [state: string, text: string]
 export const approverNote = ({ email, keys }: Mailbox): Note => isSimulated(keys[0].name) ? ['', t('Simulated sender')]
   : ['success', t('Signature key of {domain} found', { domain: hostOf(email) })]
 
-export async function receiverNote(receiver: Receiver, short: (key: string) => string): Promise<Note> {
+export async function receiverNote(receiver: Receiver, token: string, short: (key: string) => string): Promise<Note> {
   if ('email' in receiver) return ['', t('They choose their wallet later, from your link.')]
   const { wallet, source } = receiver
   // The deposit does not depend on this answer.
-  if (!(await isAccount(wallet).catch(() => true))) return ['warning', t('{wallet} has no account on Testnet. It needs one before it can get paid.', { wallet: short(wallet) })]
+  const problem = await obstacle(wallet, token).catch(() => undefined)
+  if (problem) return ['warning', translate(problem)]
   return source ? ['success', t('{domain} says that this name is {wallet}.', { domain: source, wallet: short(wallet) })] : ['', '']
 }

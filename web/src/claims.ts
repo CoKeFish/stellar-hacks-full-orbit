@@ -1,6 +1,6 @@
 import type { samples as preparedSamples } from '../samples'
-import key from '../../circuits/fixtures/verifying_key.json'
-import deployment from '../../deployments/testnet.json'
+import key from '../../circuits/fixtures/verifying_key.json' with { type: 'json' }
+import deployment from '../../deployments/testnet.json' with { type: 'json' }
 
 type Samples = typeof preparedSamples
 declare const __SAMPLES__: Samples

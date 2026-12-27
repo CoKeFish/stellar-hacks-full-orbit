@@ -3,14 +3,15 @@ import { Server } from '@stellar/stellar-sdk/rpc'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import flight from '../../circuits/fixtures/flight.claim.json'
+import flight from '../../circuits/fixtures/flight.claim.json' with { type: 'json' }
 import flightEmail from '../../circuits/fixtures/flight.eml?raw'
 import { encodeProof } from '../../circuits/lib/proof.ts'
 import { unpack } from '../src/details'
 import { circuitInput, nullifierOf, readEmail, type SignedEmail } from '../src/mail'
 import { concerns, fits, purposeOf, reasonOf } from '../src/match'
 import { say } from '../src/words'
-import { checkEmail, claimantSignal, Failure, failureOf, getEscrow, NETWORK, sendEmail, Status, type Wallet } from '../src/stellar'
+import { checkEmail, claimantSignal, Failure, failureOf, NETWORK, sendEmail, Status, type EncodedProof, type Wallet } from '../src/stellar'
+import { approveWork, isWork, readEscrow } from '../src/trustless'
 import { prove } from './prover'
 
 // The work of the mailbox: it knows the escrows whose people wrote to it, finds
@@ -22,7 +23,7 @@ const ESCROWS = join(DATA, 'escrows')
 mkdirSync(ESCROWS, { recursive: true })
 
 export type Job = {
-  /** Held: an approval that arrived before the receiver had a wallet. */
+  /** Held: an approval that arrived before the receiver had a wallet for the money. */
   state: 'queued' | 'proving' | 'held' | 'done' | 'failed'
   transaction?: string
   /** Never says who or what: anyone can ask for it. */
@@ -64,7 +65,7 @@ export async function register(id: string, packed: string): Promise<Progress | u
   const known = entries.get(id)
   if (known) return known.progress
   const details = unpack(packed)
-  const record = details && await getEscrow(id)
+  const record = details && await readEscrow(id)
   if (!record || !fits(details, record)) return undefined
   const entry: Entry = entries.get(id) ?? { id, progress: {}, packed, emails: {} }
   if (record.outcomes.some(({ status }) => status === Status.Open)) {
@@ -112,27 +113,34 @@ export async function receiveFor(id: string, raw: Uint8Array) {
 
 const MAX_WAITING = 50
 async function accept(entry: Entry, email: SignedEmail, raw: Uint8Array) {
-  const { about, wallet } = await check(entry, email)
+  const { about, claimant } = await check(entry, email)
   const now = entry.progress[about]?.state
   if (now === 'queued' || now === 'proving') return
   if (queue.length >= MAX_WAITING) throw new TryLater(say('Too many emails are waiting. Try again in a few minutes.'))
   entry.emails[about] = signedHeaders(raw)
-  if (wallet) enqueue(entry, about)
-  else {
-    entry.progress[about] = { state: 'held' }
-    save(entry)
-    log(entry, about, 'held until the receiver has a wallet')
-  }
+  if (claimant) enqueue(entry, about)
+  else hold(entry, about)
+}
+function hold(entry: Entry, about: string) {
+  entry.progress[about] = { state: 'held' }
+  save(entry)
+  log(entry, about, 'held until the receiver has a wallet for it')
 }
 
-/** Asks the contract if it would accept this email, before spending time on a proof. */
+/** What an email does in its escrow, and how. Asks the contract if it would accept it, before spending time on a proof. */
 async function check(entry: Entry, email: SignedEmail) {
   const details = unpack(entry.packed!)!
-  const record = await getEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
+  const record = await readEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
   if (!record) throw new Error(say('Check that the link is complete, or ask the payer to copy it again.'))
-  const { action, signer, wallet } = await purposeOf(email, details, record)
+  const { action, signer, claimant } = await purposeOf(email, details, record).catch((reason: Error) => {
+    throw /^Stellar Testnet did not answer/.test(reason.message) ? new TryLater(reason.message) : new Refused(reason.message)
+  })
   const choosing = 'wallet' in action
   const shown = { signer, nullifier: nullifierOf(email.signature), date: email.date }
+  const job = { about: choosing ? 'wallet' : String(action.milestone), claimant, code: details.code }
+  if (isWork(entry.id) && !choosing) {
+    return { ...job, send: async (proof: EncodedProof) => approveWork(entry.id, action.milestone, shown, proof, await feeAccount()) }
+  }
   const refuse = (failure?: Failure) => { throw new Refused(reasonOf(failure, choosing) ?? say('The contract did not accept this email.')) }
   try {
     await checkEmail(entry.id, action, shown, flight.proof)
@@ -144,7 +152,7 @@ async function check(entry: Entry, email: SignedEmail) {
     if ('milestone' in action && email.sentAt < Number(record.created_at)) refuse(Failure.EmailTooEarly)
     if ('milestone' in action && email.sentAt >= Number(record.escrow.milestones[action.milestone].email_by)) refuse(Failure.EmailTooLate)
   }
-  return { about: choosing ? 'wallet' : String(action.milestone), action, shown, wallet, code: details.code }
+  return { ...job, send: async (proof: EncodedProof) => sendEmail(entry.id, action, shown, proof, await feeAccount()) }
 }
 
 /** Proves an example. A mailbox that cannot do it must not take emails. */
@@ -172,15 +180,20 @@ async function work() {
     try {
       entry.progress[about] = { state: 'proving' }
       const email = await read(bytes(entry.emails[about]))
-      const { action, shown, wallet, code } = await check(entry, email)
-      const { proof } = await prove(circuitInput(email, await claimantSignal(wallet!), code))
-      const transaction = await sendEmail(entry.id, action, shown, encodeProof(proof), await feeAccount())
+      const { claimant, code, send } = await check(entry, email)
+      if (!claimant) {
+        hold(entry, about)
+        continue
+      }
+      const { proof } = await prove(circuitInput(email, await claimantSignal(claimant), code))
+      const transaction = await send(encodeProof(proof))
       entry.progress[about] = { state: 'done', transaction }
       delete entry.emails[about]
       log(entry, about, `done in ${((Date.now() - start) / 1000).toFixed(1)} s`)
       await settle(entry, about)
     } catch (reason) {
-      const problem = reason instanceof Refused ? reason.message : reasonOf(failureOf(reason), about === 'wallet')
+      // The numbers of Trustless Work mean something else. If it said no, the next attempt finds out why.
+      const problem = reason instanceof Refused ? reason.message : isWork(entry.id) ? undefined : reasonOf(failureOf(reason), about === 'wallet')
       const text = reason instanceof Error ? reason.message.slice(0, 200) : String(reason)
       log(entry, about, `attempt ${attempt} failed: ${problem ?? text.replace(/\S+@\S+/g, '(address)')}`)
       if (!problem && attempt < 4) {
@@ -199,20 +212,26 @@ async function work() {
 /** What follows from an email that did its work. */
 async function settle(entry: Entry, about: string) {
   if (about === 'wallet') return releaseHeld(entry)
-  const record = await getEscrow(entry.id).catch(() => undefined)
+  const record = await readEscrow(entry.id).catch(() => undefined)
   if (record?.outcomes.some(({ status }) => status === Status.Open) !== false) return
   delete entry.packed
   entry.emails = {}
 }
 
+const heldIn = ({ progress }: Entry) => Object.keys(progress).filter(about => progress[about].state === 'held')
 function releaseHeld(entry: Entry) {
-  for (const [about, { state }] of Object.entries(entry.progress)) if (state === 'held') enqueue(entry, about)
+  for (const about of heldIn(entry)) enqueue(entry, about)
 }
-// The receiver may have confirmed their wallet without this mailbox.
+/** Reads the email again: did its receiver get a wallet for the money? */
+const isReady = async (entry: Entry, about: string) =>
+  (await check(entry, await read(bytes(entry.emails[about])))).claimant !== undefined
+// The receiver may have done it without this mailbox.
 setInterval(async () => {
   for (const entry of entries.values()) {
-    if (!Object.values(entry.progress).some(({ state }) => state === 'held')) continue
-    if ((await getEscrow(entry.id).catch(() => undefined))?.wallet) releaseHeld(entry)
+    for (const about of heldIn(entry)) {
+      // An email that is no longer good goes too, to say so.
+      if (await isReady(entry, about).catch(reason => reason instanceof Refused) && entry.progress[about].state === 'held') enqueue(entry, about)
+    }
   }
 }, 60_000).unref()
 

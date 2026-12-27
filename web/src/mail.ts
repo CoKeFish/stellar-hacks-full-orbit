@@ -1,6 +1,6 @@
 import { poseidon1 } from 'poseidon-lite/poseidon1'
 import { poseidon9 } from 'poseidon-lite/poseidon9'
-import exampleRecords from '../../circuits/fixtures/dns.json'
+import exampleRecords from '../../circuits/fixtures/dns.json' with { type: 'json' }
 import { domainOf, hashInput, publishedModuli, readEmail as read, signEmail, type Lookup } from '../../circuits/lib/email.ts'
 
 export { circuitInput, decodeWords, domainOf, MAX_ADDRESS, MAX_SUBJECT, WALLET_SUBJECT, walletIn, type SignedEmail } from '../../circuits/lib/email.ts'

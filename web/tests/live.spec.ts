@@ -48,7 +48,7 @@ async function deposit(page: Page, first: string, amounts: string[], receiver = 
     await page.locator('[name=amount]').last().fill(amount)
   }
   await page.locator('#deposit').click()
-  await page.getByRole('button', { name: /^Deposit [\d.]+ XLM$/ }).click()
+  await page.getByRole('button', { name: /^Deposit [\d.]+ USDC$/ }).click()
   await deposited(page)
 }
 async function deposited(page: Page) {
@@ -97,7 +97,7 @@ test('someone with only the link collects each milestone with its own email, als
   await as(page, 'The receiver')
   const older = await simulated(page)
   await deposit(page, 'Approved: BK5519-1', ['7', '11.5'], WALLET)
-  await expect(page.locator('#worth')).toHaveText('18.5 XLM')
+  await expect(page.locator('#worth')).toHaveText('18.5 USDC')
   const link = new URL((await page.locator('#send-receiver').getAttribute('href'))!, page.url()).href
   await as(page, 'The receiver')
   const email = await simulated(page)
@@ -126,9 +126,9 @@ test('someone with only the link collects each milestone with its own email, als
   await receiver.unroute('**/prover/manifest.json')
 
   await receiver.locator('#received-file').setInputFiles(email)
-  await expect(receiver.locator('#escrow-result')).toContainText('7 XLM sent', { timeout: 120_000 })
+  await expect(receiver.locator('#escrow-result')).toContainText('7 USDC sent', { timeout: 120_000 })
   await expect(receiver.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
-  await expect(receiver.locator('#worth-of')).toHaveText('7 XLM paid, 11.5 XLM in escrow')
+  await expect(receiver.locator('#worth-of')).toHaveText('7 USDC paid, 11.5 USDC in escrow')
   await receiver.locator('#received-file').setInputFiles(email)
   await expect(receiver.locator('#escrow-result')).toContainText('already paid or refunded', { timeout: 20_000 })
 
@@ -169,8 +169,8 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   const subject = await page.locator('[name=subject]').last().inputValue()
   await button.click()
   await button.click() // creates the wallet
-  await expect(page.locator('#wallets-status')).toContainText('which has 1,000 XLM', { timeout: 60_000 })
-  await expect(button).toHaveText('Deposit 50 XLM')
+  await expect(page.locator('#wallets-status')).toContainText('which has 1,000 USDC', { timeout: 60_000 })
+  await expect(button).toHaveText('Deposit 50 USDC')
   // Without the right finger, nothing moves and nothing is kept.
   await recognize(false)
   await button.click()
@@ -193,7 +193,7 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   await press(page.locator('#send-receiver'))
   await expect(step(page, '#share')).toHaveText('Approve when the job is done')
   // The email of the first milestone opens from here, and the rest are one link away.
-  await expect(page.locator('#send-approver')).toHaveText('Approve 20 XLM')
+  await expect(page.locator('#send-approver')).toHaveText('Approve 20 USDC')
   await expect(page.locator('#to-approver .now')).toContainText(subject.replace(/2$/, '1'))
   const own = new URL((await page.locator('#send-approver').getAttribute('href'))!)
   expect(own.searchParams.get('to') ?? own.pathname).toMatch(/^pay@/)
@@ -203,13 +203,13 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   await expect(page.locator('#to-approver .waiting')).toContainText('Waiting for your email')
   await page.getByRole('link', { name: 'See every milestone' }).click()
   await expect(page.locator('#intro')).toContainText('You approve')
-  await expect(page.locator('#approval-amount')).toHaveText('50 XLM')
+  await expect(page.locator('#approval-amount')).toHaveText('50 USDC')
 
   // The page of the approver also works with nothing but its link.
   const approver = await (await browser.newContext(testInfo.project.use)).newPage()
   const link = page.url()
   await approver.goto(link)
-  const last = approver.getByRole('link', { name: 'Approve 30 XLM' })
+  const last = approver.getByRole('link', { name: 'Approve 30 USDC' })
   await expect(last).toBeVisible({ timeout: 20_000 })
   await expect(approver.locator('#approval-from')).toHaveText('postpaid.payer@gmail.com')
   const email = new URL((await last.getAttribute('href'))!)
@@ -244,16 +244,16 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   const other = (await device(browser, await passkeys())).page
   await other.goto(`${new URL(page.url()).origin}/#/wallet`)
   await other.locator('#find-wallet').click()
-  await expect(other.locator('#balance')).toHaveText('950 XLM', { timeout: 60_000 })
+  await expect(other.locator('#balance-USDC')).toHaveText('950 USDC', { timeout: 60_000 })
   await other.locator('#send-to').fill(deployment.contract)
   await other.locator('#send-amount').fill('5000')
   await other.getByRole('button', { name: 'Send' }).click()
-  await expect(other.locator('#wallet-result')).toContainText('does not have enough XLM', { timeout: 30_000 })
+  await expect(other.locator('#wallet-result')).toContainText('does not have enough USDC', { timeout: 30_000 })
   await other.locator('#send-to').fill(samples.flight.claim.claimant)
   await other.locator('#send-amount').fill('1.5')
   await other.getByRole('button', { name: 'Send' }).click()
-  await expect(other.locator('#wallet-result')).toContainText('1.5 XLM sent', { timeout: 60_000 })
-  await expect(other.locator('#balance')).toHaveText('948.5 XLM')
+  await expect(other.locator('#wallet-result')).toContainText('1.5 USDC sent', { timeout: 60_000 })
+  await expect(other.locator('#balance-USDC')).toHaveText('948.5 USDC')
   await expect(other.locator('#send-receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
 })
 
@@ -294,10 +294,10 @@ test('the owner of an email gets paid in a wallet made with a fingerprint, and n
   const reminder = new URL((await page.locator('#ask-approval').getAttribute('href'))!)
   expect([reminder.pathname, reminder.searchParams.get('body')]).toEqual(['dana@studio.example', expect.stringContaining('/#/approve/')])
   await page.locator('#received-file').setInputFiles(await simulated(payer))
-  await expect(page.locator('#escrow-result')).toContainText('9 XLM sent', { timeout: 120_000 })
+  await expect(page.locator('#escrow-result')).toContainText('9 USDC sent', { timeout: 120_000 })
 
   await page.locator('#wallet-link').click()
-  await expect(page.locator('#balance')).toHaveText('9 XLM', { timeout: 20_000 })
+  await expect(page.locator('#balance-USDC')).toHaveText('9 USDC', { timeout: 20_000 })
 
   // Neither the browsers nor the mailbox told Stellar anything readable.
   await page.goto(new URL(`#/escrow/${id}/${packed}`, page.url()).href)
@@ -310,7 +310,7 @@ test('the owner of an email gets paid in a wallet made with a fingerprint, and n
   // Someone with only the id sees the public part.
   const stranger = await (await browser.newContext()).newPage()
   await stranger.goto(`${new URL(page.url()).origin}/#/escrow/${id}`)
-  await expect(stranger.locator('#worth')).toHaveText('9 XLM', { timeout: 20_000 })
+  await expect(stranger.locator('#worth')).toHaveText('9 USDC', { timeout: 20_000 })
   await expect(stranger.locator('#escrow-approver')).toHaveText('Private')
   await expect(stranger.locator('#ledger strong')).toHaveText('Milestone 1')
   await expect(stranger.locator('body')).not.toContainText('BK5521')
@@ -318,15 +318,15 @@ test('the owner of an email gets paid in a wallet made with a fingerprint, and n
 
 test('the demo goes from the deposit to the payment with simulated people', async ({ page }) => {
   await page.goto('/#/demo')
-  for (const next of ['Continue', 'Continue', 'Deposit 100 XLM']) await page.getByRole('button', { name: next, exact: true }).click()
+  for (const next of ['Continue', 'Continue', 'Deposit 100 USDC']) await page.getByRole('button', { name: next, exact: true }).click()
   await deposited(page)
   // The approval can come first: it waits for the wallet of the receiver.
   await as(page, 'The approver')
-  await page.getByRole('link', { name: 'Approve 100 XLM' }).click()
-  await expect(page.locator('#approval-done')).toContainText('as soon as the receiver has a wallet', { timeout: 30_000 })
+  await page.getByRole('link', { name: 'Approve 100 USDC' }).click()
+  await expect(page.locator('#approval-done')).toContainText('as soon as the wallet of the receiver is ready', { timeout: 30_000 })
   await page.getByRole('link', { name: 'See it as the receiver' }).click()
   await page.getByRole('button', { name: 'Simulate the email of Ana' }).click()
-  await expect(page.locator('#escrow-result')).toContainText('100 XLM sent', { timeout: 120_000 })
+  await expect(page.locator('#escrow-result')).toContainText('100 USDC sent', { timeout: 120_000 })
   await expect(page.locator('#worth-of')).toHaveText('Paid')
   await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
   // The money does not go back to whoever paid it.
@@ -341,7 +341,7 @@ test('in the demo, the payer can also approve without leaving their page', async
   await page.locator('#case [value=me]').check()
   await page.getByRole('link', { name: 'Try the demo' }).click()
   await expect(page.locator('#who [value=me]')).toBeChecked()
-  for (const next of ['Continue', 'Continue', 'Deposit 100 XLM']) await page.getByRole('button', { name: next, exact: true }).click()
+  for (const next of ['Continue', 'Continue', 'Deposit 100 USDC']) await page.getByRole('button', { name: next, exact: true }).click()
   await deposited(page)
   await expect(page.locator('#intro')).toContainText('You pay and approve')
   await expect(page.locator('#roles a:visible')).toHaveText(['Payer and approver', 'The receiver'])
@@ -349,10 +349,77 @@ test('in the demo, the payer can also approve without leaving their page', async
   await page.getByRole('button', { name: 'Simulate the email of Ana' }).click()
   await as(page, 'Payer and approver')
   await expect(step(page, '#share')).toHaveText('Approve when the job is done')
-  await page.getByRole('link', { name: 'Approve 100 XLM' }).click()
+  await page.getByRole('link', { name: 'Approve 100 USDC' }).click()
   await expect(step(page, '#share')).toHaveText('Wait until it is paid', { timeout: 20_000 })
-  await expect(page.locator('#escrow-result')).toContainText('100 XLM sent', { timeout: 120_000 })
+  await expect(page.locator('#escrow-result')).toContainText('100 USDC sent', { timeout: 120_000 })
   await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
+})
+
+test('an email approves in a real escrow of Trustless Work', async ({ page }) => {
+  await page.goto('/#/trustless')
+  await page.getByRole('button', { name: 'Try it with an example' }).click()
+  await expect(page.locator('#approval-amount')).toHaveText('100 USDC', { timeout: 90_000 })
+  await expect(page.locator('#demo')).toBeVisible()
+  await expect(page.locator('#approval-fee')).toContainText('0.3%')
+  const [, id, packed] = page.url().match(/approve\/(C\w{55})\/(.+)/)!
+  await page.getByRole('link', { name: 'Approve 50 USDC' }).first().click()
+  await expect(page.locator('#approval-done')).toContainText('The receiver already has 49.85 USDC', { timeout: 120_000 })
+  await expect(page.locator('#approval-receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
+  await expect(page.locator('#approvals .place').first()).toHaveAttribute('data-state', 'paid')
+  await expect(page.getByRole('link', { name: 'Approve 50 USDC' })).toHaveCount(1)
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(violations).toEqual([])
+
+  // Everyone can see how it goes, but not who approves.
+  await page.goto(`/#/trustless/${id}`)
+  await expect(page.locator('#work-balance')).toHaveText('50 USDC in escrow', { timeout: 20_000 })
+  await expect(page.locator('#work-who')).toHaveText('Private')
+  // A link that names someone else does not open, and neither does the page of a receiver.
+  const details = unpack(packed)!
+  await page.goto(`/#/approve/${id}/${pack({ ...details, approver: { ...details.approver, email: 'bob@studio.example' } })}`)
+  await expect(page.locator('#title')).toHaveText('Escrow not found', { timeout: 20_000 })
+  await page.goto(`/#/escrow/${id}`)
+  await expect(page.locator('#title')).toHaveText('Escrow not found', { timeout: 20_000 })
+  // Nor a contract that is not an escrow of Trustless Work.
+  await page.goto(`/#/trustless/${deployment.contract}`)
+  await expect(page.locator('#work-error')).toContainText('not an escrow of Trustless Work', { timeout: 20_000 })
+})
+
+test('the admin of a Trustless Work escrow says who approves, with a fingerprint', async ({ browser }, testInfo) => {
+  // Someone creates the escrow elsewhere, and this wallet is its admin.
+  const kept = new Map<string, string>()
+  Object.assign(globalThis, { localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) } })
+  const [{ createWork }, { browserAccount }] = await Promise.all([import('../src/trustless-example'), import('../src/stellar')])
+  const { page } = await device(browser)
+  await page.goto(`${testInfo.project.use.baseURL}/#/wallet`)
+  const other = browserAccount('other')
+  await page.locator('#create-wallet').click()
+  await expect(page.locator('#has-wallet')).toBeVisible({ timeout: 60_000 })
+  const admin = await page.evaluate(() => localStorage.getItem('postpaid:passkey-wallet')!)
+  const id = await createWork(await other, admin, WALLET, (await other).address)
+
+  await page.goto(`${testInfo.project.use.baseURL}/#/trustless/${id}`)
+  const now = page.locator('#work-steps [aria-current=step] > h2')
+  await expect(now).toHaveText('Say who approves', { timeout: 20_000 })
+  await page.locator('#work-approver').fill('nobody')
+  await page.getByRole('button', { name: 'Confirm with my wallet' }).click()
+  await expect(page.locator('#work-approver-error')).toContainText('Write an email address')
+  await page.locator('#work-approver').fill('postpaid.approver@gmail.com')
+  await page.getByRole('button', { name: 'Confirm with my wallet' }).click()
+  await expect(now).toHaveText('Send the approver their link', { timeout: 60_000 })
+  await expect(page.locator('#work-who')).toHaveText('postpaid.approver@gmail.com')
+  const invitation = new URL((await page.locator('#send-work').getAttribute('href'))!)
+  expect(invitation.pathname).toBe('postpaid.approver@gmail.com')
+  await page.reload() // this browser keeps the link
+  await expect(now).toHaveText('Send the approver their link', { timeout: 20_000 })
+
+  const approver = await (await browser.newContext(testInfo.project.use)).newPage()
+  await approver.goto(invitation.searchParams.get('body')!.split('\n').pop()!)
+  const link = approver.getByRole('link', { name: 'Approve 50 USDC' }).last()
+  await expect(link).toBeVisible({ timeout: 20_000 })
+  const email = new URL((await link.getAttribute('href'))!)
+  expect(email.searchParams.get('subject') ?? email.searchParams.get('su')).toBe(`Approve milestone 2 of ${id}`)
+  expect(email.searchParams.get('to') ?? email.pathname).toMatch(/^pay@/)
 })
 
 test('the mail server takes the emails of an escrow and refuses the rest with the reason', async ({ page }) => {
@@ -370,7 +437,7 @@ test('the mail server takes the emails of an escrow and refuses the rest with th
   expect(await send(Buffer.from(samples.flight.raw, 'latin1'))).toContain('No escrow of Postpaid waits for this email')
   // Only the headers matter: a long message or an attachment changes nothing.
   expect(await send(Buffer.concat([email, Buffer.alloc(2e6, 'a line of an attachment\r\n')]))).toContain('250')
-  await expect(page.locator('#escrow-result')).toContainText('6 XLM sent', { timeout: 120_000 })
+  await expect(page.locator('#escrow-result')).toContainText('6 USDC sent', { timeout: 120_000 })
 })
 
 test('the contract decides when the money can go back, not the clock of the browser', async ({ page }) => {
@@ -379,7 +446,7 @@ test('the contract decides when the money can go back, not the clock of the brow
   await page.reload()
   await expect(page.locator('#ledger .status').first()).toContainText('Nobody used the email by', { timeout: 20_000 })
   await expect(page.locator('#collect')).toBeHidden()
-  await page.getByRole('button', { name: 'Refund 7 XLM to the payer' }).click()
+  await page.getByRole('button', { name: 'Refund 7 USDC to the payer' }).click()
   await expect(page.locator('#escrow-result')).toContainText('The receiver still has time to get it', { timeout: 40_000 })
 })
 

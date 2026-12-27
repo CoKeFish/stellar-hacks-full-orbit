@@ -37,6 +37,9 @@ export function formatAmount(units: bigint) {
   return (units / 10_000_000n).toLocaleString(locale()) + (decimals && decimalSign() + decimals)
 }
 
+/** From hundredths of 1%. */
+export const formatPercent = (points: number) => (points / 100).toLocaleString(locale())
+
 /** Shows what happened next to the control that caused it. */
 export function message(target: HTMLElement, state: 'success' | 'warning', title: string, text: string) {
   target.dataset.state = state
@@ -102,6 +105,8 @@ export function walk(list: HTMLElement, done: (boolean | undefined)[]) {
  */
 type Remembered = {
   id: string, title: string, details: string, receipts: { [milestone: number]: string }
+  /** It is an escrow of Trustless Work. */
+  work?: boolean
   /** The deposit was made here. */
   mine?: boolean
   /** The payer also approves. */
@@ -133,6 +138,9 @@ export const depositLink = (id: string, details: string) => `#/deposit/${id}/${d
 export const escrowLink = (id: string, details: string) => `#/escrow/${id}/${details}`
 /** The page where the approver releases the milestones with an email. */
 export const approvalLink = (id: string, details: string) => `#/approve/${id}/${details}`
+
+/** The page that says who approves an escrow of Trustless Work. */
+export const workLink = (id: string) => `#/trustless/${id}`
 
 const WALLET = 'postpaid:passkey-wallet'
 /** The address of the wallet that this browser opens with a passkey, if there is one. */

@@ -1,5 +1,5 @@
 import { contract, explorer, samples } from './claims'
-import { approvalLink, depositLink, escrowLink, get, myWallet, remembered } from './dom'
+import { approvalLink, depositLink, escrowLink, get, myWallet, remembered, workLink } from './dom'
 import { openExample, showSubject } from './example'
 import { locale, localize, switchLanguage, t } from './i18n'
 import { renameButtons } from './scenes'
@@ -14,10 +14,10 @@ type Heading = [title: string, intro: string, demo?: boolean]
 function openHome() {
   const list = remembered()
   get('#recent').hidden = !list.length
-  get('#recent ul').replaceChildren(...list.map(({ id, title, details, mine, demo }) => {
+  get('#recent ul').replaceChildren(...list.map(({ id, title, details, mine, demo, work }) => {
     const item = document.createElement('li')
     const link = document.createElement('a')
-    link.href = (mine ? depositLink : escrowLink)(id, details)
+    link.href = work ? workLink(id) : (mine ? depositLink : escrowLink)(id, details)
     link.textContent = title
     if (demo) {
       const mark = document.createElement('span')
@@ -67,6 +67,7 @@ async function open(view: string, argument = '', details = ''): Promise<[section
     return heading ? ['approval', heading]
       : ['', [t('Escrow not found'), t('Check that the link is complete, or ask the payer to copy it again.')]]
   }
+  if (view === 'trustless') return ['trustless', await (await import('./work')).openWork(argument)]
   if (view === 'wallet') return ['my-wallet', await (await import('./wallet')).openWallet()]
   if (view === 'example' && openExample(argument)) {
     return ['detail', [t('Paid example'), t('A made-up email that already released money on testnet.'), true]]

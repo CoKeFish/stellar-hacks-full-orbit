@@ -1,6 +1,6 @@
 import type { SmartAccountKit, StorageAdapter, StoredCredential } from 'smart-account-kit'
 import { rememberWallet } from './dom'
-import { feeAccount, NETWORK, sendSigned, sendXlm, XLM, type Wallet } from './stellar'
+import { feeAccount, NETWORK, sendSigned, type Wallet } from './stellar'
 
 // A wallet opened with the fingerprint, the face or the PIN of the device. It
 // is a contract on Stellar that obeys a passkey: the device keeps the key and
@@ -9,8 +9,6 @@ import { feeAccount, NETWORK, sendSigned, sendXlm, XLM, type Wallet } from './st
 /** Deployed by the kit's authors: docs/deployments-stellar-accounts-0.8-2026-10-25.md in its repository. */
 const ACCOUNT_CODE = 'c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1'
 const PASSKEY_VERIFIER = 'CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F'
-/** What a new wallet gets to try the app, from the account that pays the fees. */
-const TEST_MONEY = 1_000n * 10_000_000n
 
 const INDEX = 'https://testnet.mercurydata.app/rest/smart-account-indexer/api/lookup'
 const HISTORY = 'https://horizon-testnet.stellar.org/ledgers'
@@ -79,8 +77,6 @@ export async function findWallet() {
     finding = false
   }
 }
-
-export const addTestMoney = async (address: string) => sendXlm(await feeAccount(), address, TEST_MONEY)
 
 /** The wallet of this browser, ready to pay. It asks for the passkey at the moment of signing. */
 export async function passkeyWallet(): Promise<Wallet> {

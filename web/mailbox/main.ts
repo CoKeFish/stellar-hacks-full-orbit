@@ -74,7 +74,7 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
   if (tooMany(request)) return [429, {}]
   const { pathname } = new URL(request.url ?? '/', 'http://localhost')
   if (request.method === 'GET' && pathname === '/health') return [200, status()]
-  const [, id, emails] = pathname.match(/^\/escrows\/([0-9a-f]{64})(\/emails)?$/) ?? []
+  const [, id, emails] = pathname.match(/^\/escrows\/([0-9a-f]{64}|C[A-Z2-7]{55})(\/emails)?$/) ?? []
   if (!id) return [404, {}]
   if (request.method === 'GET' && !emails) {
     const progress = progressOf(id)

@@ -1,13 +1,13 @@
 import { explorer } from './claims'
 import { showCompose } from './compose'
 import { pack } from './details'
-import { escrowLink, formatDate, get, rememberSent, shortKey, showAddress } from './dom'
+import { escrowLink, formatDate, formatPercent, get, rememberSent, shortKey, showAddress } from './dom'
 import { showSubject } from './example'
 import { localize, t, translate } from './i18n'
 import { canSimulate, isSimulated, simulateEmail } from './mail'
 import { approvalEmail, follow, handIn, type Progress } from './mailbox'
 import { findEscrow, milestonesOf, money, type Found } from './record'
-import { getEscrow } from './stellar'
+import { readEscrow, WORK_FEE } from './trustless'
 
 // The approver's page: one button per milestone, which opens the email that
 // releases it already written. There is nothing to sign up for or to install.
@@ -24,7 +24,7 @@ const details = (page: Page) => page.details!
 
 /** How the last email is going. */
 function showDone(page: Page) {
-  const { record: { escrow }, demo, progress, alone } = page
+  const { record: { escrow, work }, demo, progress, alone } = page
   const milestones = milestonesOf(page)
   const index = page.last ?? milestones.find(({ index }) => progress[index])?.index
   const done = get('#approval-done')
@@ -33,16 +33,18 @@ function showDone(page: Page) {
   const { state, amount } = milestones[index]
   const { state: job, transaction, problem = '' } = progress[index] ?? {}
   const paid = state === 'paid' || job === 'done'
-  const [title, text] = paid ? [t('Approved and paid'), t('The receiver already has {amount}.', { amount: money(amount, escrow) })]
-    : job === 'held' ? [t('Approved'), t('The money leaves as soon as the receiver has a wallet.')]
+  // Trustless Work takes its part before the receiver gets theirs.
+  const received = work ? amount - amount * BigInt(WORK_FEE + work.fee) / 10_000n : amount
+  const [title, text] = paid ? [t('Approved and paid'), t('The receiver already has {amount}.', { amount: money(received, escrow) })]
+    : job === 'held' ? [t('Approved'), t('The money leaves as soon as the wallet of the receiver is ready.')]
       : job === 'failed' ? [t('Not done yet'), translate(problem)]
         : job ? [t('Your email arrived'), t('Paying now. It takes less than a minute.')]
-          : demo ? [t('Approved'), alone ? t('The demo sends no real email. Now get the money as the receiver.') : t('Paying now. It takes less than a minute.')]
+          : demo ? [t('Approved'), alone ? page.record.work ? t('Postpaid does not answer now. Nothing was spent: try again in a few minutes.') : t('The demo sends no real email. Now get the money as the receiver.') : t('Paying now. It takes less than a minute.')]
             : [t('Did you send it?'), t('That is all. The money leaves when your email arrives, and you can close this page.')]
   done.querySelector('h2')!.textContent = title
   done.querySelector('p')!.textContent = text
   done.toggleAttribute('data-busy', !paid && !alone && (job === 'queued' || job === 'proving' || demo && !job))
-  get('#approval-next').hidden = !demo || !paid && !alone && job !== 'held'
+  get('#approval-next').hidden = !demo || !!page.record.work || !paid && !alone && job !== 'held'
   const receipt = get<HTMLAnchorElement>('#approval-receipt')
   receipt.hidden = !transaction
   receipt.href = `${explorer}/tx/${transaction}`
@@ -50,7 +52,7 @@ function showDone(page: Page) {
 
 /** Shows the escrow to its approver and returns the title and introduction for the page. */
 function show(page: Page): [title: string, intro: string] {
-  const { id, record: { escrow, wallet, created_at }, demo, progress, last } = page
+  const { id, record: { escrow, wallet, created_at, work }, demo, progress, last } = page
   const { name, approver, receiver } = details(page)
   const milestones = milestonesOf(page)
   const open = milestones.filter(({ state, index }) => state === 'open' && progress[index]?.state !== 'done')
@@ -59,8 +61,12 @@ function show(page: Page): [title: string, intro: string] {
   get('#approval-amount').textContent = money((open.length ? open : milestones).reduce((all, { amount }) => all + amount, 0n), escrow)
   get('#approval-of').textContent = open.length ? t('To approve') : t('Nothing left to approve')
   if (receiver) showAddress(get('#approval-to'), receiver.email)
-  else get('#approval-to').textContent = shortKey(wallet!)
-  get('#approval-due').parentElement!.hidden = !single
+  else get('#approval-to').textContent = new Set(work?.milestones.map(({ receiver }) => receiver)).size > 1 ? t('Several wallets') : shortKey(wallet!)
+  get('#approval-due').parentElement!.hidden = !single || !!work
+  const percent = formatPercent(WORK_FEE)
+  get('#approval-fee').textContent = !work ? '' : work.fee
+    ? t('Trustless Work has the money. It keeps {percent}% of each payment, and its platform {platform}%.', { percent, platform: formatPercent(work.fee) })
+    : t('Trustless Work has the money and keeps {percent}% of each payment.', { percent })
   get('#approval-due').textContent = formatDate(milestones[0].email_by)
   showAddress(get('#approval-from'), approver.email)
   const waiting = (index: number) => progress[index] && progress[index].state !== 'failed'
@@ -72,19 +78,20 @@ function show(page: Page): [title: string, intro: string] {
   list.hidden = single && (!open.length || waiting(0) || demo && last !== undefined)
   list.classList.toggle('single', single)
   const first = open.find(({ index }) => !waiting(index))?.index
-  list.replaceChildren(...milestones.map(({ index, subject, signed, state, amount, email_by }) => {
+  list.replaceChildren(...milestones.map(({ index, title, subject, signed, state, amount, email_by }) => {
     const row = get<HTMLTemplateElement>('#approval-row').content.cloneNode(true) as DocumentFragment
     localize(row)
     const place = row.querySelector<HTMLElement>('.place')!
     place.textContent = String(index + 1)
     place.dataset.state = progress[index]?.state === 'done' ? 'paid' : state
-    showSubject(row.querySelector('strong')!, subject)
+    showSubject(row.querySelector('strong')!, title)
     row.querySelector('.status')!.textContent = progress[index]?.state === 'done' ? t('Paid') : waiting(index) ? t('Approved') : {
-      open: () => t('Approve by {date}', { date: formatDate(email_by) }),
+      open: () => work ? t('To approve') : t('Approve by {date}', { date: formatDate(email_by) }),
       late: () => t('The day to approve it has passed'),
       expired: () => t('The day to approve it has passed'),
       paid: () => t('Paid'),
       refunded: () => t('Refunded'),
+      disputed: () => t('In dispute'),
     }[state]()
     const link = row.querySelector('a')!
     const again = last === index
@@ -118,7 +125,7 @@ function update(page: Page, changes: Partial<Page>) {
 
 async function hear(page: Page, progress: Progress) {
   const paid = Object.values(progress).some(({ state }) => state === 'done')
-  update(page, { progress, ...paid && { record: await getEscrow(page.id).catch(() => undefined) ?? page.record } })
+  update(page, { progress, ...paid && { record: await readEscrow(page.id).catch(() => undefined) ?? page.record } })
 }
 
 /** Returns the heading of the page, or undefined if the link is not whole. */

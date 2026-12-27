@@ -16,6 +16,12 @@ export type Details = {
   /** Missing when the payer wrote a wallet. */
   receiver?: Person
   subjects: string[]
+  /**
+   * The hash of one of the keys of the approver, only for an escrow of
+   * Trustless Work. Its subjects are public, so they do not show that a link is
+   * true. This does, without asking anyone.
+   */
+  key?: bigint
 }
 
 /** The same hashes as the circuit. */
@@ -24,12 +30,13 @@ export const subjectHash = (subject: string, code: bigint) => poseidon5(subjectI
 /** 31 random bytes, so it always fits in the field. */
 export const newCode = () => crypto.getRandomValues(new Uint8Array(31)).reduce((all, byte) => all * 256n + BigInt(byte), 0n)
 
-type Packed = [name: string, code: string, subjects: string[], approver: string[], receiver?: string[]]
+type Packed = [name: string, code: string, subjects: string[], approver: string[], receiver?: string[] | null, key?: string]
 
-export function pack({ name, code, subjects, approver, receiver }: Details) {
+export function pack({ name, code, subjects, approver, receiver, key }: Details) {
   const list = ({ email, keys }: Person) => [email, ...keys]
   const packed: Packed = [name, code.toString(16), subjects, list(approver)]
   if (receiver) packed.push(list(receiver))
+  else if (key !== undefined) packed.push(null, key.toString(16))
   const bytes = new TextEncoder().encode(JSON.stringify(packed))
   return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
@@ -39,12 +46,12 @@ export function unpack(text: string): Details | undefined {
   try {
     const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0))
     const packed: Packed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-    const [name, code, subjects, approver, receiver] = packed
+    const [name, code, subjects, approver, receiver, key] = packed
     const strings = [subjects, approver, receiver ?? ['']]
-    if (typeof name !== 'string' || !/^[0-9a-f]{1,62}$/.test(code)
+    if (typeof name !== 'string' || !/^[0-9a-f]{1,62}$/.test(code) || key !== undefined && !/^[0-9a-f]{1,64}$/.test(key)
       || !strings.every(list => Array.isArray(list) && list.length && list.every(item => typeof item === 'string'))) return undefined
     const person = ([email, ...keys]: string[]) => ({ email, keys })
-    return { name, code: BigInt('0x' + code), subjects, approver: person(approver), ...receiver && { receiver: person(receiver) } }
+    return { name, code: BigInt('0x' + code), subjects, approver: person(approver), ...receiver && { receiver: person(receiver) }, ...key && { key: BigInt('0x' + key) } }
   } catch {
     return undefined
   }
