@@ -454,7 +454,8 @@ test('a fingerprint window that never opened can be asked for again', async ({ p
   // As an extension that takes the request and shows nothing.
   await page.addInitScript(() => {
     CredentialsContainer.prototype.get = () => Promise.reject(new DOMException('No', 'NotAllowedError'))
-    navigator.credentials.get = () => new Promise(() => {})
+    // It cannot be changed, and it does not say so.
+    Object.defineProperty(navigator.credentials, 'get', { get: () => () => new Promise(() => {}), set: () => {} })
   })
   await page.goto('/#/wallet')
   await page.locator('#find-wallet').click()

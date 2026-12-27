@@ -44,15 +44,18 @@ async function listen<Response extends { clientExtensionResults: AuthenticationE
   return response
 }
 
-/** Extensions that keep passkeys put their own functions here. This asks the browser itself. */
+/** Extensions that keep passkeys put their own functions here, and some do not let anyone change them. This asks the browser itself. */
 async function directly<Response>(request: () => Promise<Response>) {
   const { credentials } = navigator
-  const { get, create } = credentials
+  const { get, create } = CredentialsContainer.prototype
+  Object.defineProperty(navigator, 'credentials', { configurable: true, value: {
+    get: (options: CredentialRequestOptions) => get.call(credentials, options),
+    create: (options: CredentialCreationOptions) => create.call(credentials, options),
+  } })
   try {
-    Object.assign(credentials, { get: CredentialsContainer.prototype.get, create: CredentialsContainer.prototype.create })
     return await request()
   } finally {
-    Object.assign(credentials, { get, create })
+    Reflect.deleteProperty(navigator, 'credentials') // the one of always is back
   }
 }
 

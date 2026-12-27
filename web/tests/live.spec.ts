@@ -282,7 +282,9 @@ test('whoever signs in finds their escrows in a clean browser, and nobody else c
   const { page } = await device(browser, { prf: true })
   const home = `${testInfo.project.use.baseURL}/#/`
   // An extension of this browser keeps the requests to sign and shows nothing.
-  await page.addInitScript(() => { navigator.credentials.get = () => new Promise(() => {}) })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.credentials, 'get', { get: () => () => new Promise(() => {}), set: () => {} })
+  })
   const askTheBrowser = () => page.locator('#passkey-help').getByRole('button').click({ timeout: 90_000 })
   const saved: string[] = []
   page.on('request', request => { if (request.url().includes('/notebooks/') && request.method() === 'POST') saved.push(request.postData()!) })
