@@ -60,7 +60,7 @@ export async function publishedKeys(names: string[]): Promise<Key[]> {
 // DNS does not list the keys of a domain, so these are the names that mail
 // services give them. The domain of the address has to publish the key itself.
 const SERVICES: [domains: RegExp, selectors: string[]][] = [
-  [/^(gmail|googlemail)\.com$/, ['20251104', '20230601']],
+  [/^(gmail|googlemail)\.com$/, ['20260707', '20251104']],
   [/^(icloud|me|mac)\.com$/, ['1a1hai']],
   [/^(yahoo|ymail)\./, ['s2048']],
   [/^aol\.com$/, ['a2048']],
