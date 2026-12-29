@@ -205,8 +205,9 @@ test('a payer who also approves is guided from the wallet to the approval', asyn
   await expect(step(page, '#share')).toHaveText('Send them their link')
   await expect(page.locator('#escrow .primary:visible')).toHaveCount(1)
   const invitation = new URL((await page.locator('#send-links').getAttribute('href'))!)
-  expect(invitation.searchParams.get('to')).toBe('postpaid.receiver@gmail.com')
-  expect(invitation.searchParams.get('authuser')).toBe('postpaid.payer@gmail.com') // opens in the mail of the payer
+  // A phone opens its mail app, and a computer the mail of the payer in the browser.
+  expect(invitation.searchParams.get('to') ?? invitation.pathname).toBe('postpaid.receiver@gmail.com')
+  if (invitation.protocol === 'https:') expect(invitation.searchParams.get('authuser')).toBe('postpaid.payer@gmail.com')
   const theirs = invitation.searchParams.get('body')!.split('\n').pop()!
   expect(theirs).toContain('/#/escrow/')
   await press(page.locator('#send-links'))

@@ -37,6 +37,21 @@ const amount = get<HTMLInputElement>('#send-amount')
 const currency = get<HTMLSelectElement>('#send-currency')
 const receipt = get<HTMLAnchorElement>('#send-receipt')
 
+/** Stellar can miss an answer, so this asks again. It never fails: whoever just sent money has to read that it left. */
+async function showBalance(address: string, name: Currency, tries = 3): Promise<void> {
+  const balance = get(`#balance-${name}`)
+  try {
+    balance.textContent = `${formatAmount(await balanceOf(address, TOKENS[name]))} ${name}`
+  } catch {
+    if (tries > 1) {
+      await new Promise(resolve => setTimeout(resolve, 1500))
+      return showBalance(address, name, tries - 1)
+    }
+    balance.textContent = `— ${name}`
+    status.textContent = `${t('No answer from Stellar')}. ${t('Check your connection and reload the page.')}`
+  }
+}
+
 export async function openWallet(): Promise<[title: string, intro: string]> {
   const address = myWallet()
   get('#my-wallet').classList.toggle('single', !address)
@@ -46,9 +61,7 @@ export async function openWallet(): Promise<[title: string, intro: string]> {
   result.hidden = receipt.hidden = true
   if (address) {
     get('#wallet-address').textContent = shortKey(address)
-    await Promise.all(CURRENCIES.map(async name => {
-      get(`#balance-${name}`).textContent = `${formatAmount(await balanceOf(address, TOKENS[name]))} ${name}`
-    }))
+    await Promise.all(CURRENCIES.map(name => showBalance(address, name)))
   }
   if (!address) return [t('Sign in'), t('It is optional. Your wallet, your escrows and your people, on all your devices.')]
   get('#account-note').textContent = signedIn() ? t('Your escrows are saved, encrypted. On another device, sign in with the same passkey.') : t('Your escrows are only in this browser.')

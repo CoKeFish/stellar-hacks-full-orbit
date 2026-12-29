@@ -449,6 +449,19 @@ test('a browser without passkeys offers other ways', async ({ page }) => {
   await expect(page.locator('#deposit')).toHaveText('Pay with Varial')
 })
 
+test('a wallet says when Stellar does not tell its balance', async ({ page }) => {
+  await offline(page)
+  let asked = 0
+  page.on('request', request => { asked += Number(request.url().includes('soroban-testnet')) })
+  await page.addInitScript(wallet => localStorage.setItem('postpaid:passkey-wallet', wallet), deployment.contract)
+  await page.goto('/#/wallet')
+  await expect(page.locator('#balance-USDC')).toHaveText('— USDC', { timeout: 20_000 })
+  await expect(page.locator('#wallet-status')).toHaveText('No answer from Stellar. Check your connection and reload the page.')
+  expect(asked).toBeGreaterThan(3) // it asked again before it gave up
+  await expect(page.locator('#send')).toBeVisible()
+  await accessible(page)
+})
+
 test('a fingerprint window that never opened can be asked for again', async ({ page }) => {
   await offline(page)
   // As an extension that takes the request and shows nothing.
