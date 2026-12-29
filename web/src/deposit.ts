@@ -375,10 +375,11 @@ function update() {
   for (const agreement of document.querySelectorAll('.agreement')) agreement.textContent = summary()
   if (!deposit.disabled) showAction()
 }
-// Whether a wallet can take the money depends on which one it is.
-currency.addEventListener('change', () => {
+// Whether a wallet can take the money depends on which one it is, and so does what the payer has.
+currency.addEventListener('change', async () => {
   receiver.clear()
-  receiver.lookUp()
+  await receiver.lookUp()
+  describeWallet()
 })
 get('#deposit-form').addEventListener('input', () => {
   edited = true

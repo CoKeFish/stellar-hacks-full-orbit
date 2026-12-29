@@ -38,7 +38,7 @@ It proves an example before it opens, so a server that cannot make proofs never 
 
 **What it keeps.** The link of each escrow, until nothing is left to pay, and the headers of an email, until it is used. It never stores the message or the attachments. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
 
-**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, once, with a limit per day. The one at `postpaid.suchima.com` writes from `postpaid@codanda.com`. In a mailbox without that account, or past the limit, the payer sends an email that the app wrote.
+**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, once, with a limit per day, and not to a payer who also approves. The one at `postpaid.suchima.com` writes from `postpaid@codanda.com`. In a mailbox without that account, or past the limit, the payer sends an email that the app wrote.
 
 **It is optional.** The page of the receiver also takes the email as a file. If the mailbox does not answer, that browser makes the proof, with the [prover files](#prover-files). Anyone can run another mailbox: see [Run your own mailbox](#run-your-own-mailbox).
 
@@ -214,7 +214,7 @@ Two independent payers on the same contract, [`CCFRRAVS…`](https://stellar.exp
 - **In Trustless Work, who approves cannot change.** If that person loses their address, only a dispute there can move the money. Whoever made the link has the only copy of its secret code, in their browser.
 - **Someone pays the network fee.** On testnet it is a throwaway account that the mailbox creates. Mainnet would need a sponsor or the receiver's own wallet.
 - **Without the mailbox, proving needs a computer.** The browser uses hundreds of megabytes of memory.
-- **Varial is integrated but has no automated tests.** They pay with the fingerprint wallet and with the test wallet of the demo.
+- **Varial has no automated tests.** They pay with the fingerprint wallet and with the test wallet of the demo. By hand, a person deposited 5 XLM with the extension in Brave, and [an email released them](https://stellar.expert/explorer/testnet/tx/024a77b50f11411884684a192744d2ac0ddf426b96a005753e31af977490da3c). Paying in USDC with it was not tried.
 - **Single-contributor trusted setup.** Whoever ran it could forge proofs. Not for real funds.
 - **Limits:** RSA-2048 keys, "relaxed" DKIM headers up to 1,015 bytes, sender addresses up to 93 and subjects up to 124.
 - **Selling insurance needs a license.** This is a technical demo.

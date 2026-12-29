@@ -290,7 +290,7 @@ const obstacleOf = async ({ wallet, escrow }: Found['record']) => wallet ? obsta
 /** The mailbox writes to the other people. If it cannot, the payer sees an email to send. */
 async function tellPeople(page: Page, details: Details) {
   page.telling = true
-  if (await sendLinks(page.id, pack(details))) rememberTold(page.id, 'postpaid')
+  if (await sendLinks(page.id, pack(details), page.self ? 'receiver' : undefined)) rememberTold(page.id, 'postpaid')
   page.telling = false
   refresh(page.id)
 }

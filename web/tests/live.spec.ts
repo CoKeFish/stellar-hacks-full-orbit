@@ -572,6 +572,21 @@ test('the mailbox sends each person their link, once', async ({ browser }, testI
   const approver = await (await browser.newContext()).newPage()
   await approver.goto(links[1])
   await expect(approver.getByRole('link', { name: 'Approve 5 USDC' })).toBeVisible({ timeout: 20_000 })
+
+  // Whoever pays and approves has nothing to read about it.
+  letters.length = 0
+  await page.goto(`${testInfo.project.use.baseURL}/#/new`)
+  await page.locator('#receiver').fill('postpaid.receiver@gmail.com')
+  await page.locator('#receiver').press('Enter')
+  await page.getByRole('radio', { name: 'Me', exact: true }).check()
+  await page.locator('#approver').fill('postpaid.payer@gmail.com')
+  await page.locator('#approver').press('Enter')
+  await page.locator('#name').fill('Bakery website')
+  await page.locator('[name=amount]').fill('5')
+  await page.locator('#deposit').click()
+  await deposited(page)
+  await expect(page.locator('#told')).toHaveText('Postpaid wrote to postpaid.receiver@gmail.com.', { timeout: 30_000 })
+  expect(letters.map(({ to }) => to)).toEqual(['postpaid.receiver@gmail.com'])
   await new Promise<void>(closed => relay.close(closed))
 })
 

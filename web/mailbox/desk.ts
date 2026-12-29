@@ -104,9 +104,11 @@ async function recall(entry: Entry, address: string) {
 
 /**
  * Sends each person their link, once.
+ * @param request the language and, if the payer is the other person, the only one to write to: `es receiver`
  * @returns false if someone did not get it
  */
-export async function sendLinks(id: string, language: string) {
+export async function sendLinks(id: string, request: string) {
+  const [language, only] = request.split(' ')
   const entry = entries.get(id)
   if (!canPost || !entry?.packed) return false
   const details = unpack(entry.packed)!
@@ -116,7 +118,7 @@ export async function sendLinks(id: string, language: string) {
   let all = true
   for (const who of ['receiver', 'approver'] as const) {
     const person = details[who]
-    if (!person || entry.told?.includes(who)) continue
+    if (!person || only && who !== only || entry.told?.includes(who)) continue
     entry.told = [...entry.told ?? [], who] // before it leaves: two pages can ask at once
     // Anyone can write another address in a link, but not in the escrow.
     const real = !person.keys.some(isSimulated) && (await keysIn(person, signers[who], details.code)).length > 0

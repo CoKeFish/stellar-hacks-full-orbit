@@ -54,11 +54,12 @@ export async function handIn(id: string, packed: string, raw: Uint8Array) {
 
 /**
  * Asks it to send each person of an escrow their link.
+ * @param only the one to write to, if the payer is the other one
  * @returns false if it cannot: then the payer does it
  */
-export async function sendLinks(id: string, packed: string) {
+export async function sendLinks(id: string, packed: string, only?: 'receiver') {
   if (!(await ask(id, packed))?.progress) return false // it may not know this escrow yet
-  return (await ask(`${id}/links`, locale()))?.progress !== undefined
+  return (await ask(`${id}/links`, only ? `${locale()} ${only}` : locale()))?.progress !== undefined
 }
 
 /** Whether it has an account in a mail service, to write to people. */

@@ -462,6 +462,18 @@ test('a wallet says when Stellar does not tell its balance', async ({ page }) =>
   await accessible(page)
 })
 
+test('another currency asks for the balance of the payer again', async ({ page }) => {
+  await offline(page)
+  await page.addInitScript(wallet => localStorage.setItem('postpaid:passkey-wallet', wallet), deployment.contract)
+  await page.goto('/#/new')
+  await answer(page, 'ana@gmail.com', 'dana@gmail.com')
+  await expect(page.locator('#wallets-status')).toContainText('From your wallet')
+  await page.waitForTimeout(500)
+  const asked = page.waitForRequest(/soroban-testnet/, { timeout: 5_000 })
+  await page.locator('#currency').selectOption('XLM')
+  await asked
+})
+
 test('a fingerprint window that never opened can be asked for again', async ({ page }) => {
   await offline(page)
   // As an extension that takes the request and shows nothing.
