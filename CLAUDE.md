@@ -27,7 +27,7 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Portada (2026-12-24):** un ejemplo animado en cinco escenas (`web/src/scenes.ts`), que se puede pausar.
 - **Quien cobra** también puede ser una dirección o un nombre de Stellar (`ana*lobstr.co`).
 - **Nombre:** se llamaba We Regret hasta el 2026-12-24.
-- **Contrato vigente:** `CCFRRAVS…`, desplegado el 2026-12-25 con la misma llave de prueba. **Antes de subir** hay que publicar el release `prover-CCFRRAVS` con los archivos de `web/public/prover/`; sin él, un clon limpio no puede hacer la prueba sin el buzón. La web y el buzón se publican a la vez: los dos leen `deployments/testnet.json`.
+- **Contrato vigente:** `CCFRRAVS…`, desplegado el 2026-12-25 con la misma llave de prueba. Su release es `prover-CCFRRAVS`. La web y el buzón se publican a la vez: los dos leen `deployments/testnet.json`.
 - **USDC (2026-12-26):** la web deposita, paga y envía en USDC o en XLM (`web/src/money.ts`). Las billeteras normales de Stellar tienen que aceptar USDC antes de recibirlo; la web lo avisa antes de depositar. El USDC de prueba se compra con XLM en el mercado de testnet.
 - **Trustless Work (2026-12-26):** se suma a lo nuestro, no lo reemplaza. El contrato `approver` (`CBZF7K5M…`) se pone como approver y release signer en un depósito de Trustless Work, y entonces un correo aprueba y paga cada hito. Página `#/trustless`, con un ejemplo real en testnet. Solo sirve para sus depósitos multi-release V2 con el código de su fábrica de testnet; en mainnet su función cambia. Su repo no tiene licencia: no se copia código.
 - **Contratos:** `postpaid`, `approver` y `signed-email` (la comprobación del correo, que usan los dos).
@@ -35,9 +35,8 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Archivos de la llave:** van en un release de GitHub llamado `prover-<8 primeras letras del contrato>`; `npm run prover` los baja. Con cada contrato nuevo hay que publicar otro.
 - **Textos de la web:** el inglés es la clave y `web/src/es.ts` tiene el español; una prueba falla si falta alguno.
 - **Web:** en `web/`. Arranca con `cd web && npm ci && npm run dev`. `LIVE_TESTNET=1 npm test` recorre todo contra testnet.
-- **Publicado (2026-12-23):** la versión de una sola entrega, con el contrato y el release `prover-CA44EXFQ`. Un clon limpio de GitHub baja la llave y cobra en testnet.
+- **Publicado (2026-12-29):** `main` tiene la versión actual, con el release `prover-CCFRRAVS`. Un clon limpio de GitHub instala, arranca y baja los archivos de la prueba.
 - **Llaves de los servicios de correo:** `web/src/mail.ts` tiene la lista de nombres y se actualiza a mano. Gmail firma con `20260707` desde antes del 2026-12-27; un depósito hecho sin esa llave rechaza sus correos.
-- **Copia limpia (2026-12-28):** un clon local de la rama instala, arranca, baja los archivos de la prueba desde un servidor local y pasa las pruebas sin red. Falta repetirlo desde GitHub.
 - **Pago con un Gmail real (2026-12-29):** hecho en la web pública, con 5 USDC de prueba: billetera `815762a9…` y pago `3d177b7b…`, unos 40 segundos por correo. El depósito lo hizo una billetera de prueba; la misma persona aprobó y recibió.
 - **Falta:** probar otros servicios de correo, un celular real y Varial a mano.
 - **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, público, con licencia GPL-3.0. Antes de cada push se pregunta.
@@ -50,7 +49,8 @@ Actualiza esta sección cuando cambie algo de lo anterior.
 | Hito | Cuándo |
 |---|---|
 | Abren las entregas | 2026-12-14 11:00 |
-| Cierre | 2026-12-29 15:00 |
+| Cierre original | 2026-12-29 15:00 |
+| **Cierre con prórroga** (visto en DoraHacks el 2026-12-29) | 2027-01-01 12:00 |
 
 El reloj oficial es la cuenta regresiva de DoraHacks. No se aceptan entregas tardías.
 
