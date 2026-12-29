@@ -16,7 +16,7 @@ A payer deposits in escrow in a Stellar contract and chooses the email that rele
 
 | Who | What they do |
 |---|---|
-| **Payer** | Answers three questions, one at a time: who receives, who approves and how much. The app suggests the dates and the subjects. One button creates the wallet, if there is none yet, and moves all the money into the contract. Then sends both people their links, in one email that is already written. The next time, choosing the same people is a tap. |
+| **Payer** | Answers three questions, one at a time: who receives, who approves and how much. The app suggests the dates and the subjects. One button creates the wallet, if there is none yet, and moves all the money into the contract. Postpaid then sends each person their link by email. The next time, choosing the same people is a tap. |
 | **Receiver** | Opens the link, creates a wallet with a fingerprint or brings one, and confirms it with an email of their own that names it, already written. The money arrives alone after each approval. No extension or fees needed. In the next escrow the same wallet is chosen by itself. |
 | **Approver** | Opens their link, taps *Approve* and sends the email that appears, or writes it on their own. Mail servers already sign what they send (DKIM), so there is nothing to install. It can be the payer, who then approves from their own page. |
 | **Mailbox** | Gets both emails at `pay@postpaid.suchima.com`, proves each one and sends the proof. It cannot take the money or send it anywhere else. |
@@ -38,7 +38,7 @@ It proves an example before it opens, so a server that cannot make proofs never 
 
 **What it keeps.** The link of each escrow, until nothing is left to pay, and the headers of an email, until it is used. It never stores the message or the attachments. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
 
-**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, once, with a limit per day. Without that account, which is how it runs today at `postpaid.suchima.com`, the payer sends the email that the app wrote.
+**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, once, with a limit per day. The one at `postpaid.suchima.com` writes from `postpaid@codanda.com`. In a mailbox without that account, or past the limit, the payer sends an email that the app wrote.
 
 **It is optional.** The page of the receiver also takes the email as a file. If the mailbox does not answer, that browser makes the proof, with the [prover files](#prover-files). Anyone can run another mailbox: see [Run your own mailbox](#run-your-own-mailbox).
 
@@ -199,7 +199,7 @@ Two independent payers on the same contract, [`CCFRRAVS…`](https://stellar.exp
 - **An approval is all or nothing.** There is no way to dispute or change a milestone after the deposit: it is paid by its email or it is refunded to the payer. An escrow in Trustless Work does have disputes, which its resolver settles there.
 - **The link is the key to the private data.** Whoever has it can read the addresses and subjects of that escrow. Without it nobody can collect, although the payer can still get a refund when the time ends. The browser of the payer keeps a copy.
 - **The fingerprint wallet is only for testnet.** The kit [has not had an independent audit](https://github.com/stellar/smart-account-kit#readme). There is no recovery: if the passkey is lost, so is the wallet. The passkey belongs to the address of the site, so a wallet made on `localhost` does not open on another domain. It was tested with a real fingerprint on one computer, in Brave, and with Chrome's simulated reader, also on a second device, but not on real phones. The same is true of signing in.
-- **The mailbox does not write to people yet.** It can, and a test covers it with a local mail service, but the public one has no account to send from. Until then, the payer sends the links.
+- **The mailbox writes to few people.** Deposits on testnet are free, so it sends at most 80 emails a day, and 5 to the same address. After that, the payer sends the links. Its emails reached the inbox of a real Gmail account; other services were not tried.
 - **There is one mailbox, and it reads the headers.** If it is down, mail services try again for some days, and the receiver can use the file of the email. Its operator can see who approves what. Only the way with the file, in a browser with the prover files, keeps that from everyone.
 - **An approval has to be written to the mailbox.** A notice that a company sends to the receiver does not arrive there. The receiver has to download it and drop it on the page: forwarding it breaks its signature.
 - **Wallets are public.** Stellar shows which wallet paid which, as in any payment. Two escrows that pay the same wallet can be related.
