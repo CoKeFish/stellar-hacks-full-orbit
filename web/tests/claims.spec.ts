@@ -74,6 +74,8 @@ test('the example of the home moves alone, stops and also works without motion',
   const title = page.locator('.reel h2:visible')
   await page.locator('#example').scrollIntoViewIfNeeded()
   await expect(title).toHaveText('The payer fills in three things')
+  const tops = await page.locator('#scenes li').evaluateAll(steps => steps.map(step => step.getBoundingClientRect().top))
+  expect(new Set(tops).size, 'the steps are in one row').toBe(1)
   await expect(step).toHaveText('Send', { timeout: 12_000 })
   await expect(title).toHaveText('One tap sends the link')
   await page.getByRole('button', { name: 'Pause' }).click()

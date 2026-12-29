@@ -520,11 +520,12 @@ time { white-space: nowrap; }
    Only the active sheet moves. Everything is drawn in its finished state. */
 .scene { min-width: 0; --arrive: cubic-bezier(.16, 1, .3, 1); }
 .mail { width: 100%; padding: 34px 32px 28px; overflow: clip; }
-#scenes { gap: 8px; margin-bottom: 18px; }
-#scenes li { position: relative; border-color: var(--line); }
-#scenes button { min-height: 44px; font-size: 1.04rem; }
+#scenes { display: flex; gap: 8px; margin-bottom: 18px; }
+#scenes li { position: relative; flex: 1; border-top: 4px solid var(--line); }
+#scenes button { width: 100%; min-height: 44px; padding: 7px 0; color: var(--muted); font-size: 1.04rem; font-weight: 600; text-align: left; }
 #scenes button:hover { text-decoration: underline; }
 #scenes [data-state='done'] { border-color: var(--green); }
+#scenes [data-state='done'] button { color: var(--green); }
 #scenes [data-state='current'] button { color: var(--blue); font-weight: 700; }
 #scenes [data-state='current']::before { content: ''; position: absolute; inset: -4px 0 auto; height: 4px; background: var(--blue); transform-origin: left; animation: elapse var(--time) linear; }
 .reel { display: grid; }
