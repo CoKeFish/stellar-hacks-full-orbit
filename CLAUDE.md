@@ -37,7 +37,7 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Web:** en `web/`. Arranca con `cd web && npm ci && npm run dev`. `LIVE_TESTNET=1 npm test` recorre todo contra testnet.
 - **Publicado (2026-12-29):** `main` tiene la versión actual, con el release `prover-CCFRRAVS`. Un clon limpio de GitHub instala, arranca y baja los archivos de la prueba.
 - **Llaves de los servicios de correo:** `web/src/mail.ts` tiene la lista de nombres y se actualiza a mano. Gmail firma con `20260707` desde antes del 2026-12-27; un depósito hecho sin esa llave rechaza sus correos.
-- **Pago con un Gmail real (2026-12-29):** hecho en la web pública, con 5 USDC de prueba: billetera `815762a9…` y pago `3d177b7b…`, unos 40 segundos por correo. El depósito lo hizo una billetera de prueba; la misma persona aprobó y recibió.
+- **Recorrido completo con cuentas reales (2026-12-29):** en la web pública, con 5 USDC de prueba: depósito con huella real, enlace enviado solo por Postpaid, billetera elegida desde un Gmail (`de2a301e…`) y pago aprobado desde otro (`bfdbaddb…`), unos 45 segundos por correo. Las dos cuentas son de la misma persona y la misma billetera pagó y recibió. Las páginas se ponen al día solo mientras se miran.
 - **Falta:** probar otros servicios de correo, un celular real y Varial a mano.
 - **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, público, con licencia GPL-3.0. Antes de cada push se pregunta.
 - **Inscripción en DoraHacks:** hecha el 2026-12-14. Falta crear la ficha ("Create", pide un contacto) y entregarla ("Submit for Review"), que son dos pasos distintos.
