@@ -44,6 +44,7 @@ function showDone(page: Page) {
   done.querySelector('h2')!.textContent = title
   done.querySelector('p')!.textContent = text
   done.toggleAttribute('data-busy', !paid && !alone && (job === 'queued' || job === 'proving' || demo && !job))
+  done.toggleAttribute('data-paid', paid)
   get('#approval-next').hidden = !demo || !!page.record.work || !paid && !alone && job !== 'held'
   const receipt = get<HTMLAnchorElement>('#approval-receipt')
   receipt.hidden = !transaction

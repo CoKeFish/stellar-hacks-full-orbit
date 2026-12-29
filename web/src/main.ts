@@ -90,6 +90,7 @@ async function route(event?: Event) {
     get('#home').hidden = !home
     get('#app').hidden = home
     get('#postcard').hidden = !section
+    get('#nothing').hidden = !!section
     for (const sheet of document.querySelectorAll<HTMLElement>('.sheet')) sheet.hidden = sheet.id !== section
     title.textContent = name
     get('#intro').textContent = intro

@@ -411,7 +411,10 @@ test('the demo goes from the deposit to the payment with simulated people', asyn
   await expect(page.locator('#approval-done')).toContainText('as soon as the wallet of the receiver is ready', { timeout: 30_000 })
   await page.getByRole('link', { name: 'See it as the receiver' }).click()
   await page.getByRole('button', { name: 'Simulate the email of Ana' }).click()
+  await expect(page.locator('#proof .walker img')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('#all-paid')).toBeHidden()
   await expect(page.locator('#escrow-result')).toContainText('100 USDC sent', { timeout: 120_000 })
+  await expect(page.locator('#all-paid')).toBeVisible()
   await expect(page.locator('#worth-of')).toHaveText('Paid')
   await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
   // The money does not go back to whoever paid it.

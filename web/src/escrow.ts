@@ -229,6 +229,7 @@ function show(page: Page): [title: string, intro: string] {
   showLedger(page)
   get('#parts').hidden = busy || single && !!details
   get('#proof').hidden = !busy
+  get('#all-paid').hidden = !paid || waiting + expired + refunded > 0n
   if (proving !== undefined && working() !== id) {
     get('#proof-title').textContent = proving === 'wallet' ? t('Choosing your wallet') : milestones[Number(proving)].subject
     get('#last-step').textContent = proving === 'wallet' ? t('Save your wallet on Stellar') : t('Get paid')

@@ -174,7 +174,7 @@ footer { min-height: 78px; color: var(--body); font-size: .94rem; font-weight: 5
   filter: drop-shadow(0 1px 1.4px #324f735c);
   pointer-events: none;
 }
-.stamp, .place[data-state='paid'] {
+.stamp, .face, .place[data-state='paid'] {
   background: #fffaf0;
   mask:
     radial-gradient(circle at 50% 0, transparent 2px, black 2.3px) center / 8px 100%,
@@ -184,6 +184,7 @@ footer { min-height: 78px; color: var(--body); font-size: .94rem; font-weight: 5
   mask-composite: intersect;
 }
 .stamp { position: absolute; inset: 0; padding: 7px; }
+.face { flex: none; width: 56px; height: 70px; padding: 4px; background: #cfe0f5; }
 .stamp::before { content: ''; display: block; height: 100%; background: url('./assets/stamp.svg') center / 100% 100%; }
 .postage svg { position: absolute; right: 44%; top: 41%; width: 110px; height: 50px; transform: rotate(-17deg); color: #243c587d; stroke-width: 1.5; }
 /* A paid milestone carries its stamp. The others keep the empty place for it. */
@@ -341,6 +342,15 @@ footer { min-height: 78px; color: var(--body); font-size: .94rem; font-weight: 5
 .now > .with-file { margin-top: 18px; }
 .with-file > :is(p, .drop) { margin-top: 12px; }
 
+/* While an email is being proved, the mail carrier walks. When it is paid, the box is open. */
+.walker, .opened { display: block; margin-top: 24px; }
+.walker img { display: block; }
+#approval-done:not([data-busy]) .walker, #approval-done:not([data-paid]) .opened { display: none; }
+#all-paid { margin: 0 0 22px; }
+#proof { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+#proof > * { grid-column: 1; }
+#proof .walker { grid-area: 2 / 2 / 4 / 3; align-self: end; }
+
 /* Over everything: it is about a window that did not open */
 #passkey-help { position: fixed; z-index: 5; inset: auto 16px 24px; width: fit-content; max-width: calc(100vw - 32px); margin-inline: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 16px 18px 16px 24px; border-radius: 10px; background: white; color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1.5px var(--print), 0 14px 40px rgb(20 41 74 / .28); }
 #passkey-help[hidden] { display: none; }
@@ -372,7 +382,7 @@ legend { font: 600 1.85rem/1.08 var(--display); letter-spacing: -.015em; word-sp
 .beside-stamp { padding-right: 118px; min-height: 92px; }
 .worth + p { padding-right: 152px; }
 .action .primary { width: 100%; }
-.sheet.single { grid-template-columns: minmax(0, 1fr) 150px; min-height: 0; }
+.sheet.single { grid-template-columns: minmax(0, 1fr) 176px; min-height: 0; }
 .sheet.single::after { display: none; }
 .drop {
   display: flex;
@@ -647,12 +657,13 @@ time { white-space: nowrap; }
 }
 @keyframes cancel-stamp { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
 
-.band { display: grid; grid-template-columns: 400px minmax(0, 1fr); align-items: center; gap: 68px; padding: 66px var(--side) 76px; }
+.band { display: grid; grid-template-columns: 400px minmax(0, 1fr); align-items: center; gap: 48px; padding: 66px var(--side) 76px; }
 .band h2 { font-size: 3.1rem; line-height: 1; letter-spacing: -.022em; }
 .paper { padding: 12px 32px; }
 .inbox li:first-child { border-top: 0; }
-.inbox li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--rule); }
-.inbox strong { display: block; font: 600 1.42rem/1.15 var(--display); }
+.inbox li { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 0; border-top: 1px solid var(--rule); }
+.inbox p { flex: 1; min-width: 0; }
+.inbox strong { display: block; font: 600 1.32rem/1.15 var(--display); }
 .inbox span { color: var(--muted); font-size: .94rem; }
 .inbox b { flex: none; color: var(--green); font-weight: 600; }
 .band .lead { margin-top: 14px; }
@@ -683,6 +694,9 @@ dialog::backdrop { background: #0c294d6b; }
 dialog h2 { margin-right: 36px; font-size: 2.2rem; }
 dialog > p, dialog li { margin-top: 14px; color: var(--body); }
 dialog ol { padding-left: 24px; list-style: decimal; }
+#guide ol { padding: 0; list-style: none; }
+#guide li { display: flex; align-items: center; gap: 16px; }
+#guide li img { flex: none; }
 dialog li strong, dialog li::marker { color: var(--ink); font-weight: 700; }
 dialog details { margin-top: 8px; }
 dialog details p { color: var(--body); }
@@ -833,7 +847,10 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.
   .band h2 { font-size: 2.45rem; }
   .terms { padding-bottom: 48px; }
   .paper { padding: 8px 20px; }
-  .inbox li { flex-direction: column; align-items: start; gap: 3px; }
+  .inbox li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 14px; }
+  .inbox .face { grid-row: 1 / 3; }
+  #proof { display: block; }
+  .walker img { width: 140px; height: auto; }
   footer { min-height: 64px; }
   dialog { padding: 26px 22px; }
 }

@@ -25,6 +25,8 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Web pública (2026-12-24):** `https://postpaid-stellar.vercel.app`, proyecto `postpaid-stellar` de Vercel. Se publica desde `web/` con `vercel build --prod && vercel deploy --prebuilt --prod`. Las billeteras con huella quedan atadas a ese dominio.
 - **La demo va aparte (2026-12-24):** `#/demo` trae el ejemplo lleno, con personas simuladas y una billetera de prueba. Todo lo simulado vive en la barra oscura de arriba; el servicio nunca la muestra. Los ejemplos pagados también están ahí.
 - **Portada (2026-12-24):** un ejemplo animado en cinco escenas (`web/src/scenes.ts`), que se puede pausar.
+- **Dibujos (2026-12-29):** `web/src/assets/art`, hechos con Codex (OpenAI ImageGen) y declarados en el README. Se usan donde ayudan: el cartero camina mientras se prueba un correo, la caja fuerte abierta aparece al pagar, el buzón en las páginas de error, y las personas en «Cómo funciona» y en los ejemplos de la portada. El cartero es un SVG animado; con menos movimiento activado en el sistema se ve quieto.
+- **Pruebas en testnet:** el buzón prueba los correos de uno en uno, unos 25 segundos cada uno. Por eso `LIVE_TESTNET=1` usa solo dos navegadores a la vez; con más, los recorridos fallan por espera.
 - **Quien cobra** también puede ser una dirección o un nombre de Stellar (`ana*lobstr.co`).
 - **Nombre:** se llamaba We Regret hasta el 2026-12-24.
 - **Contrato vigente:** `CCFRRAVS…`, desplegado el 2026-12-25 con la misma llave de prueba. Su release es `prover-CCFRRAVS`. La web y el buzón se publican a la vez: los dos leen `deployments/testnet.json`.

@@ -693,6 +693,9 @@ test('a broken link says what to do', async ({ page }) => {
   await page.locator('#link').fill(`https://example.com/#/escrow/${deployment.escrows.flight.id}/abc`)
   await page.getByRole('button', { name: 'Open' }).click()
   await expect(page.locator('#title')).toHaveText('No answer from Stellar')
+  await expect(page.locator('#nothing')).toBeVisible()
+  await page.goto('/#/receive')
+  await expect(page.locator('#nothing')).toBeHidden()
 })
 
 test('help is keyboard accessible and layout fits narrow screens', async ({ page }) => {
