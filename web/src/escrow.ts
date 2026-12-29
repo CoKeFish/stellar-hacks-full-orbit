@@ -312,6 +312,7 @@ async function hear(page: Page, progress: Progress) {
   page.progress = progress
   if (current !== page || working()) return
   const changed = Object.entries(progress).filter(([about, { state }]) => before && before[about]?.state !== state)
+    .sort(([a], [b]) => Number(b === 'wallet') - Number(a === 'wallet')) // the payment is the last news, if both came at once
   if (!before || changed.some(([, { state }]) => state === 'done')) page.record = await getEscrow(page.id).catch(() => undefined) ?? page.record
   if (!refresh(page.id)) return
   for (const [about, { state, transaction = '', problem }] of changed) {

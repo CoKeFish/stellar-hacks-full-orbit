@@ -25,7 +25,7 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Web pública (2026-12-24):** `https://postpaid-stellar.vercel.app`, proyecto `postpaid-stellar` de Vercel. Se publica desde `web/` con `vercel build --prod && vercel deploy --prebuilt --prod`. Las billeteras con huella quedan atadas a ese dominio.
 - **La demo va aparte (2026-12-24):** `#/demo` trae el ejemplo lleno, con personas simuladas y una billetera de prueba. Todo lo simulado vive en la barra oscura de arriba; el servicio nunca la muestra. Los ejemplos pagados también están ahí.
 - **Portada (2026-12-24):** un ejemplo animado en cinco escenas (`web/src/scenes.ts`), que se puede pausar.
-- **Quien cobra** también puede ser una dirección o un nombre de Stellar (`ana*lobstr.co`). Falta probarlo con un Gmail real.
+- **Quien cobra** también puede ser una dirección o un nombre de Stellar (`ana*lobstr.co`).
 - **Nombre:** se llamaba We Regret hasta el 2026-12-24.
 - **Contrato vigente:** `CCFRRAVS…`, desplegado el 2026-12-25 con la misma llave de prueba. **Antes de subir** hay que publicar el release `prover-CCFRRAVS` con los archivos de `web/public/prover/`; sin él, un clon limpio no puede hacer la prueba sin el buzón. La web y el buzón se publican a la vez: los dos leen `deployments/testnet.json`.
 - **USDC (2026-12-26):** la web deposita, paga y envía en USDC o en XLM (`web/src/money.ts`). Las billeteras normales de Stellar tienen que aceptar USDC antes de recibirlo; la web lo avisa antes de depositar. El USDC de prueba se compra con XLM en el mercado de testnet.
@@ -38,7 +38,8 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Publicado (2026-12-23):** la versión de una sola entrega, con el contrato y el release `prover-CA44EXFQ`. Un clon limpio de GitHub baja la llave y cobra en testnet.
 - **Llaves de los servicios de correo:** `web/src/mail.ts` tiene la lista de nombres y se actualiza a mano. Gmail firma con `20260707` desde antes del 2026-12-27; un depósito hecho sin esa llave rechaza sus correos.
 - **Copia limpia (2026-12-28):** un clon local de la rama instala, arranca, baja los archivos de la prueba desde un servidor local y pasa las pruebas sin red. Falta repetirlo desde GitHub.
-- **Falta:** completar un pago con un Gmail real, probar en un celular real y probar Varial a mano.
+- **Pago con un Gmail real (2026-12-29):** hecho en la web pública, con 5 USDC de prueba: billetera `815762a9…` y pago `3d177b7b…`, unos 40 segundos por correo. El depósito lo hizo una billetera de prueba; la misma persona aprobó y recibió.
+- **Falta:** probar otros servicios de correo, un celular real y Varial a mano.
 - **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, público, con licencia GPL-3.0. Antes de cada push se pregunta.
 - **Inscripción en DoraHacks:** hecha el 2026-12-14. Falta crear la ficha ("Create", pide un contacto) y entregarla ("Submit for Review"), que son dos pasos distintos.
 

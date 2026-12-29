@@ -596,6 +596,19 @@ test('the contract decides when the money can go back, not the clock of the brow
   await expect(page.locator('#escrow-result')).toContainText('The receiver still has time to get it', { timeout: 40_000 })
 })
 
+test('someone who comes back after both emails reads about the payment last', async ({ page }) => {
+  // The mailbox tells both things at once to a page that was in the background.
+  let ready = false
+  const done = { state: 'done', transaction: 'a'.repeat(64) }
+  await page.route(/\/escrows\//, route => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: ready ? { 0: done, wallet: done } : {} }))
+  await deposit(page, 'Approved: BK7730-1', ['9'])
+  await as(page, 'The receiver')
+  await expect(step(page, '#collect')).toHaveText('Choose your wallet')
+  await page.waitForResponse(/\/escrows\//)
+  ready = true
+  await expect(page.locator('#escrow-result')).toContainText('9 USDC sent', { timeout: 20_000 })
+})
+
 test('finished escrows show how they ended', async ({ page }) => {
   const { id, release, refund } = deployment.escrows.concert
   await page.goto(`/#/escrow/${id}`)
