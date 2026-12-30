@@ -30,9 +30,23 @@ It proves an example before it opens, so a server that cannot make proofs never 
 
 **What it keeps.** The link of each escrow, until nothing is left to pay, which it checks every hour, and the headers of an email, until it is used. It never stores the message or the attachments. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
 
-**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, once, with a limit per day, and not to a payer who also approves. The one at `postpaid.suchima.com` writes from `postpaid@codanda.com`. In a mailbox without that account, or past the limit, the payer sends an email that the app wrote.
+**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, with a limit per day, and not to a payer who also approves. Every email to one person about the same escrow goes in one thread, and an answer goes to the other person, not to the mailbox. It keeps when it wrote, never what people say to each other. The one at `postpaid.suchima.com` writes from `postpaid@codanda.com`. In a mailbox without that account, or past the limit, the payer sends an email that the app wrote.
 
 **It is optional.** The page of the receiver also takes the email as a file. If the mailbox does not answer, that browser makes the proof, with the [prover files](development.md#prover-files). Anyone can run another mailbox: see [Run your own mailbox](development.md#run-your-own-mailbox).
+
+## Several people at once
+
+*Pay several people* takes a list, one line for each person: name, email, amount and, if there is one, the job. One person approves all of them, and everyone has the same dates.
+
+On Stellar, each person has an escrow of their own, the same as any other: it is approved, paid or refunded alone. [`together`](../contracts/together/src/lib.rs) calls `deposit` once for each one, so one signature opens all of them or none. It has no admin and never holds money. With several milestones, each one pays an equal part.
+
+**The payer** has a page to follow up. For each person it shows the job and the amount, who has to act now and until when, and a history with the date and the transaction of each step. What is about to expire comes first. From there the payer can write to someone, get a refund of what expired, or ask Postpaid for a reminder, which goes in the thread of its first email, once a day.
+
+**Whoever approves** gets one email for the whole list, and one page. Each person still needs an email of their own, because one email releases one milestone.
+
+**Each receiver** gets their own link and sees nothing about the others: the code of each escrow comes from a secret that only the payer and the approver have.
+
+One transaction of Stellar has a maximum size. With the fingerprint wallet, on testnet, 40 people with two milestones [fit](https://stellar.expert/explorer/testnet/tx/986f5ff7a549386c258c3fdb5bf3476e19edcf3c1b1522d9f00f91d65254111c) and 45 did not, so the app stops at 30 people with [three milestones](https://stellar.expert/explorer/testnet/tx/7d91fa24d9e3866f05dba5d5a563b873718214236452cc0ed4b6668b0eb41bf7).
 
 ## The wallet that opens with a fingerprint
 

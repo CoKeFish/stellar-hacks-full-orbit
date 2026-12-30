@@ -115,6 +115,6 @@ both check
 jq --arg id "$ID" --arg wasm "$(sha256sum "$WASM" | cut -d' ' -f1)" --arg amount "$AMOUNT" \
   --slurpfile f "$LOG/flight.json" --slurpfile c "$LOG/concert.json" --arg named "$(tx_of "$LOG/wallet")" \
   '{network:"testnet",contract:$id,wasm_sha256:$wasm,token:"native",amount:$amount,
-    escrows:{flight:$f[0],concert:($c[0] + {set_wallet:$named})}} + (. | {trustless_work})' \
+    escrows:{flight:$f[0],concert:($c[0] + {set_wallet:$named})}} + (. | {together, trustless_work})' \
   deployments/testnet.json >"$LOG/deployment.json"
 tee deployments/testnet.json <"$LOG/deployment.json"

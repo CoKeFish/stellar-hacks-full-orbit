@@ -1,7 +1,7 @@
 #![no_std]
 //! Deposits in many escrows of Postpaid with one signature.
 //!
-//! A program that pays many people makes one escrow for each: every one has its
+//! Whoever pays many people makes one escrow for each: every one has its
 //! own receiver, milestones and dates, and ends on its own. This contract only
 //! opens them in the same transaction, so either all of them exist or none does.
 //!

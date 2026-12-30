@@ -41,6 +41,7 @@ There is no admin: nobody can change an escrow or move its money elsewhere. The 
 
 **It also works:**
 
+- **For several people.** Paste a list, sign once and follow up on everyone from one page: what was agreed, who has to act now and until when, and what already happened, with its transactions. Whoever approves gets one email with the whole list. [Try it](https://postpaid-stellar.vercel.app/#/demo/several).
 - **Inside Trustless Work.** A second contract lets an email approve the milestones of their escrows. [Try it](https://postpaid-stellar.vercel.app/#/trustless).
 - **Inside Gmail.** A panel next to your emails to deposit, ask for a deposit and approve. It is a prototype that you [install as your own copy](gmail/README.md).
 
@@ -79,19 +80,22 @@ To run your own mailbox, create your own proving key or deploy the contracts, se
 | What | Where |
 |---|---|
 | The escrow contract | [`CCFRRAVS…`](https://stellar.expert/explorer/testnet/contract/CCFRRAVSAXMWF3VAGLKENL4M67E7MVY764EXE3FPCL35HEBPGYAVMGYY) |
+| The contract that opens many escrows with one signature | [`CAXTWFM6…`](https://stellar.expert/explorer/testnet/contract/CAXTWFM6VWIBGOJHKGMWRR4OJWA46D6BIKE3JOTKOBBWK2RDRPLHTJOD) |
 | The contract for Trustless Work | [`CBZF7K5M…`](https://stellar.expert/explorer/testnet/contract/CBZF7K5MSNAFA254GSCG2VFXZIXP7ZD2TWJL7Z6X3L2A4URINBDNATWE) |
 | A real Gmail account chose a wallet, and another approved the payment | [`de2a301e…`](https://stellar.expert/explorer/testnet/tx/de2a301e6ad915c9669b84093b9de4e36c7364843f4e77446a58fec734c45f6c), [`bfdbaddb…`](https://stellar.expert/explorer/testnet/tx/bfdbaddb135dd0cb000829ec172f47768a972e443c9262e546859b218f7f3fd0) |
 | A real Microsoft 365 account approved a payment | [`d60bfe80…`](https://stellar.expert/explorer/testnet/tx/d60bfe80ca490bc5c163c06fd3625820baa8d9ecfb56ba303b31d2a72abc1dd8) |
 | An approval sent from the panel in Gmail | [`f53a3465…`](https://stellar.expert/explorer/testnet/tx/f53a3465dfc56e68df08ded399fb331abbbd2c28c17102ea2869791a50b61177) |
+| One signature deposited for four people, and an email paid the first one. The people are simulated | [`a3fe4d80…`](https://stellar.expert/explorer/testnet/tx/a3fe4d80e4c2d0157ae8298f01e0dfd899db363c87e05844b88cbe7513164e3f), [`65ce25fd…`](https://stellar.expert/explorer/testnet/tx/65ce25fd7bbeabe978b6d919444f8d15f2755059ee0aba775e9214746993b944) |
 | An email released a milestone of Trustless Work | [`cdc3b260…`](https://stellar.expert/explorer/testnet/tx/cdc3b260657f591066015270074fbbec7cb7e62684a7589d9701658d45a27cc3) |
 | An expired milestone went back to the payer | [`0ef4a982…`](https://stellar.expert/explorer/testnet/tx/0ef4a982a87d41d8ac4b27e7c572b6975962b9bf0830b8fbbf4223844e8a8941) |
 
 To check that the contracts are this code, build them and compare the hashes with the ones that the explorer shows:
 
 ```sh
-docker compose run --rm tools bash -c 'cd contracts && stellar contract build && sha256sum target/wasm32v1-none/release/{postpaid,approver}.wasm'
+docker compose run --rm tools bash -c 'cd contracts && stellar contract build && sha256sum target/wasm32v1-none/release/{postpaid,approver,together}.wasm'
 # 8a4e568cc0f37a1b18c96f08d26c7a24994b9f111667984ee8ea2ef9119bb93b  postpaid
 # 0c700f24ddfb5a55c3fb12fc49cefbacf8d1d621a146ae9b71b95c70e9027bf3  approver
+# 272c96b9ddcf152dfcf55664e92f7b51c6084299d967bc7f846b69d4eea3d830  together
 ```
 
 The author made these tests with their own accounts, so no outside user has tried it yet. In the Gmail one, the same wallet paid and received. All the examples are in [Development](docs/development.md#testnet-examples), and the ids in [`deployments/testnet.json`](deployments/testnet.json).
@@ -112,7 +116,7 @@ The rest, with the details, is in [What is not done](docs/limits.md).
 
 | Folder | What it has |
 |---|---|
-| [`contracts/`](contracts/) | `postpaid`, `approver` (for Trustless Work) and `signed-email`, the check that both share and that any Soroban contract can use |
+| [`contracts/`](contracts/) | `postpaid`, `together` (many escrows with one signature), `approver` (for Trustless Work) and `signed-email`, the check that `postpaid` and `approver` share and that any Soroban contract can use |
 | [`circuits/`](circuits/) | The circuit, and the scripts that create the key and test it |
 | [`web/`](web/) | The app, in English and Spanish, and the mailbox in `web/mailbox` |
 | [`gmail/`](gmail/) | The panel for Gmail |

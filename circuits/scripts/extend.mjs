@@ -1,6 +1,6 @@
 // node scripts/extend.mjs [days]
 // Stellar archives what nobody pays to keep: a new contract or escrow lasts
-// about a week. This keeps both contracts and the escrows of
+// about a week. This keeps the contracts and the escrows of
 // deployments/testnet.json for longer. Anyone can pay for it, so a new account
 // of testnet does. Run inside the toolbox.
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { Address, BASE_FEE, Contract, Keypair, Networks, Operation, SorobanDataB
 const LEDGERS_PER_DAY = 17_280;
 const days = Number(process.argv[2] ?? 90);
 if (!(days > 0 && days < 180)) throw new Error('usage: extend.mjs [days, fewer than 180]');
-const { contract, escrows, trustless_work: { approver, escrow } } = JSON.parse(readFileSync(new URL('../../deployments/testnet.json', import.meta.url)));
+const { contract, together, escrows, trustless_work: { approver, escrow } } = JSON.parse(readFileSync(new URL('../../deployments/testnet.json', import.meta.url)));
 const server = new rpc.Server('https://soroban-testnet.stellar.org');
 
 /** The key under which a contract stores something that lasts. */
@@ -20,6 +20,7 @@ const code = async (id) => xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractC
 const entries = {
   'postpaid': new Contract(contract).getFootprint(), 'postpaid, its code': await code(contract),
   'approver': new Contract(approver).getFootprint(), 'approver, its code': await code(approver),
+  'together': new Contract(together).getFootprint(), 'together, its code': await code(together),
   'escrow in Trustless Work': stored(approver, 'Approver', new Address(escrow).toScVal()),
   ...Object.fromEntries(Object.entries(escrows).map(([name, { id }]) => [`escrow ${name}`, stored(contract, 'Escrow', xdr.ScVal.scvBytes(Buffer.from(id, 'hex')))])),
 };

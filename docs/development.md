@@ -6,6 +6,8 @@ To run the app, see [How to run](../README.md#how-to-run).
 
 **With two people.** The payer can also be the one who approves. Choose *Me* in “Who approves?”, or *The payer* under the example on the home before you press *Try the demo*. The payer then approves from their own page.
 
+**With several people.** *Pay several people*, on the home, or [the demo](https://postpaid-stellar.vercel.app/#/demo/several) with a list that is already written. The bar at the top sends the emails of the receivers, one by one.
+
 **Paid examples**, in the bar when the demo starts, checks two saved proofs in the browser, and their transactions.
 
 **Use it with real people.** Press **Deposit in escrow**. The form asks who receives, who approves and how much. Each answer folds when it is done and can be changed. It shows the agreement in words next to the button. It pays from a wallet that opens with your fingerprint, face or PIN and that the app fills with test money, or with Varial (formerly Freighter). After the deposit, the page of each person shows one step at a time. If you approve yourself, choose *Me*. To see what everyone else sees, open a link without its last part: `#/escrow/<id>`.
@@ -40,6 +42,8 @@ docker compose run --rm tools bash -c '
 docker compose run --rm tools scripts/testnet-check.sh   # deploys, and updates the examples and deployments/testnet.json
 ```
 
+`together` only needs the address of the new contract: `stellar contract deploy --wasm contracts/target/wasm32v1-none/release/together.wasm --source admin --network testnet -- --postpaid <contract>`, and its id goes in `deployments/testnet.json`.
+
 `approver` uses the same key, so it needs its own deployment too. The last command creates an escrow in Trustless Work, checks everything against it and saves the ids:
 
 ```sh
@@ -53,14 +57,14 @@ docker compose run --rm tools bash -c '
 ## Tests
 
 ```sh
-docker compose run --rm tools bash -c 'cd contracts && cargo test'                  # both contracts, with real proofs
+docker compose run --rm tools bash -c 'cd contracts && cargo test'                  # the contracts, with real proofs
 docker compose run --rm tools node circuits/scripts/test-circuit.mjs                 # genuine and forged emails
 docker compose run --rm tools node circuits/scripts/test-real-emails.mjs             # emails signed by iCloud and Outlook
 cd web && npx playwright install chromium && npm test                                # screens, offline
 LIVE_TESTNET=1 npm test                                                              # several people and devices, real proofs, testnet
 ```
 
-GitHub runs the first and the fourth on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml). The circuit tests need `setup.sh`. In the live ones, the test that does without the mailbox needs the prover files, and three need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
+GitHub runs the first and the fourth on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml). The circuit tests need `setup.sh`. In the live ones, the test that does without the mailbox needs the prover files, and four need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
 
 ## Testnet examples
 
