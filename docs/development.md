@@ -64,7 +64,7 @@ cd web && npx playwright install chromium && npm test                           
 LIVE_TESTNET=1 npm test                                                              # several people and devices, real proofs, testnet
 ```
 
-GitHub runs the first and the fourth on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml). The circuit tests need `setup.sh`. In the live ones, the test that does without the mailbox needs the prover files, and four need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
+GitHub runs the first and the fourth on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml). The circuit tests need `setup.sh`. In the live ones, the test that does without the mailbox needs the prover files, and five need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
 
 ## Testnet examples
 

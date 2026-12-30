@@ -8,8 +8,9 @@ The short version is in the [README](../README.md#how-it-works).
 |---|---|
 | **Payer** | Answers three questions, one at a time: who receives, who approves and how much. The app suggests the dates and the subjects. One button creates the wallet, if there is none yet, and moves all the money into the contract. Postpaid then sends each person their link by email. The next time, choosing the same people is a tap. |
 | **Receiver** | Opens the link, creates a wallet with a fingerprint or brings one, and confirms it with an email of their own that names it, already written. The money arrives alone after each approval. No extension or fees needed. In the next escrow the same wallet is chosen by itself. |
+| **Receiver, when the job is done** | Taps *I finished* and writes a note, a link or the names of some files. An email of their own signs it. This step is optional: an approval does not wait for it. |
 | **Approver** | Opens their link, taps *Approve* and sends the email that appears, or writes it on their own. Mail servers already sign what they send (DKIM), so there is nothing to install. It can be the payer, who then approves from their own page. |
-| **Mailbox** | Gets both emails at `pay@postpaid.suchima.com`, proves each one and sends the proof. It cannot take the money or send it anywhere else. |
+| **Mailbox** | Gets those emails at `pay@postpaid.suchima.com`, proves each one and sends the proof. It cannot take the money or send it anywhere else. |
 | **Contract** | Holds the money, checks each proof and pays that milestone. Only an email sent after the deposit and before its last day counts. What nobody collects in time can be refunded to the payer. |
 
 ## From the deposit to the payment
@@ -28,11 +29,26 @@ It proves an example before it opens, so a server that cannot make proofs never 
 
 **What it can do.** The proof is tied to the wallet that the receiver chose, and the contract checks it. A dishonest mailbox could read the headers of the emails or ignore them, but not take the money, send it to another wallet or approve anything. That holds while nobody forges proofs, which the person who made the [proving key](limits.md) could do.
 
-**What it keeps.** The link of each escrow, until nothing is left to pay, which it checks every hour, and the headers of an email, until it is used. It never stores the message or the attachments. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
+**What it keeps.** The link of each escrow, until nothing is left to pay, which it checks every hour, and the headers of an email, until it is used. It never stores the message or the attachments. The deliveries stay too, encrypted with the code of the escrow, which the mailbox forgets with the link: after that, only whoever has the link can read them. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
 
-**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, with a limit per day, and not to a payer who also approves. Every email to one person about the same escrow goes in one thread, and an answer goes to the other person, not to the mailbox. It keeps when it wrote, never what people say to each other. The one at `postpaid.suchima.com` writes from `postpaid@codanda.com`. In a mailbox without that account, or past the limit, the payer sends an email that the app wrote.
+**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, with a limit per day, and not to a payer who also approves. Every email to one person about the same escrow goes in one thread, and an answer goes to the other person, not to the mailbox. It keeps when it wrote, never what people say to each other.
+
+**The payer can ask for the news.** They send an email from their own address, already written, and the mailbox answers in one thread when something is delivered, paid, about to expire or ready for a refund. Another email stops it, and every notice has a link for that. Nobody else can sign them up, because it is their email that asks. The one at `postpaid.suchima.com` writes from `postpaid@codanda.com`. In a mailbox without that account, or past the limit, the payer sends an email that the app wrote.
 
 **It is optional.** The page of the receiver also takes the email as a file. If the mailbox does not answer, that browser makes the proof, with the [prover files](development.md#prover-files). Anyone can run another mailbox: see [Run your own mailbox](development.md#run-your-own-mailbox).
+
+## What was delivered
+
+The receiver says that a job is done from their page, with a note of up to 500 characters, a link and up to five files. The files never leave their computer: the browser computes the SHA-256 of each one, and only its name, size and hash are part of the delivery.
+
+1. The browser joins the id of the escrow, its secret code and the delivery, and computes one fingerprint of all that (SHA-256).
+2. The receiver sends an email that is already written, with that fingerprint in its subject: `Delivered: Bakery website (<fingerprint>)`. Their mail service signs it (DKIM), as with the other emails.
+3. The mailbox checks that signature, and that the sender is the receiver of that escrow. It keeps the delivery encrypted, with the signed headers, and tells whoever approves in the thread that they already have.
+4. It writes the fingerprint in a transaction on Stellar, as its memo. Nobody can read the delivery there or relate it to the escrow, and its date cannot be changed later.
+
+**Anyone with the link can check it without trusting the mailbox.** The page computes the fingerprint again, checks the signature of the email and that it is from the receiver that the contract knows, and looks for the memo on Stellar. If something does not match, it says so. *Check a file* compares any file with the ones that were delivered.
+
+A delivery moves no money: only the email of whoever approves does.
 
 ## Several people at once
 
@@ -40,7 +56,7 @@ It proves an example before it opens, so a server that cannot make proofs never 
 
 On Stellar, each person has an escrow of their own, the same as any other: it is approved, paid or refunded alone. [`together`](../contracts/together/src/lib.rs) calls `deposit` once for each one, so one signature opens all of them or none. It has no admin and never holds money. With several milestones, each one pays an equal part.
 
-**The payer** has a page to follow up. For each person it shows the job and the amount, who has to act now and until when, and a history with the date and the transaction of each step. What is about to expire comes first. From there the payer can write to someone, get a refund of what expired, or ask Postpaid for a reminder, which goes in the thread of its first email, once a day.
+**The payer** has a page to follow up. For each person it shows the job and the amount, who has to act now and until when, and a history with the date and the transaction of each step. What is about to expire comes first. From there the payer can write to someone, get a refund of what expired, or ask Postpaid for a reminder, which goes in the thread of its first email, once a day. The page of a single escrow has the same history and reminders.
 
 **Whoever approves** gets one email for the whole list, and one page. Each person still needs an email of their own, because one email releases one milestone.
 
@@ -85,7 +101,8 @@ The contract takes any Stellar token. The app offers USDC and XLM, and shows any
 | Amounts, dates and token | Name of the job |
 | Wallets of the payer and the receiver | Email addresses of the approver and the receiver |
 | Fingerprints of the people and the subjects | Exact subjects |
-| Date and time zone of each email that was used | The secret code of the escrow |
+| Date and time zone of each email that was used | What was delivered |
+| Fingerprint of each delivery, without saying of which escrow | The secret code of the escrow |
 
 A fingerprint is a Poseidon hash of the data and a random 31-byte code. Without the code, nobody can try addresses until one matches, or notice that two escrows have the same approver. The circuit computes the same fingerprints from the signed email, so the contract compares them without learning what they hide.
 

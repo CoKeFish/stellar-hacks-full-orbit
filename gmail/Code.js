@@ -4,7 +4,8 @@
 // - Whoever pays opens a deposit for the person who wrote the open email.
 // - Whoever receives puts a request for a deposit in the email they are writing.
 // - Whoever approves sees the money and gets the approval email already written.
-// - Next to an email from someone, their payments and how each one is going.
+// - Next to an email from someone, their payments, what they delivered and how
+//   each one is going. Whoever pays can remind the person who has to act.
 // It has no keys and moves no money. The approval is a normal email that the
 // person sends, and the contract checks its signature as always.
 
@@ -63,6 +64,15 @@ function onRefresh(event) {
   const { deposit } = event.parameters ?? {}
   const news = deposit ? about(JSON.parse(deposit), event) : onHome()
   return CardService.newActionResponseBuilder().setNavigation(CardService.newNavigation().updateCard(news)).build()
+}
+/** Postpaid writes again to whoever has to do something, in the thread that they already have. */
+function onRemind(event) {
+  const { deposit, who } = event.parameters
+  const { book } = read(JSON.parse(deposit))
+  const [answer] = UrlFetchApp.fetchAll([{ url: `${SERVER}/groups/reminders`, method: 'post', contentType: 'text/plain', payload: `${who}\n${book}`, muteHttpExceptions: true }])
+  const words = answer.getResponseCode() === 202 ? say('Reminder sent', 'Recordatorio enviado') : say('Postpaid could not write to them now', 'Postpaid no pudo escribirle ahora')
+  return CardService.newActionResponseBuilder().setNotification(CardService.newNotification().setText(words))
+    .setNavigation(CardService.newNavigation().updateCard(about(JSON.parse(deposit), event))).build()
 }
 function onDeposit(event) { return show(about(JSON.parse(event.parameters.deposit), event)) }
 
@@ -159,13 +169,16 @@ function requestHtml({ formInput = {} }) {
 
 // ---- One escrow -----------------------------------------------------------
 
-/** What a link says. The one of a list is long, so it is kept apart and people go by their number. */
+/**
+ * What a link says. The one of a list is long, so it is kept apart and people go by their number.
+ * The book is how the mailbox reads a link: one escrow, or a whole list.
+ */
 function read(deposit) {
   const { view, id, packed, group, index } = deposit
-  if (!group) return { ...deposit, details: unpack(packed), question: `/escrows/${id}`, path: `${view}/${id}/${packed}` }
+  if (!group) return { ...deposit, details: unpack(packed), book: `${id}/${packed}`, path: `${view}/${id}/${packed}` }
   const link = listLink(group)
   const list = unpackList(link)
-  return { ...deposit, list, details: list?.people[index], id: list?.people[index]?.id, packed: link, question: '/groups', path: `${view}/${group}/${link}` }
+  return { ...deposit, list, details: list?.people[index], id: list?.people[index]?.id, book: link, path: `${view}/${group}/${link}` }
 }
 const problemWith = state => state?.genuine === false
   ? say('This link is not about that escrow. Do not approve anything from here.', 'Este enlace no es de ese depósito. No apruebes nada desde aquí.')
@@ -183,7 +196,7 @@ function rowsFor(known) {
   })
 }
 
-const ORDER = ['expired', 'open', 'late', 'paid', 'refunded']
+const ORDER = ['expired', 'delivered', 'open', 'late', 'paid', 'refunded']
 /** Everyone in a list, first the ones who wait for something. */
 function aboutList({ view, group }) {
   const { list, path } = read({ view, group })
@@ -192,7 +205,7 @@ function aboutList({ view, group }) {
   const states = lookUp(people)
   const problem = problemWith(states.find(state => state?.genuine === false) ?? states.find(Boolean))
   if (problem) return card(list.name).addSection(section().addWidget(text(problem)).addWidget(open(path))).build()
-  const nextOf = state => state ? ORDER.find(wanted => state.milestones.some(({ status }) => status === wanted)) : 'open'
+  const nextOf = state => state ? ORDER.find(wanted => state.milestones.some(({ status, delivered }) => (delivered ? 'delivered' : status) === wanted)) : 'open'
   const everyone = section()
   if (list.approver === myAddress()) everyone.addWidget(text(say('You approve each one with its own email.', 'Tú apruebas cada uno con su propio correo.')))
   people.map(({ index, details }) => ({ index, details, state: states[index] })).sort((a, b) => ORDER.indexOf(nextOf(a.state)) - ORDER.indexOf(nextOf(b.state)) || a.index - b.index)
@@ -204,8 +217,8 @@ function aboutList({ view, group }) {
 }
 
 function aboutDeposit(deposit, { gmail }) {
-  const { view, id, packed, group, index, details, question, path } = read(deposit)
-  const [state] = details ? lookUp([{ id, packed, index, question }]) : [{ genuine: false }]
+  const { view, id, packed, group, index, details, book, path } = read(deposit)
+  const [state] = details ? lookUp([{ id, index, book }]) : [{ genuine: false }]
   const me = myAddress()
   const page = open(!group && details?.receiver === me && details.approver !== me ? `escrow/${id}/${packed}` : path)
   const problem = problemWith(state)
@@ -218,8 +231,8 @@ function aboutDeposit(deposit, { gmail }) {
     .addWidget(row(!receiver ? say('A Stellar wallet', 'Una billetera de Stellar') : receiver === me ? say('You', 'Tú') : receiver, say('Receives', 'Recibe')))
   const parts = section()
   state.milestones.forEach((milestone, i) => {
-    const { amount, status, email_by } = milestone
-    parts.addWidget(row(money(amount, state.token), `${statusName(status)}${status === 'open' ? say(`, until ${day(email_by)}`, `, hasta el ${day(email_by)}`) : ''}`, subjects[i]))
+    const { amount, status, email_by, delivered } = milestone
+    parts.addWidget(row(money(amount, state.token), `${statusName(delivered ? 'delivered' : status)}${status === 'open' ? say(`, until ${day(email_by)}`, `, hasta el ${day(email_by)}`) : ''}`, subjects[i]))
     const working = /queued|proving/.test(state.progress[i]?.state)
     if (working) parts.addWidget(text(say('Postpaid got the email and is proving it. It usually takes less than a minute.', 'Postpaid recibió el correo y lo está probando. Suele tardar menos de un minuto.')))
     // A subject with accents travels encoded, and Gmail could encode it in another way.
@@ -236,17 +249,46 @@ function aboutDeposit(deposit, { gmail }) {
       : isOpen && receiver && !state.wallet && /deposit|follow-up/.test(view) ? say(`${receiver} has to choose a wallet.`, `${receiver} tiene que elegir su billetera.`)
         : isOpen && view !== 'escrow' ? say(`Only an email from ${approver} approves it.`, `Solo lo aprueba un correo de ${approver}.`) : ''
   if (next) parts.addWidget(text(next))
-  return card(name, headline(state)).addSection(parts).addSection(people).addSection(section().addWidget(CardService.newButtonSet().addButton(page).addButton(refresh({ deposit: JSON.stringify(group ? { view, group, index } : { view, id, packed }) })))).build()
+  const same = JSON.stringify(group ? { view, group, index } : { view, id, packed })
+  // Whoever pays reminds the person who has to act, and whoever delivered the one who approves. Once a day.
+  const isPaying = /deposit|follow-up/.test(view) && receiver !== me, isWaiting = state.milestones.some(({ delivered }) => delivered) && receiver === me
+  const who = receiver && !state.wallet ? 'receiver' : 'approver'
+  if (isOpen && (isPaying || isWaiting && who === 'approver') && { receiver, approver }[who] !== me && canRemind(state.letters[who])) {
+    parts.addWidget(button(say('Remind them', 'Recordárselo'), true).setOnClickAction(action('onRemind', { deposit: same, who: who === 'approver' ? who : String(index ?? 0) })))
+  }
+  if (isOpen && receiver === me && state.wallet && !group) parts.addWidget(link(isWaiting ? say('Deliver something else', 'Entregar algo más') : say('I finished', 'Ya terminé'), `${APP}/#/escrow/${id}/${packed}`, isWaiting))
+  const built = card(name, headline(state)).addSection(parts)
+  const delivered = state.milestones.some(({ delivered }) => delivered) ? deliveredIn(book, index, state, receiver) : undefined
+  return (delivered ? built.addSection(delivered) : built).addSection(people).addSection(section().addWidget(CardService.newButtonSet().addButton(page).addButton(refresh({ deposit: same })))).build()
+}
+/** Not before they got their link, and once a day. */
+const canRemind = letters => letters.length === 1 || letters.length > 1 && Date.now() - letters[letters.length - 1] > 86400000
+
+/** What the receiver delivered and nobody approved yet. Postpaid only keeps what their own email signed. */
+function deliveredIn(book, index, { milestones }, receiver) {
+  const [answer] = UrlFetchApp.fetchAll([{ url: `${SERVER}/groups/deliveries`, method: 'post', contentType: 'text/plain', payload: book, muteHttpExceptions: true }])
+  const all = answer.getResponseCode() === 200 ? JSON.parse(answer.getContentText()).people[index ?? 0] : []
+  const found = section(say('Delivered', 'Entregado'))
+  if (!all.length) return found.addWidget(text(say('Open it in Postpaid to see it.', 'Ábrelo en Postpaid para verlo.')))
+  milestones.forEach(({ delivered }, i) => {
+    const last = delivered && all.filter(({ milestone }) => milestone === i).pop()
+    if (!last) return
+    const { content: { note, link: place, files }, at } = last
+    const moment = new Date(at * 1000).toLocaleDateString(say('en', 'es'), { month: 'long', day: 'numeric' })
+    found.addWidget(row(note || place || files.map(({ name }) => name).join(', '), `${milestones.length > 1 ? say(`Milestone ${i + 1}, `, `Hito ${i + 1}, `) : ''}${moment}`, say(`Signed by ${receiver}`, `Lo firmó ${receiver}`)))
+    if (/^https?:\/\//.test(place)) found.addWidget(link(say('Open what they delivered', 'Abrir lo que entregó'), place, true))
+  })
+  return found
 }
 
 const statusName = status => ({
-  open: say('Waiting for the email', 'Espera el correo'), late: say('The time to approve is over', 'Se acabó el tiempo para aprobar'),
+  open: say('Waiting for the email', 'Espera el correo'), delivered: say('Delivered, to approve', 'Entregado, falta aprobar'), late: say('The time to approve is over', 'Se acabó el tiempo para aprobar'),
   expired: say('Ready for a refund', 'Listo para reembolsar'), paid: say('Paid', 'Pagado'), refunded: say('Refunded', 'Reembolsado'),
 })[status]
 function headline({ milestones, token }) {
   const total = money(milestones.reduce((sum, { amount }) => sum + amount, 0), token)
   const paid = milestones.filter(({ status }) => status === 'paid').length
-  return `${total} · ${milestones.length > 1 && paid && paid < milestones.length ? say(`${paid} of ${milestones.length} paid`, `${paid} de ${milestones.length} pagados`)
+  return `${total} · ${milestones.some(({ delivered }) => delivered) ? statusName('delivered') : milestones.length > 1 && paid && paid < milestones.length ? say(`${paid} of ${milestones.length} paid`, `${paid} de ${milestones.length} pagados`)
     : statusName((milestones.find(({ status }) => status === 'open') ?? milestones[milestones.length - 1]).status)}`
 }
 const money = (amount, token) => `${(amount / 1e7).toLocaleString(say('en', 'es'), { maximumFractionDigits: 7 })} ${TOKENS[token] ?? say('of an unknown token', 'de un token desconocido')}`
@@ -288,24 +330,26 @@ function unpackList(packed) {
 function lookUp(list) {
   if (!list.length) return []
   // The people of a list share one link.
-  const links = [...new Set(list.map(({ packed }) => packed))]
+  const books = [...new Set(list.map(({ book }) => book))]
   const answers = UrlFetchApp.fetchAll([
-    ...links.map(link => ({ url: SERVER + list.find(({ packed }) => packed === link).question, method: 'post', contentType: 'text/plain', payload: link, muteHttpExceptions: true })),
+    ...books.map(book => ({ url: `${SERVER}/groups`, method: 'post', contentType: 'text/plain', payload: book, muteHttpExceptions: true })),
     ...list.map(({ id }) => ({ url: RPC, method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'simulateTransaction', params: { transaction: questionAbout(id) } }) })),
   ])
-  return list.map(({ packed, index }, i) => {
+  return list.map(({ book, index = 0 }, i) => {
     try {
-      const mailbox = answers[links.indexOf(packed)], stellar = answers[links.length + i]
+      const mailbox = answers[books.indexOf(book)], stellar = answers[books.length + i]
       const code = mailbox.getResponseCode()
       if (code !== 200) return { genuine: code === 422 ? false : undefined, milestones: [] }
       const { escrow: { token, milestones }, outcomes, wallet } = readValue(Utilities.base64Decode(JSON.parse(stellar.getContentText()).result.results[0].xdr))
       const now = Date.now() / 1000
-      const answer = JSON.parse(mailbox.getContentText())
+      const { people, approver } = JSON.parse(mailbox.getContentText())
+      const { progress, letters, handed } = people[index]
       return {
-        genuine: true, progress: index === undefined ? answer : answer.people[index].progress, token, wallet,
-        milestones: milestones.map(({ amount, email_by, refund_from }, i) => ({
-          amount, email_by, status: ['', 'paid', 'refunded'][outcomes[i].status] || (now >= refund_from ? 'expired' : now >= email_by ? 'late' : 'open'),
-        })),
+        genuine: true, progress, letters: { receiver: letters, approver }, token, wallet,
+        milestones: milestones.map(({ amount, email_by, refund_from }, i) => {
+          const status = ['', 'paid', 'refunded'][outcomes[i].status] || (now >= refund_from ? 'expired' : now >= email_by ? 'late' : 'open')
+          return { amount, email_by, status, delivered: status === 'open' && handed.some(({ milestone }) => milestone === i) }
+        }),
       }
     } catch (reason) {
       return undefined

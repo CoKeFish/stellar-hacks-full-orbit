@@ -41,7 +41,14 @@ function record({ statuses = [0, 0], wallet = false, due = Date.now() / 1000 + 8
 
 type Widget = { kind: string, set: { [name: string]: any }, items: any[] }
 type Mail = { from: string, to?: string, body: string }
-function gmail({ me = DANA, mail, answer = { code: 200, progress: {}, record: record() }, language = 'en' }: { me?: string, mail?: Mail, answer?: { code: number, progress: object, record: string }, language?: string } = {}) {
+type Person = { progress: object, letters: number[], handed: object[] }
+type Answer = {
+  code: number, record: string
+  /** What the mailbox did about the only payment, or about each one of a list. */
+  progress?: object, letters?: number[], handed?: object[], approver?: number[], people?: Person[]
+  deliveries?: object[], reminded?: number
+}
+function gmail({ me = DANA, mail, answer = { code: 200, record: record() }, language = 'en' }: { me?: string, mail?: Mail, answer?: Answer, language?: string } = {}) {
   const make = (kind: string): Widget => {
     const target: Widget = { kind, set: {}, items: [] }
     const proxy: Widget = new Proxy(target, {
@@ -70,7 +77,9 @@ function gmail({ me = DANA, mail, answer = { code: 200, progress: {}, record: re
     UrlFetchApp: { fetchAll: (requests: any[]) => requests.map(request => {
       asked.push(request)
       const stellar = request.url.includes('stellar.org')
-      return { getResponseCode: () => stellar ? 200 : answer.code, getContentText: () => JSON.stringify(stellar ? { result: { results: [{ xdr: answer.record }] } } : answer.progress) }
+      const { code, record, progress = {}, letters = [], handed = [], approver = [], people = [{ progress, letters, handed }], deliveries = [], reminded = 202 } = answer
+      const said = stellar ? { result: { results: [{ xdr: record }] } } : request.url.endsWith('/deliveries') ? { people: people.map(() => deliveries) } : { people, approver, sending: false, news: false }
+      return { getResponseCode: () => stellar ? 200 : request.url.endsWith('/reminders') ? reminded : code, getContentText: () => JSON.stringify(said) }
     }) },
     Utilities: {
       base64Decode: (text: string) => bytes(text, 'base64'), base64DecodeWebSafe: (text: string) => bytes(text, 'base64url'),
@@ -96,7 +105,7 @@ test('the add-on asks the contract of this deployment, and only goes where its m
   const question = new TransactionBuilder(new Account('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', '0'), { fee: '100', networkPassphrase: NETWORK.networkPassphrase })
     .addOperation(new Contract(deployment.contract).call('get', xdr.ScVal.scvBytes(Buffer.from(ID, 'hex')))).setTimeout(0).build().toXDR()
   expect(JSON.parse(asked[1].payload).params.transaction).toBe(question)
-  expect(asked[0]).toMatchObject({ url: `https://postpaid.suchima.com/escrows/${ID}`, payload: packed })
+  expect(asked[0]).toMatchObject({ url: 'https://postpaid.suchima.com/groups', payload: `${ID}/${packed}` })
   for (const { url } of asked) expect(manifest.urlFetchWhitelist.some((prefix: string) => url.startsWith(prefix))).toBe(true)
   for (const [currency, token] of Object.entries(TOKENS)) expect(code).toContain(`'${Buffer.from(Address.fromString(token).toBuffer()).toString('hex')}': '${currency}'`)
   // Gmail finds the functions by their names.
@@ -157,7 +166,7 @@ test('next to an email from someone, the panel shows their payments and how they
     people: [['Ana Ruiz', ANA, 'Logo design'], ['Bruno Díaz', 'bruno@studio.example', '']].map(([name, email, job], index) => ({ id: String(index + 7).repeat(64), name, email, job })),
   }
   const link = (view: string) => `https://postpaid-stellar.vercel.app/#/${view}/${idOf(list)}/${packGroup(list)}`
-  const answer = { code: 200, progress: { people: [{ progress: {}, letters: [] }, { progress: {}, letters: [] }], approver: [], sending: false }, record: record() }
+  const answer: Answer = { code: 200, people: [{ progress: {}, letters: [], handed: [] }, { progress: {}, letters: [], handed: [] }], record: record() }
 
   // Whoever pays brings the link of their follow-up once.
   const payer = gmail({ me: 'client@bakery.example', mail: { from: `Ana Ruiz <${ANA}>`, body: 'How is it going?' }, answer })
@@ -198,6 +207,37 @@ test('next to an email from someone, the panel shows their payments and how they
   const forged = gmail({ mail: { from: 'x@y.example', body: link('approvals') }, answer: { ...answer, code: 422 } })
   expect(words(forged.world.onMessage(event))).toContain('This link is not about that escrow.')
   expect(buttons(forged.world.onMessage(event)).map(({ text }) => text)).toEqual(['Open in Postpaid'])
+})
+
+test('the panel shows what was delivered, and reminds whoever has to act', () => {
+  const yesterday = Date.now() - 2 * 86_400_000
+  const at = Date.UTC(2026, 11, 30, 12) / 1000
+  const content = { milestone: 0, note: 'The <menu> is online.', link: 'https://studio.example/menu', files: [] }
+  const answer: Answer = { code: 200, record: record({ wallet: true }), letters: [yesterday], approver: [yesterday], handed: [{ milestone: 0, fingerprint: 'a'.repeat(64), at }], deliveries: [{ milestone: 0, at, content }] }
+  const depositLink = approveLink.replace('approve', 'deposit')
+  const payer = gmail({ me: 'client@bakery.example', mail: { from: ANA, body: depositLink }, answer })
+  const card = payer.world.onMessage(event)
+  expect(words(card)).toContain('100 USDC · Delivered, to approve')
+  expect(words(card)).toContain('The &#60;menu&#62; is online.')
+  expect(words(card)).toContain(`Signed by ${ANA}`)
+  expect(buttons(card).find(({ text }) => text === 'Open what they delivered')!.url).toBe(content.link)
+  const remind = buttons(card).find(({ text }) => text === 'Remind them')!
+  payer.asked.length = 0
+  const after = payer.world.onRemind({ ...event, parameters: remind.run!.Parameters })
+  expect(payer.asked[0]).toMatchObject({ url: 'https://postpaid.suchima.com/groups/reminders', payload: `approver\n${ID}/${packed}` })
+  expect(words(after.set.Notification)).toBe('Reminder sent')
+
+  const texts = (options: Parameters<typeof gmail>[0]) => buttons(gmail({ mail: { from: DANA, body: depositLink }, ...options }).world.onMessage(event)).map(({ text }) => text)
+  // Once a day, never to oneself, and never before they got their link.
+  expect(texts({ me: 'client@bakery.example', answer: { ...answer, approver: [yesterday, Date.now()] } })).not.toContain('Remind them')
+  expect(texts({ me: 'client@bakery.example', answer: { ...answer, approver: [] } })).not.toContain('Remind them')
+  expect(texts({ me: DANA, answer })).toEqual(['Approve 40 USDC', 'Approve 60 USDC', 'Open what they delivered', 'Open in Postpaid', 'Refresh'])
+  // Whoever has no wallet yet is the one who has to act.
+  const waiting = gmail({ me: 'client@bakery.example', mail: { from: ANA, body: depositLink }, answer: { ...answer, record: record(), handed: [] } })
+  expect(buttons(waiting.world.onMessage(event)).find(({ text }) => text === 'Remind them')!.run!.Parameters.who).toBe('0')
+  // The receiver says it from here.
+  expect(texts({ me: ANA, answer: { ...answer, handed: [] } })).toEqual(['I finished', 'Open in Postpaid', 'Refresh'])
+  expect(texts({ me: ANA, answer })).toContain('Remind them')
 })
 
 test('a deadline is the same day that the payer chose, wherever they live', () => {

@@ -7,8 +7,9 @@
 Whoever hires several people spends the week in threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
 
 1. **Pay one person or many.** Paste a list and sign once. The money, in USDC or XLM, waits in a Stellar contract.
-2. **Follow up on one page.** For each person: what was agreed, who has to act now, until when and what was paid, with its transaction. Reminders go in the same thread.
-3. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: milestone 2”, and the receiver gets paid, usually in less than a minute. **They need no wallet, no account and no app.**
+2. **Follow up on one page.** For each person: what was agreed, who has to act now, until when and what was paid. Reminders go in the same thread.
+3. **Every delivery can be traced.** The receiver says *I finished* with a note, a link or files. Their own email signs it, and its fingerprint is written on Stellar: who delivered what, and when.
+4. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: milestone 2”, and the receiver gets paid, usually in less than a minute. **They need no wallet, no account and no app.**
 
 [![The home of Postpaid: follow up and pay by email](docs/images/home.jpg)](https://postpaid-stellar.vercel.app)
 
@@ -48,7 +49,7 @@ There is no admin: nobody can change an escrow or move its money elsewhere. The 
 **It also works:**
 
 - **Inside Trustless Work.** A second contract lets an email approve the milestones of their escrows. [Try it](https://postpaid-stellar.vercel.app/#/trustless).
-- **Inside Gmail.** A panel next to your emails to deposit, ask for a deposit and approve. It is a prototype that you [install as your own copy](gmail/README.md).
+- **Inside Gmail.** A panel next to your emails to deposit, see what was delivered, remind someone and approve. It is a prototype that you [install as your own copy](gmail/README.md).
 
 More in [How it works](docs/how-it-works.md): the mailbox, the wallet, what is public and what is private, and the functions of the contract.
 
@@ -110,6 +111,7 @@ The author made these tests with their own accounts, so no outside user has trie
 - **Nothing is audited**, and one person made the proving key. Whoever made it could forge proofs.
 - **A generic subject is a risk.** The proof does not cover the recipient, so an email with the same subject that the approver sent to somebody else could release the money. The app suggests a subject with a unique reference.
 - **An approval is all or nothing.** There are no disputes, except in Trustless Work, which has its own.
+- **A delivery proves who said what and when**, not that the work is good. Postpaid keeps the fingerprint of a file, not the file.
 - **The approver has to write to the mailbox.** A notice that a company sends on its own does not arrive there: the receiver has to download it and drop it on the page.
 - **There is one mailbox, and its operator can see who approves what.** Anyone can run another.
 - **Only Gmail and Microsoft 365 were tested with real accounts.** The fingerprint wallet was not tried on real phones.

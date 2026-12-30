@@ -459,7 +459,7 @@ summary { min-height: 44px; line-height: 44px; color: var(--blue); font-weight: 
 .due[data-soon] { color: var(--amber); font-weight: 600; }
 .act > * { min-height: 44px; padding: 0 18px; font-size: 1rem; }
 #group-rows details { grid-column: 2 / -1; }
-.history li { display: grid; grid-template-columns: 150px 1fr; gap: 0 14px; padding: 7px 0; border-top: 1px solid var(--rule); font-size: .96rem; overflow-wrap: anywhere; }
+.history li { display: grid; grid-template-columns: 12.5rem 1fr; gap: 0 14px; padding: 7px 0; border-top: 1px solid var(--rule); font-size: .96rem; overflow-wrap: anywhere; }
 .history time { color: var(--body); }
 .history a { grid-column: 2; color: var(--blue); font-weight: 600; text-decoration: underline; }
 .more { display: flex; flex-wrap: wrap; gap: 0 22px; }
@@ -483,6 +483,8 @@ summary { min-height: 44px; line-height: 44px; color: var(--blue); font-weight: 
 .answer-file[data-state='success'] { color: var(--green); }
 .answer-file[data-state='warning'] { color: var(--amber); }
 #delivery { margin-top: 16px; }
+/* One thing at a time: what is for waiting comes back when the delivery is written. */
+#delivery:has(#deliver:not([hidden])) ~ * { display: none; }
 #deliver .cell :is(textarea, select) { width: 100%; }
 #deliver textarea { white-space: pre-wrap; }
 #deliver .cell + .cell { border-left: 0; border-top: 1px solid var(--rule); }
@@ -558,7 +560,7 @@ time { white-space: nowrap; }
 #gmail h2:not(:first-child) { margin-top: 34px; }
 #gmail :is(h2, .panels) ~ p { max-width: 62ch; margin-top: 12px; color: var(--body); }
 #gmail details { margin-top: 16px; }
-.panels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 16px; }
+.panels { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-top: 16px; }
 .panels li { display: flex; flex-direction: column; gap: 8px; }
 .panel { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: white; overflow-wrap: anywhere; }
 .panel-title { display: flex; align-items: center; gap: 8px; margin: 0 -16px 4px; padding: 0 16px 10px; border-bottom: 1px solid var(--line); }

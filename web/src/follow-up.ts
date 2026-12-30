@@ -57,6 +57,8 @@ let current: Page | undefined
 /** What comes next for someone, in the order in which it needs attention. */
 const TURNS = ['refund', 'delivered', 'link', 'wallet', 'approve', 'late', 'busy', 'paid', 'refunded'] as const
 type Turn = typeof TURNS[number]
+/** Whoever approves can do nothing about a refund, so it goes with what ended. */
+const placeOf = (turn: Turn, approving: boolean) => approving && turn === 'refund' ? TURNS.indexOf('paid') - .5 : TURNS.indexOf(turn)
 type Milestone = ReturnType<typeof milestonesOf>[number]
 type Next = {
   turn: Turn
@@ -244,7 +246,7 @@ const news = newsBox(get('#group-news'))
 function show(page: Page): string {
   const { group, rows, approving, paying } = page
   const all = rows.map(row => ({ row, next: nextOf(page, row) }))
-    .sort((a, b) => Number(isSoon(b.next)) - Number(isSoon(a.next)) || TURNS.indexOf(a.next.turn) - TURNS.indexOf(b.next.turn) || a.row.index - b.row.index)
+    .sort((a, b) => Number(isSoon(b.next)) - Number(isSoon(a.next)) || placeOf(a.next.turn, approving) - placeOf(b.next.turn, approving) || a.row.index - b.row.index)
   const sum = (...states: State[]) => rows.flatMap(milestonesOf).filter(({ state }) => states.includes(state)).reduce((total, { amount }) => total + amount, 0n)
   const [paid, waiting, refunded] = [sum('paid'), sum('open', 'late', 'expired'), sum('refunded')]
   get('#group-worth').textContent = priced(page, paid + waiting + refunded)

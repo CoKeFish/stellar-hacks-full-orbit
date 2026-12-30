@@ -9,10 +9,13 @@ A Google Workspace add-on: a panel next to your emails, on testnet, in English a
 | The approver | Next to the email that has their link | See the money, the milestones and the dates. **Approve** opens the approval email already written, and they press *Send* |
 | Everyone | In the panel, with no email open | The last six escrows or lists that they opened, with their state on Stellar |
 | The payer or the approver | Next to an email from someone in those | What that person is waiting for: the job, the amount, the state and the date. The payer brings the link of their follow-up once, with **Keep it here** |
+| Everyone | In an escrow that has a delivery | What the receiver delivered, when, and its link |
+| The payer | In an escrow that waits for someone | **Remind them** asks Postpaid to write to that person again, in the same thread, once a day |
+| The receiver | In their escrow | **I finished** opens the page where they say what they deliver |
 
 The approval is still a normal email that the person sends. Gmail signs it, the mailbox proves it and the contract checks the proof, as without the add-on.
 
-**State: a prototype.** It is not in the Google Workspace Marketplace, which asks for a review that takes days. On December 29, 2026 it was installed with these steps in a real Gmail account, on a computer. An approval sent from the panel [released 5 test USDC](https://stellar.expert/explorer/testnet/tx/f53a3465dfc56e68df08ded399fb331abbbd2c28c17102ea2869791a50b61177) in under a minute. The request for a deposit was written in a real draft, which was not sent. It was not tried in the Gmail app for phones, and its automated tests use a simulated Gmail. The payments of each person and the lists came after that, and were only tested there.
+**State: a prototype.** It is not in the Google Workspace Marketplace, which asks for a review that takes days. On December 29, 2026 it was installed with these steps in a real Gmail account, on a computer. An approval sent from the panel [released 5 test USDC](https://stellar.expert/explorer/testnet/tx/f53a3465dfc56e68df08ded399fb331abbbd2c28c17102ea2869791a50b61177) in under a minute. The request for a deposit was written in a real draft, which was not sent. It was not tried in the Gmail app for phones, and its automated tests use a simulated Gmail. The payments of each person, the lists, the deliveries and the reminders came after that, and were only tested there.
 
 ## Install your own copy
 

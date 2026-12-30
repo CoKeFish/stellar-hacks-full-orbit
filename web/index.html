@@ -408,18 +408,18 @@
                           <label class="cell"><span>Link, if there is one</span><input id="delivery-link" type="url" autocomplete="off" spellcheck="false" aria-describedby="delivery-error"></label>
                         </div>
                         <ul id="delivery-names"></ul>
-                        <p class="hint"><button type="button" class="text-link" id="add-file">Add a file</button> It stays on your computer. Only its fingerprint is saved, so anyone can check that a copy is the same.</p>
+                        <p class="hint"><button type="button" class="text-link" id="add-file">Add a file</button> It stays on your computer. Only its name and its fingerprint are saved, so anyone can check that a copy is the same.</p>
                         <input type="file" id="delivery-files" multiple aria-label="Files that you deliver" hidden>
                         <p role="alert" class="error" id="delivery-error"></p>
                         <div class="buttons"><a class="primary" id="write-delivery">Write the email</a></div>
-                        <p class="hint">Your email signs it. Do not change its subject.</p>
+                        <p class="hint">Your email signs the delivery. Do not change its subject.</p>
                       </form>
                       <p class="waiting" id="delivery-wait" role="status" hidden>Waiting for your email. It can take a minute.</p>
                     </div>
                     <p class="note" data-state="warning" id="claim-note"></p>
                     <p class="hint"><a class="text-link" id="ask-approval">Is it late? Remind them</a> <button type="button" class="text-link" id="change-wallet">Use another wallet</button></p>
                     <details class="with-file">
-                      <summary>Use a file instead</summary>
+                      <summary>Did the approval reach you?</summary>
                       <p>If you got that email, download it and drop it here.</p>
                     </details>
                   </div>
@@ -496,6 +496,15 @@
                     <strong>Bakery website</strong>
                     <p>100 USDC, waiting for the email</p>
                     <span class="press">Approve 100 USDC</span>
+                  </div>
+                </li>
+                <li>
+                  <p class="hint">The payer follows up</p>
+                  <div class="panel">
+                    <p class="panel-title"><img src="./src/assets/mark.svg" alt="" width="24" height="18"><b translate="no">Postpaid</b></p>
+                    <strong>Bakery website</strong>
+                    <p>100 USDC, delivered, to approve</p>
+                    <span class="press">Remind them</span>
                   </div>
                 </li>
               </ul>
@@ -812,7 +821,7 @@
       <h2 id="guide-title">How it works</h2>
       <ol>
         <li><img class="face" src="./src/assets/art/payer.webp" alt="" width="56" height="70" loading="lazy"><p><strong>The payer</strong> deposits, and each person gets their link by email.</p></li>
-        <li><img class="face" src="./src/assets/art/receiver.webp" alt="" width="56" height="70" loading="lazy"><p><strong>The receiver</strong> opens theirs and chooses a wallet.</p></li>
+        <li><img class="face" src="./src/assets/art/receiver.webp" alt="" width="56" height="70" loading="lazy"><p><strong>The receiver</strong> opens theirs, chooses a wallet and says when the job is done.</p></li>
         <li><img class="face" src="./src/assets/art/approver.webp" alt="" width="56" height="70" loading="lazy"><p><strong>The approver</strong> sends an email that is already written. It can be the payer.</p></li>
         <li><img src="./src/assets/art/coin.webp" alt="" width="56" height="57" loading="lazy"><p><strong>The money</strong> reaches the receiver by itself.</p></li>
       </ol>
@@ -823,7 +832,7 @@
       <details>
         <summary>What everyone can see</summary>
         <p>The amounts, the dates and the wallets are public on Stellar. The emails and the subjects are not: they travel in the links, so share them only with these people.</p>
-        <p>The mailbox of Postpaid reads the emails that you send to it. It keeps only their headers, and only until it uses them. The one in which you choose your wallet stays, so the next payment arrives alone.</p>
+        <p>The mailbox of Postpaid reads the emails that you send to it. It keeps only their headers, and only until it uses them. The one in which you choose your wallet stays, so the next payment arrives alone. What the receiver delivers stays too, encrypted: only whoever has the link can read it.</p>
         <p>If you sign in, it also keeps your escrows, encrypted. Only your fingerprint or face opens them.</p>
       </details>
     </dialog>

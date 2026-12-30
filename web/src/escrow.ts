@@ -128,7 +128,7 @@ function showShare(page: Page, amount: string, anyPaid: boolean) {
 
   const [title, words, button] = [get('#to-people h2'), get('#to-people .now p'), get<HTMLAnchorElement>('#send-links')]
   const ready = title.parentElement!.dataset.state === 'done'
-  title.textContent = ready ? others.length > 1 ? t('They have their links') : t('They have their link')
+  title.textContent = demo && !ready ? t('See what each person sees') : ready ? others.length > 1 ? t('They have their links') : t('They have their link')
     : others.length > 1 ? t('Send them their links') : t('Send them their link')
   get('#told').textContent = told === 'postpaid' ? t('Postpaid wrote to {people}.', { people: others.join(', ') }) : ''
   get('#copy-receiver').hidden = !receiver
