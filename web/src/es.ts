@@ -397,7 +397,7 @@ export const es = {
   'They have their links': 'Ya tienen sus enlaces',
   'They have their link': 'Ya tiene su enlace',
   'Postpaid is sending them…': 'Postpaid los está enviando…',
-  'Postpaid wrote to {people}.': 'Postpaid les escribió a {people}.',
+  'Postpaid wrote to {people}.': 'Postpaid ya envió el enlace a {people}.',
   'It is only one email, and it is already written.': 'Es un solo correo y ya está escrito.',
   'Each person has a page of their own.': 'Cada persona tiene su propia página.',
   'Copy the link of the receiver': 'Copiar el enlace de quien recibe',

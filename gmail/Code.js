@@ -34,7 +34,7 @@ function onHome() {
   const list = section(say('Your deposits', 'Tus depósitos'))
   known.forEach((deposit, i) => list.addWidget(row(deposit.title, states[i] ? headline(states[i]) : say('Stellar did not answer', 'Stellar no respondió'))
     .setOnClickAction(action('onDeposit', { deposit: JSON.stringify(deposit) }))))
-  if (!known.length) list.addWidget(text(say('The ones that you open from an email will be here.', 'Aquí quedan los que abras desde un correo.')))
+  list.addWidget(known.length ? refresh() : text(say('The ones that you open from an email will be here.', 'Aquí quedan los que abras desde un correo.')))
   return card('Postpaid', say('Escrow released by email', 'Depósitos en garantía que se liberan con un correo'))
     .addSection(section().addWidget(text(say('Open an email to deposit for the person who wrote it, or to approve a payment.', 'Abre un correo para depositar para quien lo escribió, o para aprobar un pago.')))
       .addWidget(link(say('New deposit', 'Nuevo depósito'), `${APP}/#/new`)))
@@ -52,7 +52,13 @@ function onMessage(event) {
   }
 }
 function onRead(event) { return show(aboutMessage(event)) }
-function onDeposit(event) { return show(aboutDeposit(JSON.parse(event.parameters.deposit))) }
+/** Gmail keeps a panel as it was, so the person asks for the news. */
+function onRefresh(event) {
+  const { deposit } = event.parameters ?? {}
+  const news = deposit ? aboutDeposit(JSON.parse(deposit), event) : onHome()
+  return CardService.newActionResponseBuilder().setNavigation(CardService.newNavigation().updateCard(news)).build()
+}
+function onDeposit(event) { return show(aboutDeposit(JSON.parse(event.parameters.deposit), event)) }
 
 /** The button in the window where an email is written. */
 function onCompose() {
@@ -65,11 +71,16 @@ function onInsert(event) {
 }
 /** The same request, as an answer to the open email. */
 function onAnswer(event) {
-  const draft = openMessage(event).createDraftReply('', { htmlBody: requestHtml(event) })
+  const message = openMessage(event), options = { htmlBody: requestHtml(event) }
+  // A plain reply to an email of my own would come back to me.
+  const mine = addressIn(message.getFrom()) === myAddress()
+  const draft = mine ? message.createDraftReplyAll('', options) : message.createDraftReply('', options)
   return CardService.newComposeActionResponseBuilder().setGmailDraft(draft).build()
 }
 /** The approval, ready to send. Gmail signs it when the person sends it, and that signature is the proof. */
-function onApprove({ parameters: { name, subject, receiver } }) {
+function onApprove({ gmail, parameters: { name, subject, receiver } }) {
+  // Without this, Gmail does not let an add-on write a draft either.
+  GmailApp.setCurrentMessageAccessToken(gmail.accessToken)
   const draft = GmailApp.createDraft(MAILBOX, subject, say(`I approve “${name}”.`, `Apruebo “${name}”.`), receiver ? { cc: receiver } : {})
   return CardService.newComposeActionResponseBuilder().setGmailDraft(draft).build()
 }
@@ -91,7 +102,7 @@ function linkIn(content) {
 function aboutMessage(event) {
   const message = openMessage(event)
   const found = linkIn(message.getBody()) ?? linkIn(message.getPlainBody())
-  if (found) return aboutDeposit(found)
+  if (found) return aboutDeposit(found, event)
   const from = addressIn(message.getFrom())
   return aboutPerson(from === myAddress() ? addressIn(message.getTo()) : from)
 }
@@ -129,7 +140,7 @@ function requestHtml({ formInput = {} }) {
 
 // ---- One escrow -----------------------------------------------------------
 
-function aboutDeposit({ view, id, packed }) {
+function aboutDeposit({ view, id, packed }, { gmail }) {
   const details = unpack(packed)
   const [state] = details ? lookUp([{ id, packed }]) : []
   const me = myAddress()
@@ -153,8 +164,10 @@ function aboutDeposit({ view, id, packed }) {
     if (working) parts.addWidget(text(say('Postpaid got the email and is proving it. It takes less than a minute.', 'Postpaid recibió el correo y lo está probando. Tarda menos de un minuto.')))
     // A subject with accents travels encoded, and Gmail could encode it in another way.
     else if (status === 'open' && approver === me && /^[\x20-\x7e]+$/.test(subjects[i]) && !subjects[i].includes('=?')) {
-      parts.addWidget(button(say(`Approve ${money(amount, state.token)}`, `Aprobar ${money(amount, state.token)}`))
-        .setComposeAction(action('onApprove', { name, subject: subjects[i], receiver: receiver ?? '' }), CardService.ComposedEmailType.STANDALONE_AS_DRAFT))
+      const label = say(`Approve ${money(amount, state.token)}`, `Aprobar ${money(amount, state.token)}`)
+      // Gmail only lets the panel write next to an open email. Without one, the page of the approver does it.
+      parts.addWidget(!gmail?.accessToken ? link(label, `${APP}/#/approve/${id}/${packed}`)
+        : button(label).setComposeAction(action('onApprove', { name, subject: subjects[i], receiver: receiver ?? '' }), CardService.ComposedEmailType.STANDALONE_AS_DRAFT))
     }
   })
   const open = state.milestones.some(({ status }) => status === 'open')
@@ -162,7 +175,7 @@ function aboutDeposit({ view, id, packed }) {
     : open && receiver === me && !state.wallet ? say('Choose where you want the money. It only takes your fingerprint.', 'Elige dónde quieres el dinero. Solo necesitas tu huella.')
       : open && view === 'approve' ? say(`Only an email from ${approver} approves it.`, `Solo lo aprueba un correo de ${approver}.`) : ''
   if (next) parts.addWidget(text(next))
-  return card(name, headline(state)).addSection(parts).addSection(people).addSection(section().addWidget(page)).build()
+  return card(name, headline(state)).addSection(parts).addSection(people).addSection(section().addWidget(CardService.newButtonSet().addButton(page).addButton(refresh({ deposit: JSON.stringify({ view, id, packed }) })))).build()
 }
 
 const statusName = status => ({
@@ -176,7 +189,8 @@ function headline({ milestones, token }) {
     : statusName((milestones.find(({ status }) => status === 'open') ?? milestones[milestones.length - 1]).status)}`
 }
 const money = (amount, token) => `${(amount / 1e7).toLocaleString(say('en', 'es'), { maximumFractionDigits: 7 })} ${TOKENS[token] ?? say('of an unknown token', 'de un token desconocido')}`
-const day = seconds => new Date(seconds * 1000).toLocaleDateString(say('en', 'es'), { month: 'long', day: 'numeric' })
+/** A deadline is the end of a day where the payer lives, and Gmail does not say where. Half a day before, it is still that day in UTC. */
+const day = seconds => new Date((seconds - 43200) * 1000).toLocaleDateString(say('en', 'es'), { month: 'long', day: 'numeric', timeZone: 'UTC' })
 
 /** The private part of a link: names, addresses and subjects. The same format as web/src/details.ts. */
 function unpack(packed) {
@@ -274,4 +288,5 @@ const button = (words, quiet = false) => {
   return quiet ? widget : widget.setTextButtonStyle(CardService.TextButtonStyle.FILLED).setBackgroundColor('#174ebf')
 }
 const link = (words, url, quiet) => button(words, quiet).setOpenLink(CardService.newOpenLink().setUrl(url))
+const refresh = parameters => button(say('Refresh', 'Actualizar'), true).setOnClickAction(action('onRefresh', parameters))
 const show = next => CardService.newActionResponseBuilder().setNavigation(CardService.newNavigation().pushCard(next)).build()

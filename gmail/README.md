@@ -11,7 +11,7 @@ A Google Workspace add-on: a panel next to your emails, on testnet, in English a
 
 The approval is still a normal email that the person sends. Gmail signs it, the mailbox proves it and the contract checks the proof, as without the add-on.
 
-**State: a prototype.** It is not in the Google Workspace Marketplace, which asks for a review that takes days. Its code is tested with a simulated Gmail, and what it reads from Stellar was checked against real escrows on testnet. It has not been tried yet inside a real Gmail account.
+**State: a prototype.** It is not in the Google Workspace Marketplace, which asks for a review that takes days. On December 29, 2026 it was installed with these steps in a real Gmail account, on a computer. An approval sent from the panel [released 5 test USDC](https://stellar.expert/explorer/testnet/tx/f53a3465dfc56e68df08ded399fb331abbbd2c28c17102ea2869791a50b61177) in under a minute. The request for a deposit was written in a real draft, which was not sent. It was not tried in the Gmail app for phones, and its automated tests use a simulated Gmail.
 
 ## Install your own copy
 
@@ -29,11 +29,11 @@ To remove it, go to **Deploy > Test deployments > Uninstall**, or delete the pro
 
 1. In the app, press **Deposit in escrow**. In "Who approves?" choose *Someone else* and write your own Gmail address.
 2. Open the email that Postpaid sends you, and the panel.
-3. Press **Approve**, and send the draft without changing its subject. The receiver has to choose a wallet before the money can arrive.
+3. Press **Use this email** and **Approve**, and send the draft without changing its subject. **Refresh** shows when it is paid. The receiver has to choose a wallet before the money can arrive.
 
 ## What it can read
 
-- **The open email, and only that one.** If Gmail does not let it read the email by itself, the panel shows a button, *Use this email*.
+- **The open email, and only that one**, after you press *Use this email*.
 - **Your address**, to know if you are the approver.
 - If the email has a link of Postpaid, the panel sends that link to the mailbox of Postpaid, which says if it is genuine, and asks Stellar for the escrow. The app does the same when you open the link. With no link, it sends nothing.
 - The links of the last six escrows stay in your copy of the add-on, in your Google account.

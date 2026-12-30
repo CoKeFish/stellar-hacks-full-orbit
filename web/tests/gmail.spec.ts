@@ -52,17 +52,19 @@ function gmail({ me = DANA, mail, answer = { code: 200, progress: {}, record: re
   const kept = new Map<string, string>()
   const asked: { url: string, payload: string }[] = []
   const drafts: any[] = []
+  let token = ''
   const bytes = (text: string, kind: BufferEncoding) => [...new Int8Array(Buffer.from(text, kind))]
   const world: any = createContext({
     CardService: new Proxy({}, { get: (_, name: string) => name.startsWith('new') ? () => make(name.slice(3)) : new Proxy({}, { get: (_, value) => value }) }),
     Session: { getActiveUserLocale: () => language, getEffectiveUser: () => ({ getEmail: () => me }) },
     GmailApp: {
-      setCurrentMessageAccessToken() {},
+      // As the real one, it reads and writes nothing without the token of the open email.
+      setCurrentMessageAccessToken(given: string) { token = given },
       getMessageById: () => {
-        if (!mail) throw new Error('Not allowed')
-        return { getFrom: () => mail.from, getTo: () => mail.to ?? me, getBody: () => mail.body, getPlainBody: () => mail.body, createDraftReply: (_: string, options: object) => (drafts.push(options), options) }
+        if (!mail || !token) throw new Error('Missing access token')
+        return { getFrom: () => mail.from, getTo: () => mail.to ?? me, getBody: () => mail.body, getPlainBody: () => mail.body, createDraftReply: (_: string, options: object) => (drafts.push(options), options), createDraftReplyAll: (_: string, options: object) => (drafts.push({ all: true, ...options }), options) }
       },
-      createDraft: (to: string, subject: string, body: string, options: object) => { const draft = { to, subject, body, ...options }; drafts.push(draft); return draft },
+      createDraft: (to: string, subject: string, body: string, options: object) => { if (!token) throw new Error('Missing access token'); const draft = { to, subject, body, ...options }; drafts.push(draft); return draft },
     },
     UrlFetchApp: { fetchAll: (requests: any[]) => requests.map(request => {
       asked.push(request)
@@ -107,10 +109,13 @@ test('the approver gets the approval email already written', () => {
   const { world, drafts } = gmail({ mail: { from: 'Postpaid <postpaid@codanda.com>', body: `<a href="${approveLink}">See it and approve</a>` }, answer: { code: 200, progress: {}, record: record({ statuses: [1, 0] }) } })
   const card = world.onMessage(event)
   expect(words(card)).toContain('100 USDC · 1 of 2 paid')
-  const [approve, open] = buttons(card)
+  const [approve, open, refresh] = buttons(card)
+  expect(refresh.run!.FunctionName).toBe('onRefresh')
   expect(approve.text).toBe('Approve 60 USDC')
   expect(open).toMatchObject({ text: 'Open in Postpaid', url: approveLink })
-  world.onApprove({ parameters: approve.run!.Parameters })
+  // Each press is another run of the script.
+  world.GmailApp.setCurrentMessageAccessToken('')
+  world.onApprove({ ...event, parameters: approve.run!.Parameters })
   expect(drafts).toEqual([{ to: 'pay@postpaid.suchima.com', subject: 'Approved: K7-2', body: 'I approve “Bakery website”.', cc: ANA }])
 })
 
@@ -136,6 +141,20 @@ test('the panel remembers what was opened, in the language of Gmail', () => {
   const home = world.onHome()
   expect(words(home)).toContain('Bakery website')
   expect(words(home)).toContain('100 USDC · Espera el correo')
+  // Gmail keeps the panel as it was until the person asks.
+  expect(words(world.onRefresh({ parameters: {} }))).toContain('100 USDC · Espera el correo')
+  const again = buttons(world.onMessage(event)).find(({ text }) => text === 'Actualizar')!
+  expect(words(world.onRefresh({ ...event, parameters: again.run!.Parameters }))).toContain('Bakery website')
+  // With no email open, Gmail does not let the panel write, so the page of the approver does it.
+  const { set: { OnClickAction: opening } } = inside(home).find(({ set }) => set.OnClickAction)!
+  expect(buttons(world.onDeposit({ parameters: opening.set.Parameters }))[0]).toMatchObject({ text: 'Aprobar 40 USDC', url: approveLink })
+})
+
+test('a deadline is the same day that the payer chose, wherever they live', () => {
+  const { world } = gmail()
+  for (const zone of ['-11:00', '-05:00', '+00:00', '+05:30', '+11:00']) {
+    expect(runInContext(`day(${Date.parse(`2027-01-12T23:59:59${zone}`) / 1000})`, world), zone).toBe('January 12')
+  }
 })
 
 test('without permission to read, the panel asks for a click', () => {
@@ -174,6 +193,10 @@ test('the receiver asks for a deposit from the email they are writing', () => {
   expect(html).toContain('#/new/for/receiver=ana%40studio.example&#38;name=Menu%20%3Cb%3E&#38;amount=12.5"')
   world.onAnswer({ ...event, formInput: {} })
   expect(drafts[0].htmlBody).toContain('Can you put the payment in escrow?')
+  expect(drafts[0].all).toBeUndefined()
+  const sent = gmail({ me: ANA, mail: { from: `Ana <${ANA}>`, to: 'client@bakery.example', body: 'Hi' } })
+  sent.world.onAnswer({ ...event, formInput: {} })
+  expect(sent.drafts[0].all).toBe(true)
 })
 
 test('whoever wants to try it copies the two files from the page', async ({ page, context }) => {

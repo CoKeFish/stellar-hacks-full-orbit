@@ -76,7 +76,7 @@ The contract takes any Stellar token. The app offers USDC and XLM, and shows any
 
 [`gmail/`](gmail/) is an add-on for Gmail, a panel next to the emails. The payer deposits for the person who wrote the open email. The receiver puts a request for a deposit in the email they are writing. The approver sees the money and gets the approval email already written.
 
-It is a prototype that anyone can install as their own copy, in five steps: [how to install it](gmail/README.md#install-your-own-copy). It is not in the Google store, and it has not been tried yet inside a real Gmail account: its tests use a simulated one.
+It is a prototype that anyone can install as their own copy, in five steps: [how to install it](gmail/README.md#install-your-own-copy). It is not in the Google store. On December 29, 2026 it was installed in a real Gmail account, on a computer, and an approval sent from the panel [released 5 test USDC](https://stellar.expert/explorer/testnet/tx/f53a3465dfc56e68df08ded399fb331abbbd2c28c17102ea2869791a50b61177) in under a minute. It was not tried in the Gmail app for phones.
 
 ### What is public and what is private
 
