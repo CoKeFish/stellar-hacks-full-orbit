@@ -6,7 +6,7 @@ A payer deposits in escrow in a Stellar contract and chooses the email that rele
 
 **No email ends up on the blockchain.** The addresses, the subjects of the approvals and the messages never reach Stellar, only fingerprints and a zero-knowledge proof. A mailbox makes the proof from the email that it gets, so nobody downloads or installs anything.
 
-**Who it is for:** anyone who pays when somebody else confirms something by email, such as a client who approves work, a supplier who confirms a delivery or a company that announces a cancellation. The payer chooses any approver and any subject, without a new circuit or contract. People who already use [Trustless Work](https://www.trustlesswork.com) can keep their escrow there and [approve it by email](#approve-a-trustless-work-escrow-by-email).
+**Who it is for:** anyone who pays when somebody else confirms something by email, such as a client who approves work, a shop that confirms a delivery or an editor who accepts a translation. The payer chooses any approver and any subject, without a new circuit or contract. People who already use [Trustless Work](https://www.trustlesswork.com) can keep their escrow there and [approve it by email](#approve-a-trustless-work-escrow-by-email).
 
 **What is new here:**
 
@@ -128,7 +128,7 @@ Open the local URL that Vite prints. No wallet, keys or environment variables ar
 2. **See it as the receiver**, then *Simulate the email of Ana* in the bar. The mailbox proves which wallet Ana chose, and the contract stores it.
 3. In the bar, open the page of **The approver** and press **Approve 100 USDC**. The mailbox makes the proof and the contract pays Ana. The page shows the transaction.
 
-**With two people.** Often the payer is also the one who approves. Choose *Me* in “Who approves?”, or *The payer* under the example on the home before you press *Try the demo*. The payer then approves from their own page.
+**With two people.** The payer can also be the one who approves. Choose *Me* in “Who approves?”, or *The payer* under the example on the home before you press *Try the demo*. The payer then approves from their own page.
 
 **Paid examples**, in the bar when the demo starts, checks two saved proofs in the browser, and their transactions.
 
@@ -148,7 +148,7 @@ The compose file expects Traefik on a network called `coolify`. It needs no secr
 
 ### Prover files
 
-Only a mailbox needs them, or a browser that makes the proof on its own: 244 MB. The files are too large for git, so they are in a [release](https://github.com/CoKeFish/stellar-hacks-full-orbit/releases) of this repository. `npm run prover` downloads the ones that match the deployed contract and checks their hashes. **A proof only works with the key of its contract.** The app looks for them in `web/public/prover/`, or in the address given by `VITE_PROVER_URL`.
+Only a mailbox needs them, or a browser that makes the proof on its own: 244 MB. The files are too large for git, so they are in a [release](https://github.com/CoKeFish/stellar-hacks-full-orbit/releases) of this repository. `npm run prover` downloads the ones that match the deployed contract and checks their hashes. **A proof only works with the key of its contract.** The app looks for them in `web/public/prover/` and then in the copy that [a workflow](.github/workflows/prover-files.yml) publishes in GitHub Pages, or only in the address given by `VITE_PROVER_URL`.
 
 To create your own key and a contract that matches it, use Docker with 8 GB of memory:
 
@@ -184,7 +184,7 @@ cd web && npx playwright install chromium && npm test                           
 LIVE_TESTNET=1 npm test                                                              # several people and devices, real proofs, testnet
 ```
 
-The circuit tests need `setup.sh`. In the live ones, the test that does without the mailbox needs the prover files, and three need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
+GitHub runs the first and the fourth on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml). The circuit tests need `setup.sh`. In the live ones, the test that does without the mailbox needs the prover files, and three need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
 
 ## Testnet examples
 
@@ -215,7 +215,7 @@ Two independent payers on the same contract, [`CCFRRAVS…`](https://stellar.exp
 - **The link is the key to the private data.** Whoever has it can read the addresses and subjects of that escrow. Without it nobody can collect, although the payer can still get a refund when the time ends. The browser of the payer keeps a copy.
 - **The fingerprint wallet is only for testnet.** The kit [has not had an independent audit](https://github.com/stellar/smart-account-kit#readme). There is no recovery: if the passkey is lost, so is the wallet. The passkey belongs to the address of the site, so a wallet made on `localhost` does not open on another domain. It was tested with a real fingerprint on one computer, in Brave, and with Chrome's simulated reader, also on a second device, but not on real phones. The same is true of signing in.
 - **The mailbox writes to few people.** Deposits on testnet are free, so it sends at most 80 emails a day, and 5 to the same address. After that, the payer sends the links. Its emails reached the inbox of two real Gmail accounts; other services were not tried.
-- **There is one mailbox, and it reads the headers.** If it is down, mail services try again for some days. The receiver can also use the file of the email, but only in a copy of the app that has the [prover files](#prover-files): the public site does not have them. Its operator can see who approves what. Only the way with the file, in a browser with the prover files, keeps that from everyone.
+- **There is one mailbox, and it reads the headers.** If it is down, mail services try again for some days. The receiver can also drop the file of the email on the page: a computer then makes the proof, with 244 MB of [prover files](#prover-files) that GitHub Pages serves. Its operator can see who approves what. Only the way with the file, in a browser with the prover files, keeps that from everyone.
 - **An approval has to be written to the mailbox.** A notice that a company sends to the receiver does not arrive there. The receiver has to download it and drop it on the page: forwarding it breaks its signature.
 - **Wallets are public.** Stellar shows which wallet paid which, as in any payment. Two escrows that pay the same wallet can be related.
 - **An email address is as safe as its mailbox.** Whoever can send from it, or runs its mail service, can choose its wallet or approve.

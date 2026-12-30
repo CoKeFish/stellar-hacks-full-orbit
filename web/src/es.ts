@@ -41,10 +41,10 @@ export const es = {
   'The payer': 'Quien paga',
   'The receiver': 'Quien recibe',
   '100 USDC to the designer': '100 USDC por el diseño',
-  'Order 7733 was delivered': 'El pedido 7733 fue entregado',
+  'Approved: order 7733 arrived': 'Aprobado: llegó el pedido 7733',
   '240 USDC to the supplier': '240 USDC al proveedor',
-  'Your flight WR123 has been cancelled': 'Tu vuelo WR123 fue cancelado',
-  '50 USDC to the passenger': '50 USDC al pasajero',
+  'Approved: translation of chapter 3': 'Aprobado: traducción del capítulo 3',
+  '50 USDC to the translator': '50 USDC por la traducción',
   'Bakery website': 'Web de la panadería',
 
   // Pages that cannot open
@@ -287,7 +287,7 @@ export const es = {
   'Try the demo': 'Probar la demo',
   'Did you get a link?': '¿Te enviaron un enlace?',
   'Open it': 'Ábrelo',
-  'Any signed email can release it': 'Cualquier correo firmado puede liberarlo',
+  'Whoever has an email can approve': 'Quien tenga un correo puede aprobar',
   'These are examples. The payer chooses who and what.': 'Son ejemplos. Quien paga elige quién y qué.',
   'By milestones': 'Por hitos',
   'One deposit. Each part is released with its own email.': 'Un solo depósito. Cada parte se libera con su propio correo.',

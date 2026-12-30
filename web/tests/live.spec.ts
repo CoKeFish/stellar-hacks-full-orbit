@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { StrKey } from '@stellar/stellar-sdk/base'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { createTransport } from 'nodemailer'
 import { SMTPServer } from 'smtp-server'
 import { signEmail } from '../../circuits/lib/email.ts'
@@ -136,14 +137,21 @@ test('someone with only the link collects each milestone with its own email, als
   await receiver.locator('#received-file').setInputFiles(older)
   await expect(receiver.locator('#escrow-result')).toContainText('sent before the deposit', { timeout: 20_000 })
 
-  // The public site has no prover files, so there it can only say that the mailbox is down.
+  // The public site has no prover files. If their copy is down too, it can only say so.
   await receiver.route('**/prover/manifest.json', route => route.fulfill({ status: 404 }))
+  await receiver.route('https://cokefish.github.io/**', route => route.abort())
   await receiver.locator('#received-file').setInputFiles(email)
   await expect(receiver.locator('#escrow-result')).toContainText('Postpaid does not answer now', { timeout: 20_000 })
-  await receiver.unroute('**/prover/manifest.json')
+  const taken: string[] = []
+  await receiver.route(`https://cokefish.github.io/stellar-hacks-full-orbit/prover-${deployment.contract.slice(0, 8)}/*`, route => {
+    const file = route.request().url().split('/').pop()!
+    taken.push(file)
+    return route.fulfill({ path: fileURLToPath(new URL(`../public/prover/${file}`, import.meta.url)), headers: { 'access-control-allow-origin': '*' } })
+  })
 
   await receiver.locator('#received-file').setInputFiles(email)
   await expect(receiver.locator('#escrow-result')).toContainText('7 USDC sent', { timeout: 120_000 })
+  expect(taken).toContain('key.0.bin')
   await expect(receiver.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
   await expect(receiver.locator('#worth-of')).toHaveText('7 USDC paid, 11.5 USDC in escrow')
   await receiver.locator('#received-file').setInputFiles(email)

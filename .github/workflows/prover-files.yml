@@ -1,0 +1,38 @@
+name: Prover files
+
+# Copies the proving files of the deployed contract from their release to GitHub
+# Pages: a browser cannot read a release from another site. With them, the app
+# still pays when the mailbox is down.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [deployments/testnet.json, web/scripts/get-prover.mjs, .github/workflows/prover-files.yml]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node web/scripts/get-prover.mjs
+      - run: mkdir site && mv web/public/prover "site/prover-$(jq -r '.contract[:8]' deployments/testnet.json)"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

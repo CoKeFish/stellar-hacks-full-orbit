@@ -35,7 +35,8 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Trustless Work (2026-12-26):** se suma a lo nuestro, no lo reemplaza. El contrato `approver` (`CBZF7K5M…`) se pone como approver y release signer en un depósito de Trustless Work, y entonces un correo aprueba y paga cada hito. Página `#/trustless`, con un ejemplo real en testnet. Solo sirve para sus depósitos multi-release V2 con el código de su fábrica de testnet; en mainnet su función cambia. Su repo no tiene licencia: no se copia código.
 - **Contratos:** `postpaid`, `approver` y `signed-email` (la comprobación del correo, que usan los dos).
 - **Llave de prueba:** `build/circuit/subject_proof.zkey` y `web/public/prover/` corresponden al contrato desplegado y solo existen en el Mac. Volver a correr `setup.sh keys` crea otra y obliga a desplegar de nuevo.
-- **Archivos de la llave:** van en un release de GitHub llamado `prover-<8 primeras letras del contrato>`; `npm run prover` los baja. Con cada contrato nuevo hay que publicar otro.
+- **Archivos de la llave:** van en un release de GitHub llamado `prover-<8 primeras letras del contrato>`; `npm run prover` los baja. Con cada contrato nuevo hay que publicar otro, antes de subir `deployments/testnet.json`: `.github/workflows/prover-files.yml` los copia de ahí a GitHub Pages, y la web pública los usa si el buzón no responde.
+- **Pruebas automáticas (2026-12-29):** `.github/workflows/tests.yml` corre las de los contratos y las de la web en cada cambio de `main`. Las de testnet y las del circuito se corren a mano.
 - **Textos de la web:** el inglés es la clave y `web/src/es.ts` tiene el español; una prueba falla si falta alguno.
 - **Web:** en `web/`. Arranca con `cd web && npm ci && npm run dev`. `LIVE_TESTNET=1 npm test` recorre todo contra testnet.
 - **Publicado (2026-12-29):** `main` tiene la versión actual, con el release `prover-CCFRRAVS`. Un clon limpio de GitHub instala, arranca y baja los archivos de la prueba.
@@ -46,7 +47,7 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Complemento de Gmail (2026-12-29):** `gmail/` (`Code.js` y `appsscript.json`), un panel al lado de los correos: quien paga deposita para quien escribió el correo, quien recibe pide un depósito y quien aprueba recibe el correo ya escrito. Es un prototipo: cada quien instala su copia en Google Apps Script, con los pasos de `#/gmail` y `gmail/README.md`. No está en la tienda de Google. Instalado en un Gmail real el 2026-12-29: un correo enviado desde el panel pagó 5 USDC de prueba (`f53a3465…`) en menos de un minuto. Gmail pide tocar «Usar este correo» antes de leerlo. Falta en la app de Gmail del celular. Las pruebas automáticas usan un Gmail simulado (`web/tests/gmail.spec.ts`). `#/new/for/…` abre el depósito ya empezado y nunca dice quién aprueba. Con cada contrato nuevo hay que cambiar `QUESTION` en `Code.js`; una prueba lo revisa.
 - **Falta:** probar otros servicios de correo y anotar qué se probó en un celular real.
 - **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, público, con licencia GPL-3.0. Antes de cada push se pregunta.
-- **Inscripción en DoraHacks:** hecha el 2026-12-14. Falta crear la ficha ("Create", pide un contacto) y entregarla ("Submit for Review"), que son dos pasos distintos.
+- **Inscripción en DoraHacks:** hecha el 2026-12-14. La ficha quedó llena, con los dos contactos, el 2026-12-29. Falta aceptar los términos para crearla y entregarla ("Submit for Review"), que son dos pasos distintos.
 
 Actualiza esta sección cuando cambie algo de lo anterior.
 
