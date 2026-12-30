@@ -1,5 +1,5 @@
 import { signedIn } from './account'
-import { copyButton, formatAmount, get, message, myWallet, parseAmount, shortKey } from './dom'
+import { amountProblem, copyButton, formatAmount, get, message, myWallet, parseAmount, shortKey } from './dom'
 import { t, translate } from './i18n'
 import { addTestMoney, balanceOf, CURRENCIES, obstacle, sendMoney, TOKENS, type Currency } from './money'
 import { createWallet, findWallet, hasPasskeys, passkeyWallet, signOut } from './passkey'
@@ -100,11 +100,12 @@ get('#add-money').addEventListener('click', async ({ currentTarget }) => {
   button.disabled = false
 })
 
+form.addEventListener('input', () => { get('#send-error').textContent = '' })
 form.addEventListener('submit', async event => {
   event.preventDefault()
   const [address, units] = [to.value.trim(), parseAmount(amount.value)]
   const problem = !isAddress(address) ? t('Write a Stellar address. It starts with G or C.')
-    : !units ? t('Write an amount above zero, such as 12.5.') : ''
+    : amountProblem(amount.value)
   get('#send-error').textContent = problem
   if (problem) return (isAddress(address) ? amount : to).focus()
   const button = form.querySelector('button')!

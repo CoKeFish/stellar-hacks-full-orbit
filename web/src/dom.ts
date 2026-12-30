@@ -32,6 +32,9 @@ export function parseAmount(text: string) {
   const match = text.trim().replace(decimalSign(), '_').match(/^(\d{1,12})(?:_(\d{1,7}))?$/)
   return match ? BigInt(match[1]) * 10_000_000n + BigInt((match[2] ?? '').padEnd(7, '0')) : 0n
 }
+/** Why it is not an amount. Empty if it is. */
+export const amountProblem = (text: string) => parseAmount(text) ? '' : /[1-9]/.test(text)
+  ? t('Write the amount without a sign for the thousands, such as 1000 or 12.5.') : t('Write an amount above zero, such as 12.5.')
 export function formatAmount(units: bigint) {
   const decimals = (units % 10_000_000n).toString().padStart(7, '0').replace(/0+$/, '')
   return (units / 10_000_000n).toLocaleString(locale()) + (decimals && decimalSign() + decimals)
@@ -105,7 +108,7 @@ export function walk(list: HTMLElement, done: (boolean | undefined)[]) {
  */
 export type Remembered = {
   id: string, title: string, details: string
-  /** By milestone. In a group, `deposit` or the number of the person and what it closed: `3:wallet`, `3:0`. */
+  /** `deposit`, or the milestone that it closed. In a group, with the number of the person: `3:wallet`, `3:0`. */
   receipts: { [about: string]: string }
   /** It pays several people: `details` has all of them. */
   group?: boolean

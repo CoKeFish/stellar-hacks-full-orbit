@@ -1,6 +1,6 @@
 import { sync } from './account'
 import { newCode, pack, signerOf, subjectHash, unpack, type Details } from './details'
-import { depositLink, emailDrop, forget, formatDate, get, message, myWallet, parseAmount, followUpLink, remember, remembered, shortKey, showAddress, walk, type Remembered } from './dom'
+import { amountProblem, depositLink, emailDrop, forget, formatDate, get, message, myWallet, parseAmount, followUpLink, remember, remembered, shortKey, showAddress, walk, type Remembered } from './dom'
 import { showFileHelp } from './files'
 import { detailsOf, domainIn, idOf, MAX_PARTS, packGroup, split, unpackGroup, type Draft } from './group'
 import { localize, t, translate } from './i18n'
@@ -111,6 +111,13 @@ const addressOf = (person: string) => person.match(/<(.+)>/)![1]
 /** Who approves, from the address or from the sample. */
 const approves = (): Mailbox | undefined => sample
   ? { email: sample.sender.toLowerCase(), keys: [{ name: sample.keyName, hash: keyHash(sample.modulus) }] } : approver.found()
+
+/** Someone who would approve their own payment. It is allowed, but the payer has to know. */
+function approvesTheirs() {
+  const [email, to] = [approves()?.email.toLowerCase(), receiver.found()]
+  const paid = many ? people.found() ?? [] : to && 'email' in to ? [to] : []
+  return paid.find(person => person.email.toLowerCase() === email)?.email
+}
 
 const rows = () => [...list.children].map(row => {
   const field = (name: string) => row.querySelector<HTMLInputElement>(`[name=${name}]`)!
@@ -427,7 +434,11 @@ function update() {
   ].filter(Boolean).join(' ')
   get('#total').textContent = priced(total())
   for (const label of list.querySelectorAll('.currency')) label.textContent = all.length > 1 ? currency.value : currency.value === 'USDC' ? t('Amount in USDC (dollars)') : t('Amount in {currency}', { currency: currency.value })
-  get('#review-note').textContent = !many && receiver.note.dataset.state === 'warning' ? receiver.note.textContent : ''
+  const own = approvesTheirs()
+  get('#review-note').textContent = [
+    !many && receiver.note.dataset.state === 'warning' && receiver.note.textContent,
+    own && t('{person} approves their own payment: they can take the money whenever they want.', { person: own }),
+  ].filter(Boolean).join(' ')
   for (const agreement of document.querySelectorAll('.agreement')) agreement.textContent = summary()
   if (!deposit.disabled) showAction()
 }
@@ -437,9 +448,16 @@ currency.addEventListener('change', async () => {
   await payees().lookUp()
   describeWallet()
 })
-get('#deposit-form').addEventListener('input', () => {
+/** What someone is correcting is not a mistake any more. */
+function unmark(field: HTMLInputElement) {
+  const row = rows().find(({ row }) => row.contains(field))
+  if (row) row.error.textContent = ''
+  for (const input of row ? [row.subject, row.due, row.amount] : [field]) input.setAttribute('aria-invalid', 'false')
+}
+get('#deposit-form').addEventListener('input', ({ target }) => {
   edited = true
   result.hidden = true
+  if (target instanceof HTMLInputElement) unmark(target)
   update()
 })
 
@@ -462,7 +480,7 @@ function validate() {
   ] : rows().flatMap((row): typeof checks => [
     ...many ? [] : [
       [row.subject, row.error, subjectProblem(row)],
-      [row.amount, row.error, parseAmount(row.amount.value) ? '' : t('Write an amount above zero, such as 12.5.')],
+      [row.amount, row.error, amountProblem(row.amount.value)],
     ] satisfies typeof checks,
     [row.due, row.error, emailBy(row) * 1000 > Date.now() ? '' : t('Choose a future date.')],
   ])
@@ -648,7 +666,7 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
         id: many ? idOf(unpackGroup(details)!) : ids[0], title: order.title, details, receipts: {}, mine: true, demo, self: chosen('me').checked, ...many && { group: true },
       })
     })
-    if (many) remember({ ...entry!, receipts: { deposit: transaction } })
+    remember({ ...entry!, receipts: { deposit: transaction } })
     finish()
   } catch (reason) {
     const text = String(reason)

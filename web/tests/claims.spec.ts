@@ -267,6 +267,11 @@ test('a payer answers one question at a time, and can change any answer', async 
   await amount.fill('0')
   await next.click()
   await expect(page.locator('#milestones .error')).toContainText('above zero')
+  await amount.fill('1,000')
+  await expect(page.locator('#milestones .error')).toBeEmpty() // it is being corrected
+  await expect(amount).toHaveAttribute('aria-invalid', 'false')
+  await next.click()
+  await expect(page.locator('#milestones .error')).toContainText('without a sign for the thousands')
   await page.locator('#edit-subjects').click()
   await subject.fill('Approved: diseño 1')
   await next.click()
@@ -295,6 +300,14 @@ test('a payer answers one question at a time, and can change any answer', async 
   await expect(question).toHaveText('How much?')
   await expect(amount).toHaveValue('12.5')
   await expect(page.locator('.agreement:visible')).toContainText('12.5 XLM go to ana@studio.example')
+
+  // Nobody pays by accident someone who approves their own payment.
+  await expect(page.locator('#review-note')).toBeEmpty()
+  await page.getByRole('button', { name: 'Change who receives' }).click()
+  await page.locator('#receiver').fill('Dana@studio.example')
+  await page.locator('#receiver').press('Enter')
+  await expect(page.locator('#review-note')).toHaveText(/dana@studio\.example approves their own payment/i)
+  await accessible(page)
 })
 
 test('whoever paid before chooses people instead of writing them', async ({ page }) => {
@@ -553,7 +566,7 @@ test('the language changes in place and stays', async ({ page }) => {
   await page.locator('#deposit').click()
   await page.locator('[name=amount]').fill('1.000') // a thousand here, one in English
   await page.locator('#deposit').click()
-  await expect(page.locator('#milestones .error')).toContainText('mayor que cero, como 12,5')
+  await expect(page.locator('#milestones .error')).toContainText('sin separar los miles, como 1000 o 12,5')
   await page.locator('[name=amount]').fill('1000,5')
   await expect(page.locator('#summary')).toContainText('1000,5 USDC van a')
   await page.getByRole('button', { name: 'Cambiar quién aprueba' }).click()
