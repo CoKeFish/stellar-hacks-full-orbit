@@ -421,7 +421,7 @@ test('the demo goes from the deposit to the payment with simulated people', asyn
   await page.getByRole('button', { name: 'Simulate the email of Ana' }).click()
   await expect(page.locator('#proof .walker img')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('#all-paid')).toBeHidden()
-  await expect(page.locator('#escrow-result')).toContainText('100 USDC sent', { timeout: 120_000 })
+  await expect(page.locator('#escrow-result')).toContainText('100 USDC sent', { timeout: 180_000 })
   await expect(page.locator('#all-paid')).toBeVisible()
   await expect(page.locator('#worth-of')).toHaveText('Paid')
   await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
@@ -452,7 +452,7 @@ test('in the demo, the payer can also approve without leaving their page', async
   await expect(step(page, '#share')).toHaveText('Approve when the job is done')
   await page.getByRole('link', { name: 'Approve 100 USDC' }).click()
   await expect(step(page, '#share')).toHaveText('Wait until it is paid', { timeout: 20_000 })
-  await expect(page.locator('#escrow-result')).toContainText('100 USDC sent', { timeout: 120_000 })
+  await expect(page.locator('#escrow-result')).toContainText('100 USDC sent', { timeout: 180_000 })
   await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
 })
 

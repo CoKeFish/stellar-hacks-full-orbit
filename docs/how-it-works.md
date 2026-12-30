@@ -28,7 +28,7 @@ It proves an example before it opens, so a server that cannot make proofs never 
 
 **What it can do.** The proof is tied to the wallet that the receiver chose, and the contract checks it. A dishonest mailbox could read the headers of the emails or ignore them, but not take the money, send it to another wallet or approve anything. That holds while nobody forges proofs, which the person who made the [proving key](limits.md) could do.
 
-**What it keeps.** The link of each escrow, until nothing is left to pay, and the headers of an email, until it is used. It never stores the message or the attachments. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
+**What it keeps.** The link of each escrow, until nothing is left to pay, which it checks every hour, and the headers of an email, until it is used. It never stores the message or the attachments. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
 
 **It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, once, with a limit per day, and not to a payer who also approves. The one at `postpaid.suchima.com` writes from `postpaid@codanda.com`. In a mailbox without that account, or past the limit, the payer sends an email that the app wrote.
 

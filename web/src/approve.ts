@@ -39,8 +39,8 @@ function showDone(page: Page) {
   const [title, text] = paid ? [t('Approved and paid'), t('The receiver already has {amount}.', { amount: money(received, escrow) })]
     : job === 'held' ? [t('Approved'), t('The money leaves as soon as the wallet of the receiver is ready.')]
       : job === 'failed' ? [t('Not done yet'), translate(problem)]
-        : job ? [t('Your email arrived'), t('Paying now. It takes less than a minute.')]
-          : demo ? [t('Approved'), alone ? page.record.work ? t('Postpaid does not answer now. Nothing was spent: try again in a few minutes.') : t('The demo sends no real email. Now get the money as the receiver.') : t('Paying now. It takes less than a minute.')]
+        : job ? [t('Your email arrived'), t('Paying now. It usually takes less than a minute.')]
+          : demo ? [t('Approved'), alone ? page.record.work ? t('Postpaid does not answer now. Nothing was spent: try again in a few minutes.') : t('The demo sends no real email. Now get the money as the receiver.') : t('Paying now. It usually takes less than a minute.')]
             : [t('Did you send it?'), t('That is all. The money leaves when your email arrives, and you can close this page.')]
   done.querySelector('h2')!.textContent = title
   done.querySelector('p')!.textContent = text

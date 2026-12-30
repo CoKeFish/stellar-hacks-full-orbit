@@ -286,11 +286,28 @@ async function work() {
 /** What follows from an email that did its work. */
 async function settle(entry: Entry, about: string) {
   if (about === 'wallet') return releaseHeld(entry)
+  await forget(entry)
+}
+
+/** Deletes the private part of an escrow that has nothing left to pay. */
+async function forget(entry: Entry) {
   const record = await readEscrow(entry.id).catch(() => undefined)
-  if (record?.outcomes.some(({ status }) => status === Status.Open) !== false) return
+  if (!record) return
+  const now = BigInt(Math.floor(Date.now() / 1000))
+  const { milestones } = record.escrow
+  if (record.outcomes.some(({ status }, index) => status === Status.Open && now < milestones[index].refund_from)) return
   delete entry.packed
   entry.emails = {}
 }
+/** Many escrows end without this mailbox: with a refund, or paid from a browser. */
+async function sweep() {
+  for (const entry of entries.values()) {
+    if (!entry.packed || Object.values(entry.progress).some(({ state }) => state === 'queued' || state === 'proving')) continue
+    await forget(entry)
+    if (!entry.packed) save(entry)
+  }
+}
+setInterval(sweep, 3_600_000).unref()
 
 const heldIn = ({ progress }: Entry) => Object.keys(progress).filter(about => progress[about].state === 'held')
 function releaseHeld(entry: Entry) {
@@ -327,6 +344,7 @@ export function resume() {
       if ((state === 'queued' || state === 'proving') && entry.emails[about]) enqueue(entry, about)
     }
   }
+  sweep()
 }
 export const status = () => ({ escrows: entries.size, waiting: queue.length + Number(busy), run: RUN, links: canPost })
 const RUN = randomUUID().slice(0, 8)

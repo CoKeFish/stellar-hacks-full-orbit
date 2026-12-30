@@ -4,9 +4,19 @@
 
 **[Try the demo](https://postpaid-stellar.vercel.app)** · **[Watch the video (2 min)](https://youtu.be/3irkOzoMRVQ)** · [DoraHacks](https://dorahacks.io/build/57607)
 
-A payer locks USDC or XLM in a Stellar contract and chooses the email that releases it: who sends it and its exact subject, such as “Approved: milestone 2”. When that person sends that email, the receiver gets paid, in less than a minute. **Whoever approves needs no wallet, no account and no app.**
+A payer locks USDC or XLM in a Stellar contract and chooses the email that releases it: who sends it and its exact subject, such as “Approved: milestone 2”. When that person sends that email, the receiver gets paid, usually in less than a minute. **Whoever approves needs no wallet, no account and no app.**
 
-**Who it is for:** anyone who pays when somebody else says that the job is done, such as a client who approves a milestone, a shop that confirms a delivery or an editor who accepts a translation.
+[![The home of Postpaid: Dana approves a payment by email](docs/images/home.jpg)](https://postpaid-stellar.vercel.app)
+
+**Check it in three minutes:**
+
+1. [Try the demo](https://postpaid-stellar.vercel.app): a whole payment on testnet, with nothing to install.
+2. See payments approved from [Gmail](https://stellar.expert/explorer/testnet/tx/bfdbaddb135dd0cb000829ec172f47768a972e443c9262e546859b218f7f3fd0) and [Microsoft 365](https://stellar.expert/explorer/testnet/tx/d60bfe80ca490bc5c163c06fd3625820baa8d9ecfb56ba303b31d2a72abc1dd8) accounts, by the author.
+3. The [deployed contract](https://stellar.expert/explorer/testnet/contract/CCFRRAVSAXMWF3VAGLKENL4M67E7MVY764EXE3FPCL35HEBPGYAVMGYY) is this code: [build it](#check-it-on-testnet) and compare the hash.
+
+**Who it is for:** anyone who pays when a third person says that the job is done, and that person will not get a wallet for it: a client who approves a milestone, a shop that confirms a delivery, an editor who accepts a translation.
+
+**Where it could start:** platforms that already use Trustless Work, which [reports](https://partners.circle.com/partner/trustless-work) more than 1,200 escrows on Stellar mainnet. Whoever approves there needs a wallet, and with Postpaid an email is enough. No platform uses it yet.
 
 **No email ends up on the blockchain.** The addresses, the subjects of the approvals and the messages never reach Stellar, only fingerprints and a zero-knowledge proof.
 
@@ -75,6 +85,14 @@ To run your own mailbox, create your own proving key or deploy the contracts, se
 | An approval sent from the panel in Gmail | [`f53a3465…`](https://stellar.expert/explorer/testnet/tx/f53a3465dfc56e68df08ded399fb331abbbd2c28c17102ea2869791a50b61177) |
 | An email released a milestone of Trustless Work | [`cdc3b260…`](https://stellar.expert/explorer/testnet/tx/cdc3b260657f591066015270074fbbec7cb7e62684a7589d9701658d45a27cc3) |
 | An expired milestone went back to the payer | [`0ef4a982…`](https://stellar.expert/explorer/testnet/tx/0ef4a982a87d41d8ac4b27e7c572b6975962b9bf0830b8fbbf4223844e8a8941) |
+
+To check that the contracts are this code, build them and compare the hashes with the ones that the explorer shows:
+
+```sh
+docker compose run --rm tools bash -c 'cd contracts && stellar contract build && sha256sum target/wasm32v1-none/release/{postpaid,approver}.wasm'
+# 8a4e568cc0f37a1b18c96f08d26c7a24994b9f111667984ee8ea2ef9119bb93b  postpaid
+# 0c700f24ddfb5a55c3fb12fc49cefbacf8d1d621a146ae9b71b95c70e9027bf3  approver
+```
 
 The author made these tests with their own accounts, so no outside user has tried it yet. In the Gmail one, the same wallet paid and received. All the examples are in [Development](docs/development.md#testnet-examples), and the ids in [`deployments/testnet.json`](deployments/testnet.json).
 

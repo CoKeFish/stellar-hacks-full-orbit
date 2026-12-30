@@ -343,7 +343,7 @@ export const es = {
   'The receiver already has {amount}.': 'Quien recibe ya tiene {amount}.',
   'The money leaves as soon as the wallet of the receiver is ready.': 'El dinero sale en cuanto la billetera de quien recibe esté lista.',
   'Your email arrived': 'Llegó tu correo',
-  'Paying now. It takes less than a minute.': 'Pagando. Tarda menos de un minuto.',
+  'Paying now. It usually takes less than a minute.': 'Pagando. Suele tardar menos de un minuto.',
   'That is all. The money leaves when your email arrives, and you can close this page.': 'Eso es todo. El dinero sale cuando llegue tu correo, y puedes cerrar esta página.',
   'You can close this page: Postpaid finishes alone.': 'Puedes cerrar esta página: Postpaid termina solo.',
   'Now only the approval is missing.': 'Ahora solo falta la aprobación.',

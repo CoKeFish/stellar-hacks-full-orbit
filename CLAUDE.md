@@ -48,6 +48,7 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Personas simuladas (2026-12-29):** tres agentes, cada uno en su navegador limpio, pagaron, recibieron y aprobaron en la web pública. Por ellos, la página de quien aprueba dice que no paga nada, el correo que nombra la billetera lleva una explicación, y en la demo el botón «Escribir el correo» envía el correo simulado. El README no las menciona. Si algún texto habla de ellas, dice que eran simuladas: nunca se presentan como personas reales.
 - **README corto (2026-12-29):** unas 1.200 palabras. El detalle vive en `docs/how-it-works.md`, `docs/development.md` y `docs/limits.md`, en inglés. Si cambia algo de lo que cuentan, se cambia ahí y, si es de los límites principales, también en el README.
 - **Video (2026-12-29):** https://youtu.be/3irkOzoMRVQ, en el canal de quien hizo el proyecto, visible solo con el enlace. Dura 1:55, en inglés y con voz sintética.
+- **Buzón, qué olvida (2026-12-29):** cada hora borra los datos privados de los depósitos que ya no tienen nada por pagar, aunque se hayan reembolsado o pagado sin él.
 - **Falta:** que lo use gente ajena, probar otros servicios de correo y anotar qué se probó en un celular real.
 - **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, público, con licencia GPL-3.0. Antes de cada push se pregunta.
 - **Inscripción en DoraHacks:** hecha el 2026-12-14. La ficha se creó el 2026-12-29: https://dorahacks.io/build/57607. Falta entregarla al hackatón ("Submit for Review", con otra casilla de términos).

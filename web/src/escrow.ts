@@ -140,7 +140,7 @@ function showShare(page: Page, amount: string, anyPaid: boolean) {
   if (self && next) showOwnApproval(page, next)
 
   const arriving = Object.entries(page.progress ?? {}).filter(([about]) => about !== 'wallet').map(([, { state }]) => state)
-  const now = working() === id || arriving.includes('queued') || arriving.includes('proving') ? t('Paying now. It takes less than a minute.')
+  const now = working() === id || arriving.includes('queued') || arriving.includes('proving') ? t('Paying now. It usually takes less than a minute.')
     : arriving.includes('held') ? t('The money leaves as soon as the wallet of the receiver is ready.')
       : next && page.opened === next.index ? t('Waiting for your email. It can take a minute.') : ''
   for (const line of document.querySelectorAll<HTMLElement>('#share .waiting')) {
@@ -325,7 +325,8 @@ async function hear(page: Page, progress: Progress) {
       page.chosen = undefined
       page.changing = page.wrote = false
       refresh(page.id)
-      if (!page.paying) message(result, 'success', t('Wallet confirmed'), t('Now only the approval is missing.'))
+      const approved = Object.values(progress).some(({ state }) => state === 'held' || state === 'queued' || state === 'proving')
+      if (!page.paying) message(result, 'success', t('Wallet confirmed'), approved ? t('Paying now. It usually takes less than a minute.') : t('Now only the approval is missing.'))
     } else {
       message(result, 'success', ...sent(page, Number(about)))
       showReceipt(transaction)

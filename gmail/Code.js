@@ -161,7 +161,7 @@ function aboutDeposit({ view, id, packed }, { gmail }) {
     const { amount, status, email_by } = milestone
     parts.addWidget(row(money(amount, state.token), `${statusName(status)}${status === 'open' ? say(`, until ${day(email_by)}`, `, hasta el ${day(email_by)}`) : ''}`, subjects[i]))
     const working = /queued|proving/.test(state.progress[i]?.state)
-    if (working) parts.addWidget(text(say('Postpaid got the email and is proving it. It takes less than a minute.', 'Postpaid recibió el correo y lo está probando. Tarda menos de un minuto.')))
+    if (working) parts.addWidget(text(say('Postpaid got the email and is proving it. It usually takes less than a minute.', 'Postpaid recibió el correo y lo está probando. Suele tardar menos de un minuto.')))
     // A subject with accents travels encoded, and Gmail could encode it in another way.
     else if (status === 'open' && approver === me && /^[\x20-\x7e]+$/.test(subjects[i]) && !subjects[i].includes('=?')) {
       const label = say(`Approve ${money(amount, state.token)}`, `Aprobar ${money(amount, state.token)}`)
