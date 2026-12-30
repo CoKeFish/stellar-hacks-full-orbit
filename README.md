@@ -95,7 +95,7 @@ To run your own mailbox, create your own proving key or deploy the contracts, se
 | An approval sent from the panel in Gmail | [`f53a3465…`](https://stellar.expert/explorer/testnet/tx/f53a3465dfc56e68df08ded399fb331abbbd2c28c17102ea2869791a50b61177) |
 | One signature deposited for four people, and an email paid the first one. The people are simulated | [`a3fe4d80…`](https://stellar.expert/explorer/testnet/tx/a3fe4d80e4c2d0157ae8298f01e0dfd899db363c87e05844b88cbe7513164e3f), [`65ce25fd…`](https://stellar.expert/explorer/testnet/tx/65ce25fd7bbeabe978b6d919444f8d15f2755059ee0aba775e9214746993b944) |
 | An email released a milestone of Trustless Work | [`cdc3b260…`](https://stellar.expert/explorer/testnet/tx/cdc3b260657f591066015270074fbbec7cb7e62684a7589d9701658d45a27cc3) |
-| A delivery left its fingerprint on Stellar, and then an email paid it. The people are simulated | [`6568b4a1…`](https://stellar.expert/explorer/testnet/tx/6568b4a1bb5a0d72813780e87a23bb24c2580194fb6a690b4374138b6d7398a0), [`455914d6…`](https://stellar.expert/explorer/testnet/tx/455914d6167876528c1cdc8deaf3ffb3f1eafe692242d3504d1ce11b233f45df) |
+| A real Gmail account delivered a file by answering an email, and another approved the payment | [`4bde2d75…`](https://stellar.expert/explorer/testnet/tx/4bde2d75271452f0d26398cbef67fc64b9faac3a62ffc4acda56a5d19e5c1c95), [`ca689013…`](https://stellar.expert/explorer/testnet/tx/ca689013b00586f9aa62571292cbc6a4d4201a34baf727c348b9dbc830cf9a69) |
 | An expired milestone went back to the payer | [`0ef4a982…`](https://stellar.expert/explorer/testnet/tx/0ef4a982a87d41d8ac4b27e7c572b6975962b9bf0830b8fbbf4223844e8a8941) |
 
 To check that the contracts are this code, build them and compare the hashes with the ones that the explorer shows:
@@ -117,7 +117,7 @@ The author made these tests with their own accounts, so no outside user has trie
 - **A delivery proves who said what and when**, not that the work is good. Its mailbox keeps the only copy of the files, encrypted, for 90 days.
 - **The approver has to write to the mailbox.** A notice that a company sends on its own does not arrive there: the receiver has to download it and drop it on the page.
 - **There is one mailbox, and its operator can see who approves what.** It proves one email at a time, about half a minute each, so many at once wait in line. Anyone can run another.
-- **Only Gmail and Microsoft 365 were tested with real accounts.** The fingerprint wallet was not tried on real phones.
+- **Only Gmail and Microsoft 365 were tested with real accounts.** Gmail put one of the notices of Postpaid in Spam. The fingerprint wallet was not tried on real phones.
 - **The keys of mail services are a list updated by hand**, because DNS does not list them. For a service that is not in it, the payer needs a past email of the approver.
 
 The rest, with the details, is in [What is not done](docs/limits.md).
