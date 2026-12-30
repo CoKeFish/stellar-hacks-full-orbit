@@ -1,8 +1,9 @@
 import type { BookProgress, Progress } from '../mailbox/desk'
-import type { Content, Delivery } from './delivery'
+import type { Delivery } from './delivery'
 import type { Details } from './details'
 import { locale, t, translate } from './i18n'
 import { letterToApprover } from './letters'
+import { bodyStart } from './mail'
 
 // The mailbox of Postpaid: people write to it, and it proves their emails and
 // sends the proofs, so nobody downloads anything. The app also works without
@@ -41,14 +42,12 @@ async function ask<Result = Progress>(path: string, body?: BodyInit, about = 'es
 }
 
 /**
- * Hands in an email from this page. Only its headers leave the browser.
+ * Hands in an email from this page. Only its headers leave the browser, unless it delivers something.
  * @returns undefined if the mailbox does not answer. Fails with its reason if it refuses the email.
  */
-export async function handIn(id: string, packed: string, raw: Uint8Array) {
+export async function handIn(id: string, packed: string, raw: Uint8Array, whole = false) {
   if (!(await ask(id, packed))?.progress) return undefined // it may not know this escrow yet
-  const text = Array.from(raw.subarray(0, 100_000), byte => String.fromCharCode(byte)).join('')
-  const end = text.search(/\r?\n\r?\n/)
-  const answer = await ask(`${id}/emails`, new Blob([raw.slice(0, end < 0 ? 100_000 : end + 4)]))
+  const answer = await ask(`${id}/emails`, new Blob([whole ? raw.slice() : raw.slice(0, Math.min(bodyStart(raw) ?? raw.length, 100_000))]))
   if (answer?.problem) throw new Error(translate(answer.problem))
   return answer?.progress
 }
@@ -76,9 +75,15 @@ export const bookOf = (id: string, packed: string) => `${id}/${packed}`
 export const progressOfBook = async (book: string) => (await ask<BookProgress>('', book, 'groups'))?.progress
 /** What each of them delivered, still sealed. */
 export const deliveriesOf = async (book: string) => (await ask<{ people: Delivery[][] }>('/deliveries', book, 'groups'))?.progress?.people
-/** Keeps what the receiver wants to deliver, until their email signs it. */
-export const keepDraft = async (id: string, packed: string, content: Content) =>
-  (await ask(`${id}/drafts`, `${packed}\n${JSON.stringify(content)}`))?.progress !== undefined
+/** An email that delivered something, with its files and still closed. */
+export const originalOf = async (book: string, fingerprint: string) => {
+  try {
+    const answer = await fetch(`${SERVER}/groups/originals`, { method: 'POST', body: `${fingerprint}\n${book}`, headers: { 'content-type': 'text/plain' }, referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(60_000) })
+    return answer.ok ? new Uint8Array(await answer.arrayBuffer()) : undefined
+  } catch {
+    return undefined
+  }
+}
 /**
  * Asks it to send their links to everyone who does not have one. It goes on alone.
  * @param only the ones to write to, if the payer approves

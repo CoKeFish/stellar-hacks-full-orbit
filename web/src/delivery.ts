@@ -1,73 +1,82 @@
 import { fromLink, signerOf, toLink, type Details } from './details'
-import { decodeWords, keyHash, readSigned, type SignedEmail } from './mail'
+import { decodeWords, hasSignedBody, keyHash, readSigned, type SignedEmail } from './mail'
 
-// What the receiver hands in, so that everyone can follow it later: who, what
-// and when. The receiver signs it with an email, as every other step, and its
-// subject has the fingerprint of what they deliver. Stellar gets that
-// fingerprint too, which says nothing to whoever does not have the link.
+// What the receiver hands in: a normal email of theirs, with what they say and
+// their files. Their mail service signs it whole, so anyone with the link can
+// check who sent it, what it said and when. Stellar gets a fingerprint of it,
+// which says nothing to whoever does not have the link.
 
-/** A file never leaves the computer of its owner. Its hash says if another copy is the same. */
-export type File = { name: string, size: number, hash: string }
-export type Content = { milestone: number, note: string, link: string, files: File[] }
+export type File = { name: string, size: number }
+export type Content = { note: string, files: File[] }
 /** That there is one, without saying what it is. The transaction has its fingerprint. */
 export type Notice = { milestone: number, fingerprint: string, at: number, transaction?: string }
 /** As the mailbox keeps it. Only the link of the escrow opens it, also for the mailbox. */
-export type Delivery = Notice & { sealed: string }
+export type Delivery = Notice & { sealed: string, /** Of the whole email, which is kept apart. */ size: number }
 /** For whoever has the link. */
 export type Handed = Delivery & Content & {
-  /** The email of the receiver of this escrow says it, and not only Postpaid. */
+  /** What their mail service signed. */
+  header: string
+  /** The email is from the receiver of this escrow, and not only Postpaid says it. */
   genuine: boolean
+  /** The text and the files are the ones of that email. Missing until someone opens it whole. */
+  whole?: boolean
 }
 
-export const MOST = { note: 500, link: 500, files: 5, name: 120 }
+const MOST = { note: 3000, files: 20, name: 120 }
 
 const toHex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')
 const hashOf = (bytes: Uint8Array) => crypto.subtle.digest('SHA-256', bytes as BufferSource)
 const encode = (text: string) => new TextEncoder().encode(text)
-export const hashFile = async (file: Blob) => toHex(await file.arrayBuffer().then(bytes => hashOf(new Uint8Array(bytes))))
 
-/** Undefined if it is not a delivery, or has nothing in it. Anyone with the link can write one. */
-export function readContent(value: unknown): Content | undefined {
-  const { milestone, note, link, files } = (value ?? {}) as Content
-  const isText = (text: unknown, most: number): text is string => typeof text === 'string' && text.length <= most
-  if (!Number.isInteger(milestone) || milestone < 0 || !isText(note, MOST.note) || !isText(link, MOST.link) || link && !isLink(link)
-    || !Array.isArray(files) || files.length > MOST.files
-    || !files.every(({ name, size, hash }) => isText(name, MOST.name) && name && Number.isSafeInteger(size) && size >= 0 && /^[0-9a-f]{64}$/.test(hash))
-    || !note.trim() && !link && !files.length) return undefined
-  return { milestone, note, link, files: files.map(({ name, size, hash }) => ({ name, size, hash })) }
+/** What someone wrote, without the email that they answer and without their signature at the end. */
+export function wordsIn(text: string) {
+  const lines = text.replace(/\r/g, '').split('\n')
+  const cut = lines.findIndex((line, index) => /^(-- |_{20,}|-+ ?(Original Message|Mensaje original) ?-+)$/i.test(line)
+    || /^(From|De): /.test(line) && lines.slice(index + 1, index + 4).some(other => /^(Sent|Date|Enviado|Fecha)( el)?: /.test(other)))
+  return lines.slice(0, cut < 0 ? undefined : cut).join('\n')
+    .replace(/(^|\n)(On|El) [^\n]*(\n[^\n>]+)?:[ \t]*\n+(?=>)/g, '$1')
+    .replace(/^>.*\n?/gm, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, MOST.note)
 }
-export const isLink = (text: string) => /^https?:\/\/[^\s]+$/.test(text) && URL.canParse(text)
+const textOf = (html: string) => html.replace(/<(style|script|head)\b[\s\S]*?<\/\1>|<blockquote[\s\S]*<\/blockquote>/gi, '').replace(/\s+/g, ' ')
+  .replace(/<br\s*\/?>|<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&(nbsp|lt|gt|quot|amp|#39);/g, (_, name) => ({ nbsp: ' ', lt: '<', gt: '>', quot: '"', '#39': '\'' } as { [name: string]: string })[name] ?? '&')
 
-/** The secret code of the escrow is part of it, so nobody can guess what it is about. */
-export const fingerprintOf = async (id: string, code: bigint, { milestone, note, link, files }: Content) =>
-  toHex(await hashOf(encode(JSON.stringify(['postpaid delivery', id, code.toString(16), milestone, note, link, files.map(({ name, size, hash }) => [name, size, hash])]))))
+/** What an email says and brings. An image inside its text is not a file. */
+export async function readContent(raw: Uint8Array) {
+  const { default: PostalMime } = await import('postal-mime')
+  const { text, html, attachments } = await PostalMime.parse(raw, { rfc822Attachments: true, maxPartCount: 500 })
+  const files = attachments.filter(({ filename, disposition, related }) => disposition === 'attachment' || filename && !related).slice(0, MOST.files).map(({ filename, content }) => {
+    const bytes = typeof content === 'string' ? encode(content) : new Uint8Array(content)
+    return { name: (filename ?? '').replace(/[\x00-\x1f\x7f/\\\u202a-\u202e\u2066-\u2069]/g, '').slice(-MOST.name) || 'file', size: bytes.length, bytes }
+  })
+  return { note: wordsIn(text?.trim() ? text : textOf(html ?? '')), files }
+}
 
-/** Half of a fingerprint already names only one thing, and it fits in a subject. */
-export const shortOf = (fingerprint: string) => fingerprint.slice(0, 32)
-/** Mail services write accents in other ways, which take a lot of space. */
-const plain = (name: string) => name.normalize('NFD').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 40)
-export const subjectWith = (words: string, name: string, token: string) => `${plain(words)}: ${plain(name) || 'Postpaid'} (${shortOf(token)})`
-/** The fingerprint in a subject, or undefined. */
-export const tokenIn = (subject: string) => decodeWords(subject).match(/\(([0-9a-f]{32})\)$/)?.[1]
+/** The secret code of the escrow is part of it, so nobody can guess what it is about. The headers have the hash of all the rest. */
+export const fingerprintOf = async (id: string, code: bigint, milestone: number, header: string) =>
+  toHex(await hashOf(encode(JSON.stringify(['postpaid delivery', id, code.toString(16), milestone, header]))))
 
 const keyFor = async (code: bigint) => crypto.subtle.importKey('raw', await hashOf(encode(`postpaid delivery key ${code.toString(16)}`)), 'AES-GCM', false, ['encrypt', 'decrypt'])
-type Sealed = { content: Content, header: string, signature: string, modulus: string }
-
-export async function sealDelivery(id: string, code: bigint, content: Content, { header, signature, modulus, sentAt }: SignedEmail): Promise<Delivery> {
-  const inside: Sealed = { content, header, signature: signature.toString(16), modulus: modulus.toString(16) }
+/** Closes something for whoever has the code of the escrow. */
+export async function lock(code: bigint, bytes: Uint8Array) {
   const iv = crypto.getRandomValues(new Uint8Array(12))
-  const closed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyFor(code), encode(JSON.stringify(inside)))
-  return { milestone: content.milestone, fingerprint: await fingerprintOf(id, code, content), at: sentAt, sealed: toLink(new Uint8Array([...iv, ...new Uint8Array(closed)])) }
+  const closed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyFor(code), bytes as BufferSource))
+  const all = new Uint8Array(iv.length + closed.length)
+  all.set(iv)
+  all.set(closed, iv.length)
+  return all
 }
+const unlock = async (code: bigint, bytes: Uint8Array) =>
+  new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, await keyFor(code), bytes.subarray(12) as BufferSource))
 
+type Sealed = { content: Content, header: string, signature: string, modulus: string }
+export async function sealDelivery(id: string, code: bigint, milestone: number, { header, signature, modulus, sentAt }: SignedEmail, { note, files }: Content, size: number): Promise<Delivery> {
+  const inside: Sealed = { content: { note, files: files.map(({ name, size }) => ({ name, size })) }, header, signature: signature.toString(16), modulus: modulus.toString(16) }
+  return { milestone, fingerprint: await fingerprintOf(id, code, milestone, header), at: sentAt, size, sealed: toLink(await lock(code, encode(JSON.stringify(inside)))) }
+}
 /** What is inside, for whoever has the code of the escrow. It says nothing yet about who wrote it. */
 export async function unseal(code: bigint, sealed: string): Promise<Sealed | undefined> {
   try {
-    const bytes = fromLink(sealed)
-    const opened = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, await keyFor(code), bytes.slice(12))
-    const inside: Sealed = JSON.parse(new TextDecoder().decode(opened))
-    const content = readContent(inside.content)
-    return content && { ...inside, content }
+    return JSON.parse(new TextDecoder().decode(await unlock(code, fromLink(sealed))))
   } catch {
     return undefined
   }
@@ -83,13 +92,28 @@ export async function openDelivery(id: string, { code, receiver }: Details, sign
   if (!inside) return undefined
   const { content, header } = inside
   const [signature, modulus] = [inside.signature, inside.modulus].map(hex => BigInt('0x' + hex))
-  const fingerprint = await fingerprintOf(id, code, content)
   const email = await readSigned({ header, signature, modulus }).catch(() => undefined)
-  const genuine = !!email && email.sender.toLowerCase() === receiver?.email && tokenIn(email.subject) === shortOf(fingerprint)
-    && signers.includes(signerOf(email.sender, keyHash(modulus), code)) && fingerprint === delivery.fingerprint
-  return { ...delivery, ...content, fingerprint, at: email?.sentAt ?? delivery.at, genuine }
+  const genuine = !!email && email.sender.toLowerCase() === receiver?.email && signers.includes(signerOf(email.sender, keyHash(modulus), code))
+    && await fingerprintOf(id, code, delivery.milestone, header) === delivery.fingerprint
+  return { ...delivery, ...content, header, at: email?.sentAt ?? delivery.at, genuine }
 }
+/** The email itself, with its files. Undefined if it is not the one that they signed. */
+export async function openOriginal(code: bigint, { header }: Pick<Handed, 'header'>, closed: Uint8Array) {
+  const raw = await unlock(code, closed).catch(() => undefined)
+  return raw && await hasSignedBody(header, raw) ? readContent(raw) : undefined
+}
+export type Original = NonNullable<Awaited<ReturnType<typeof openOriginal>>>
 
+/** Mail services write accents in other ways, which take a lot of space. */
+const plain = (name: string) => name.normalize('NFD').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 40)
+/** The subject of a delivery is only for people. What decides is who sends it and what they answer. */
+export const deliverySubject = (words: string, name: string, part = '') => `${plain(words)}: ${[plain(name) || 'Postpaid', plain(part)].filter(Boolean).join(', ')}`
+
+/** Half of a fingerprint already names only one thing, and it fits in a subject. */
+const shortOf = (fingerprint: string) => fingerprint.slice(0, 32)
+export const subjectWith = (words: string, name: string, token: string) => `${plain(words)}: ${plain(name) || 'Postpaid'} (${token})`
+/** The code in a subject, or undefined. */
+export const tokenIn = (subject: string) => decodeWords(subject).match(/\(([0-9a-f]{32})\)$/)?.[1]
 /** In the subject of the email that asks for the news of some payments, or that stops them. Only whoever has their link knows it. */
 export const newsToken = async (book: string, wanted = true) => shortOf(toHex(await hashOf(encode(`postpaid ${wanted ? 'news' : 'no news'} ${book}`))))
 

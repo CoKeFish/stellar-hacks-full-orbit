@@ -8,7 +8,7 @@ Whoever hires several people spends the week in threads: who finished, who has t
 
 1. **Pay one person or many.** Paste a list and sign once. The money, in USDC or XLM, waits in a Stellar contract.
 2. **Follow up on one page.** For each person: what was agreed, who has to act now, until when and what was paid. Reminders go in the same thread.
-3. **Every delivery can be traced.** The receiver says *I finished* with a note, a link or files. Their own email signs it, and its fingerprint is written on Stellar: who delivered what, and when.
+3. **The job is delivered with a normal email.** The receiver answers Postpaid, says what they did and attaches the files. That email is already signed, and its fingerprint is written on Stellar: who delivered what, and when.
 4. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: milestone 2”, and the receiver gets paid, usually in less than a minute. **They need no wallet, no account and no app.**
 
 [![The home of Postpaid: follow up and pay by email](docs/images/home.jpg)](https://postpaid-stellar.vercel.app)
@@ -112,7 +112,7 @@ The author made these tests with their own accounts, so no outside user has trie
 - **Nothing is audited**, and one person made the proving key. Whoever made it could forge proofs.
 - **A generic subject is a risk.** The proof does not cover the recipient, so an email with the same subject that the approver sent to somebody else could release the money. The app suggests a subject with a unique reference.
 - **An approval is all or nothing.** There are no disputes, except in Trustless Work, which has its own.
-- **A delivery proves who said what and when**, not that the work is good. Postpaid keeps the fingerprint of a file, not the file.
+- **A delivery proves who said what and when**, not that the work is good. Its mailbox keeps the only copy of the files, encrypted, for 90 days.
 - **The approver has to write to the mailbox.** A notice that a company sends on its own does not arrive there: the receiver has to download it and drop it on the page.
 - **There is one mailbox, and its operator can see who approves what.** Anyone can run another.
 - **Only Gmail and Microsoft 365 were tested with real accounts.** The fingerprint wallet was not tried on real phones.
@@ -132,7 +132,7 @@ The rest, with the details, is in [What is not done](docs/limits.md).
 ## Third-party code
 
 - **Circuit and proofs:** [zk-email-verify](https://github.com/zkemail/zk-email-verify) (MIT), [circomlib](https://github.com/iden3/circomlib) and [snarkjs](https://github.com/iden3/snarkjs) (GPL-3.0), [rapidsnark](https://github.com/iden3/rapidsnark) (LGPL-3.0). `contracts/signed-email/src/groth16.rs` follows Stellar's [Groth16 verifier example](https://github.com/stellar/soroban-examples/tree/main/groth16_verifier).
-- **Mailbox:** [smtp-server](https://github.com/nodemailer/smtp-server) and [Nodemailer](https://github.com/nodemailer/nodemailer) (MIT-0).
+- **Mailbox:** [smtp-server](https://github.com/nodemailer/smtp-server), [Nodemailer](https://github.com/nodemailer/nodemailer) and [postal-mime](https://github.com/postalsys/postal-mime), which the web uses too (MIT-0).
 - **Web:** [Stellar JavaScript SDK](https://github.com/stellar/js-stellar-sdk), [Smart Account Kit](https://github.com/stellar/smart-account-kit) and [Varial SDK](https://github.com/stellar/freighter) (Apache-2.0), [SimpleWebAuthn](https://github.com/MasterKale/SimpleWebAuthn), [poseidon-lite](https://github.com/vimwitch/poseidon-lite) and [Vite](https://github.com/vitejs/vite) (MIT). Fonts: [Rokkitt](https://github.com/googlefonts/RokkittFont), [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) and [Courier Prime](https://github.com/quoteunquoteapps/CourierPrime) (OFL-1.1).
 - **Trustless Work:** `contracts/approver` calls the public functions of [their contracts](https://github.com/Trustless-Work), whose repository has no license. Only their names and types are written here; no code was copied.
 - **Pictures and voice:** the sky and the pictures were generated for this project with OpenAI ImageGen, and the voice of the video with ElevenLabs.

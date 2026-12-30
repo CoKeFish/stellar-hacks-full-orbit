@@ -472,24 +472,22 @@ summary { min-height: 44px; line-height: 44px; color: var(--blue); font-weight: 
 .delivery-card { padding: 16px 18px 12px; border: 1.5px solid var(--rule); border-radius: 8px; background: white; overflow-wrap: anywhere; }
 .delivery-card h3 { font: 600 1.42rem/1.15 var(--display); }
 .delivery-card .said { margin-top: 8px; font-size: 1.1rem; white-space: pre-line; text-wrap: pretty; }
-.delivery-card .place-of { display: inline-block; margin-top: 6px; color: var(--blue); font-weight: 600; text-decoration: underline; }
+.delivery-card .said a { color: var(--blue); font-weight: 600; text-decoration: underline; }
 .delivery-card ul { margin-top: 6px; color: var(--body); }
+.delivery-card ul .text-link { text-decoration: underline; }
 .checks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; min-height: 44px; margin-top: 6px; font-size: .96rem; }
 .checks > a { color: var(--blue); font-weight: 600; text-decoration: underline; }
 .checks > a:not([href]) { display: none; }
 .signer[data-state='success'] { color: var(--green); font-weight: 600; }
 .signer[data-state='warning'], .checks > a[data-state='warning'] { color: var(--amber); font-weight: 600; }
-.answer-file { font-size: .96rem; font-weight: 600; }
-.answer-file[data-state='success'] { color: var(--green); }
-.answer-file[data-state='warning'] { color: var(--amber); }
 #delivery { margin-top: 16px; }
-/* One thing at a time: what is for waiting comes back when the delivery is written. */
-#delivery:has(#deliver:not([hidden])) ~ * { display: none; }
-#deliver .cell :is(textarea, select) { width: 100%; }
-#deliver textarea { white-space: pre-wrap; }
-#deliver .cell + .cell { border-left: 0; border-top: 1px solid var(--rule); }
-#deliver .buttons { margin-top: 16px; }
-#delivery-names li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 14px; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+/* One thing at a time: what is for waiting comes back when the email is sent. */
+#delivery:has(#mail-app:not([hidden])) ~ * { display: none; }
+#mail-app textarea { width: 100%; white-space: pre-wrap; }
+#mail-app .cell + .cell { border-left: 0; border-top: 1px solid var(--rule); }
+#mail-app .order { margin-top: 10px; }
+#mail-app .buttons { margin-top: 16px; }
+#mail-names li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 14px; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
 #story > * { margin-top: 26px; }
 #story > :is(details, #escrow-news) { margin-top: 14px; }
 #story > :is(details, #escrow-news) + * { margin-top: 0; }

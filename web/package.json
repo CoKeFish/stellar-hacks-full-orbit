@@ -23,6 +23,7 @@
     "@stellar/varial-sdk": "7.0.0",
     "nodemailer": "11.1.0",
     "poseidon-lite": "0.3.0",
+    "postal-mime": "4.3.1",
     "smart-account-kit": "0.11.1",
     "smtp-server": "3.23.1",
     "snarkjs": "0.8.1"

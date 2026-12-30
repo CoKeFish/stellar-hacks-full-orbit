@@ -66,6 +66,8 @@ export type Heard = { people: { progress: object, letters: number[], handed: Del
 export async function world(page: Page, all: Group, { lives = LIVES, heard, posts = true, key = 7n }: { lives?: Life[], heard?: Heard, posts?: boolean, /** The one with which everyone signs their emails. */ key?: bigint } = {}) {
   const entries = entriesFor(all, lives, key)
   const asked: { path: string, body: string }[] = []
+  /** The emails that delivered something, by their fingerprint. */
+  const originals = new Map<string, Uint8Array>()
   const headers = { 'access-control-allow-origin': '*' }
   await page.route(/soroban-testnet/, route => {
     const { id, method, params } = route.request().postDataJSON()
@@ -77,11 +79,15 @@ export async function world(page: Page, all: Group, { lives = LIVES, heard, post
     const path = new URL(route.request().url()).pathname
     asked.push({ path, body: route.request().postData() ?? '' })
     if (!heard) return route.abort()
+    if (path === '/groups/originals') {
+      const original = originals.get(asked.at(-1)!.body.split('\n')[0])
+      return route.fulfill(original ? { headers, body: Buffer.from(original) } : { status: 422, headers, json: {} })
+    }
     if (path === '/groups/reminders') heard.people[2].letters.push(Date.now())
     const known = { ...heard, people: heard.people.map(({ handed, ...person }) => ({ ...person, handed: handed.map(({ sealed: _, ...notice }) => notice) })) }
     return route.fulfill({ headers, json: path === '/groups' ? known : path === '/groups/deliveries' ? { people: heard.people.map(({ handed }) => handed) } : {} })
   })
-  return { asked, entries }
+  return { asked, entries, originals }
 }
 export const written = (letters: number[] = [Date.now() - 3 * DAY * 1000]): Heard => ({ people: PEOPLE.map(() => ({ progress: {}, letters: [...letters], handed: [] })), approver: [...letters], sending: false, news: false })
 /** The browser where the deposit was made. */

@@ -100,6 +100,12 @@ function onApprove({ gmail, parameters: { name, subject, receiver } }) {
   const draft = GmailApp.createDraft(MAILBOX, subject, say(`I approve “${name}”.`, `Apruebo “${name}”.`), receiver ? { cc: receiver } : {})
   return CardService.newComposeActionResponseBuilder().setGmailDraft(draft).build()
 }
+/** How the receiver delivers: an email of theirs, with what they did and their files. */
+function onDeliver({ gmail, parameters: { name, part } }) {
+  GmailApp.setCurrentMessageAccessToken(gmail.accessToken)
+  const subject = `${say('Delivered', 'Entregado')}: ${name}${part ? say(`, milestone ${part}`, `, hito ${part}`) : ''}`
+  return CardService.newComposeActionResponseBuilder().setGmailDraft(GmailApp.createDraft(MAILBOX, subject, say(`“${name}” is done.`, `“${name}” está listo.`))).build()
+}
 
 // ---- The open email -------------------------------------------------------
 
@@ -256,7 +262,11 @@ function aboutDeposit(deposit, { gmail }) {
   if (isOpen && (isPaying || isWaiting && who === 'approver') && { receiver, approver }[who] !== me && canRemind(state.letters[who])) {
     parts.addWidget(button(say('Remind them', 'Recordárselo'), true).setOnClickAction(action('onRemind', { deposit: same, who: who === 'approver' ? who : String(index ?? 0) })))
   }
-  if (isOpen && receiver === me && state.wallet && !group) parts.addWidget(link(isWaiting ? say('Deliver something else', 'Entregar algo más') : say('I finished', 'Ya terminé'), `${APP}/#/escrow/${id}/${packed}`, isWaiting))
+  if (isOpen && receiver === me && state.wallet && gmail?.accessToken) {
+    if (!isWaiting) parts.addWidget(text(say('When you finish, say what you did and attach your files.', 'Cuando termines, cuenta qué hiciste y adjunta tus archivos.')))
+    const part = subjects.length > 1 ? String(state.milestones.findIndex(({ status }) => status === 'open') + 1) : ''
+    parts.addWidget(button(isWaiting ? say('Deliver something else', 'Entregar algo más') : say('Deliver the job', 'Entregar el trabajo'), isWaiting).setComposeAction(action('onDeliver', { name, part }), CardService.ComposedEmailType.STANDALONE_AS_DRAFT))
+  }
   const built = card(name, headline(state)).addSection(parts)
   const delivered = state.milestones.some(({ delivered }) => delivered) ? deliveredIn(book, index, state, receiver) : undefined
   return (delivered ? built.addSection(delivered) : built).addSection(people).addSection(section().addWidget(CardService.newButtonSet().addButton(page).addButton(refresh({ deposit: same })))).build()
@@ -264,7 +274,7 @@ function aboutDeposit(deposit, { gmail }) {
 /** Not before they got their link, and once a day. */
 const canRemind = letters => letters.length === 1 || letters.length > 1 && Date.now() - letters[letters.length - 1] > 86400000
 
-/** What the receiver delivered and nobody approved yet. Postpaid only keeps what their own email signed. */
+/** What the receiver delivered and nobody approved yet. Postpaid only keeps emails of their own. */
 function deliveredIn(book, index, { milestones }, receiver) {
   const [answer] = UrlFetchApp.fetchAll([{ url: `${SERVER}/groups/deliveries`, method: 'post', contentType: 'text/plain', payload: book, muteHttpExceptions: true }])
   const all = answer.getResponseCode() === 200 ? JSON.parse(answer.getContentText()).people[index ?? 0] : []
@@ -273,10 +283,12 @@ function deliveredIn(book, index, { milestones }, receiver) {
   milestones.forEach(({ delivered }, i) => {
     const last = delivered && all.filter(({ milestone }) => milestone === i).pop()
     if (!last) return
-    const { content: { note, link: place, files }, at } = last
+    const { content: { note, files }, at } = last
+    const [place] = note.match(/https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]]/) ?? []
     const moment = new Date(at * 1000).toLocaleDateString(say('en', 'es'), { month: 'long', day: 'numeric' })
-    found.addWidget(row(note || place || files.map(({ name }) => name).join(', '), `${milestones.length > 1 ? say(`Milestone ${i + 1}, `, `Hito ${i + 1}, `) : ''}${moment}`, say(`Signed by ${receiver}`, `Lo firmó ${receiver}`)))
-    if (/^https?:\/\//.test(place)) found.addWidget(link(say('Open what they delivered', 'Abrir lo que entregó'), place, true))
+    found.addWidget(row(note || files.map(({ name }) => name).join(', '), `${milestones.length > 1 ? say(`Milestone ${i + 1}, `, `Hito ${i + 1}, `) : ''}${moment}`, say(`Signed by ${receiver}`, `Lo firmó ${receiver}`)))
+    if (note && files.length) found.addWidget(row(files.map(({ name }) => name).join(', '), say('Files', 'Archivos')))
+    if (place) found.addWidget(link(say('Open what they delivered', 'Abrir lo que entregó'), place, true))
   })
   return found
 }

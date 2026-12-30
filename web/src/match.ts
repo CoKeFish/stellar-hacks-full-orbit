@@ -56,6 +56,7 @@ export type Purpose = {
 
 /** What an email does in an escrow. Fails with the reason if it does nothing. */
 export async function purposeOf(email: SignedEmail, details: Details, record: Record): Promise<Purpose> {
+  if (email.unprovable) throw new Error(email.unprovable)
   const { approver, receiver, subjects, code } = details
   const named = walletNamed(email, details)
   if (named !== undefined && !receiver) throw new Error(say('The payer already wrote the wallet of this escrow, and nobody can change it.'))

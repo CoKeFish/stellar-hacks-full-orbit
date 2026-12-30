@@ -2,7 +2,7 @@ import deployment from '../../deployments/testnet.json' with { type: 'json' }
 import { contract, explorer, samples } from './claims'
 import { showCompose } from './compose'
 import { showDeliver } from './deliver'
-import { shortOf, type Handed } from './delivery'
+import type { Handed } from './delivery'
 import { offer } from './demo'
 import { pack, type Details, type Person } from './details'
 import { approvalLink, copyButton, emailDrop, escrowLink, formatDate, get, message, myWallet, remember, remembered, rememberTold, shortKey, showAddress, walk } from './dom'
@@ -225,8 +225,8 @@ function showCollect(page: Page) {
   get('#wallet-subject').textContent = walletSubject()
   showCompose(get<HTMLAnchorElement>('#write'), { to: MAILBOX, subject: walletSubject(), body: t('With this email I choose the wallet where I get my money. It does not send money to anyone.') }, receiver?.email)
 
-  if (showDeliver({ ...page, simulated: plays.receiver }, page.handed.map(({ fingerprint }) => shortOf(fingerprint)), () => ask(page))) {
-    message(result, 'success', t('Delivered'), t('It is signed and has its date. Now {person} has to approve it.', { person: approver.email }))
+  if (showDeliver({ ...page, simulated: plays.receiver }, page.handed.length, () => ask(page))) {
+    message(result, 'success', t('Delivered'), t('{person} can already see it, and has to approve it.', { person: approver.email }))
   }
 
   const next = milestonesOf(page).find(({ state }) => state === 'open')

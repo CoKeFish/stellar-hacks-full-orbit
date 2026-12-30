@@ -212,15 +212,16 @@ test('next to an email from someone, the panel shows their payments and how they
 test('the panel shows what was delivered, and reminds whoever has to act', () => {
   const yesterday = Date.now() - 2 * 86_400_000
   const at = Date.UTC(2026, 11, 30, 12) / 1000
-  const content = { milestone: 0, note: 'The <menu> is online.', link: 'https://studio.example/menu', files: [] }
+  const content = { note: 'The <menu> is online: https://studio.example/menu.', files: [{ name: 'menu.pdf', size: 4 }] }
   const answer: Answer = { code: 200, record: record({ wallet: true }), letters: [yesterday], approver: [yesterday], handed: [{ milestone: 0, fingerprint: 'a'.repeat(64), at }], deliveries: [{ milestone: 0, at, content }] }
   const depositLink = approveLink.replace('approve', 'deposit')
   const payer = gmail({ me: 'client@bakery.example', mail: { from: ANA, body: depositLink }, answer })
   const card = payer.world.onMessage(event)
   expect(words(card)).toContain('100 USDC · Delivered, to approve')
-  expect(words(card)).toContain('The &#60;menu&#62; is online.')
+  expect(words(card)).toContain('The &#60;menu&#62; is online: https://studio.example/menu.')
+  expect(words(card)).toContain('menu.pdf')
   expect(words(card)).toContain(`Signed by ${ANA}`)
-  expect(buttons(card).find(({ text }) => text === 'Open what they delivered')!.url).toBe(content.link)
+  expect(buttons(card).find(({ text }) => text === 'Open what they delivered')!.url).toBe('https://studio.example/menu')
   const remind = buttons(card).find(({ text }) => text === 'Remind them')!
   payer.asked.length = 0
   const after = payer.world.onRemind({ ...event, parameters: remind.run!.Parameters })
@@ -236,7 +237,11 @@ test('the panel shows what was delivered, and reminds whoever has to act', () =>
   const waiting = gmail({ me: 'client@bakery.example', mail: { from: ANA, body: depositLink }, answer: { ...answer, record: record(), handed: [] } })
   expect(buttons(waiting.world.onMessage(event)).find(({ text }) => text === 'Remind them')!.run!.Parameters.who).toBe('0')
   // The receiver says it from here.
-  expect(texts({ me: ANA, answer: { ...answer, handed: [] } })).toEqual(['I finished', 'Open in Postpaid', 'Refresh'])
+  expect(texts({ me: ANA, answer: { ...answer, handed: [] } })).toEqual(['Deliver the job', 'Open in Postpaid', 'Refresh'])
+  const receiver = gmail({ me: ANA, mail: { from: DANA, body: depositLink }, answer: { ...answer, handed: [] } })
+  const deliver = buttons(receiver.world.onMessage(event)).find(({ text }) => text === 'Deliver the job')!
+  receiver.world[deliver.run!.FunctionName]({ ...event, parameters: deliver.run!.Parameters })
+  expect(receiver.drafts.at(-1)).toMatchObject({ to: 'pay@postpaid.suchima.com', subject: 'Delivered: Bakery website, milestone 1' })
   expect(texts({ me: ANA, answer })).toContain('Remind them')
 })
 

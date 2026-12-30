@@ -1,67 +1,127 @@
 import { expect, test } from '@playwright/test'
-import { readEmail, signEmail } from '../../circuits/lib/email.ts'
-import { fingerprintOf, MOST, openDelivery, readContent, sealDelivery, shortOf, subjectWith, tokenIn, unseal, type Content, type Delivery } from '../src/delivery'
+import { readFileSync } from 'node:fs'
+import { hasSignedBody, readEmail, signEmail } from '../../circuits/lib/email.ts'
+import { deliverySubject, lock, openDelivery, openOriginal, readContent, sealDelivery, tokenIn, unseal, wordsIn, type Delivery } from '../src/delivery'
 import { signerOf } from '../src/details'
 import { detailsOf, idOf, packGroup, type Group } from '../src/group'
 import { keyHash, MAX_SUBJECT } from '../src/mail'
 import { factsOf } from '../src/news'
 import { accessible, DAY, fitsIn, group, own, rows, world, written } from './world'
 
-// What a receiver delivers: anyone with the link can check who signed it and
-// what it was, without trusting the mailbox that keeps it.
+// What a receiver delivers with a normal email: anyone with the link can check
+// who signed it and what it was, without trusting the mailbox that keeps it.
 
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
 const newSender = async () => {
   const { privateKey, publicKey } = await crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign', 'verify'])
   return { key: privateKey, record: `p=${Buffer.from(await crypto.subtle.exportKey('spki', publicKey)).toString('base64')}` }
 }
-const LOGO: Content = { milestone: 0, note: 'The logo is ready,\nin two colors.', link: 'https://studio.example/logo', files: [{ name: 'logo.svg', size: 2100, hash: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824' }] }
+const bytes = (text: string) => Uint8Array.from(Buffer.from(text, 'latin1'))
+/** As a mail app writes an answer with a file, and an image in its signature. */
+const ANSWER = `--b1
+Content-Type: multipart/related; boundary=b2
 
-async function deliver(all: Group, index: number, content: Content, sender: Awaited<ReturnType<typeof newSender>>, from = all.people[index].email) {
+--b2
+Content-Type: text/plain; charset=utf-8
+
+¡Listo! The logo is ready,
+in two colors: https://studio.example/logo.
+
+On Wed, Dec 30, 2026 at 9:00 AM Postpaid <postpaid@mail.example>
+wrote:
+
+> When “Logo design” is done, answer this email.
+> https://postpaid-stellar.vercel.app/#/escrow/secret
+--b2
+Content-Type: image/png; name=face.png
+Content-Disposition: inline; filename=face.png
+Content-ID: <face>
+Content-Transfer-Encoding: base64
+
+aGVsbG8=
+--b2--
+--b1
+Content-Type: image/svg+xml; name="logo.svg"
+Content-Disposition: attachment; filename="logo.svg"
+Content-Transfer-Encoding: base64
+
+aGVsbG8=
+--b1--`
+const SAID = '¡Listo! The logo is ready,\nin two colors: https://studio.example/logo.'
+
+type Sender = Awaited<ReturnType<typeof newSender>>
+async function deliver(all: Group, index: number, sender: Sender, { from = all.people[index].email, body = ANSWER, type = 'multipart/mixed; boundary=b1' } = {}) {
   const [{ id }, details] = [all.people[index], detailsOf(all, index)]
-  const eml = await signEmail({
-    from: `Someone <${from}>`, to: 'pay@mail.example', subject: subjectWith('Delivered', details.name, await fingerprintOf(id, details.code, content)), body: 'Done.',
-    keyName: 'test._domainkey.gmail.com', key: sender.key,
-  })
-  const email = await readEmail(Uint8Array.from(eml, char => char.charCodeAt(0)), async () => [sender.record])
-  return { id, details, email, key: keyHash(email.modulus), delivery: await sealDelivery(id, details.code, content, email) }
+  const raw = bytes(await signEmail({ from: `Someone <${from}>`, to: 'pay@mail.example', subject: 'Re: 100 USDC in escrow for you', body, type, keyName: 'test._domainkey.gmail.com', key: sender.key }))
+  const email = await readEmail(raw, async () => [sender.record])
+  return { id, details, raw, email, key: keyHash(email.modulus), original: await lock(details.code, raw), delivery: await sealDelivery(id, details.code, 0, email, await readContent(raw), raw.length) }
 }
 
 test('a delivery opens only with the link, and says if the receiver signed it', async () => {
   const [all, sender] = [group(), await newSender()]
-  const { id, details, email, key, delivery } = await deliver(all, 0, LOGO, sender)
+  const { id, details, email, raw, key, original, delivery } = await deliver(all, 0, sender)
   const signers = [signerOf(all.people[0].email, key, details.code)]
-  expect(await openDelivery(id, details, signers, delivery)).toMatchObject({ ...LOGO, genuine: true, at: email.sentAt })
+  const handed = (await openDelivery(id, details, signers, delivery))!
+  expect(handed).toMatchObject({ note: SAID, files: [{ name: 'logo.svg', size: 5 }], genuine: true, at: email.sentAt })
+  const opened = (await openOriginal(details.code, handed, original))!
+  expect(opened.note).toBe(SAID)
+  expect(Buffer.from(opened.files[0].bytes).toString()).toBe('hello')
   // Nothing about it is readable without the code of the escrow, not even for whoever keeps it.
   expect(JSON.stringify(delivery)).not.toContain('studio.example')
+  expect(Buffer.from(original).includes('logo.svg')).toBe(false)
   expect(await unseal(details.code + 1n, delivery.sealed)).toBeUndefined()
+  expect(await openOriginal(details.code + 1n, handed, original)).toBeUndefined()
 
+  // Another text or another file is not what they signed.
+  for (const [mine, theirs] of [['two colors', 'ten colors'], ['aGVsbG8=\n--b1--', 'b3RoZXI=\n--b1--']]) {
+    const changed = bytes(Buffer.from(raw).toString('latin1').replace(mine.replace('\n', '\r\n'), theirs.replace('\n', '\r\n')))
+    expect(changed).not.toEqual(raw)
+    expect(await openOriginal(details.code, handed, await lock(details.code, changed))).toBeUndefined()
+  }
   const isGenuine = async (changed: Partial<Delivery>, about = { id, details, signers }) => (await openDelivery(about.id, about.details, about.signers, { ...delivery, ...changed }))?.genuine
-  expect(await isGenuine({ sealed: (await sealDelivery(id, details.code, { ...LOGO, note: 'Another thing' }, email)).sealed })).toBe(false)
-  expect(await isGenuine({ sealed: (await sealDelivery(id, details.code, LOGO, { ...email, header: email.header.replace('Delivered', 'delivered') })).sealed })).toBe(false)
+  const content = { note: 'x', files: [] }
+  expect(await isGenuine({ sealed: (await sealDelivery(id, details.code, 0, { ...email, header: email.header.replace('Re:', 're:') }, content, 1)).sealed })).toBe(false)
+  expect(await isGenuine({ milestone: 1 })).toBe(false)
   expect(await isGenuine({}, { id, details, signers: [signerOf(all.people[0].email, key + 1n, details.code)] })).toBe(false)
   expect(await isGenuine({}, { id: all.people[1].id, details, signers })).toBe(false)
   // Someone else with the same mail service signs with the same key.
-  const other = await deliver(all, 0, LOGO, sender, 'bruno@gmail.com')
-  expect(await isGenuine(other.delivery)).toBe(false)
+  expect(await isGenuine((await deliver(all, 0, sender, { from: 'bruno@gmail.com' })).delivery)).toBe(false)
 })
 
-test('what is delivered has limits, and its email fits in what a mail service signs', async () => {
-  expect(readContent(LOGO)).toEqual(LOGO)
-  expect(readContent({ ...LOGO, extra: 'x' })).toEqual(LOGO)
-  for (const wrong of [
-    null, {}, { ...LOGO, milestone: -1 }, { ...LOGO, milestone: 0.5 }, { ...LOGO, note: 'x'.repeat(MOST.note + 1) }, { ...LOGO, link: 'javascript:alert(1)' }, { ...LOGO, link: 'ftp://studio.example' },
-    { ...LOGO, files: [{ name: 'logo.svg', size: 1, hash: 'short' }] }, { ...LOGO, files: Array(MOST.files + 1).fill(LOGO.files[0]) }, { milestone: 0, note: '  ', link: '', files: [] },
-  ]) expect(readContent(wrong), JSON.stringify(wrong)).toBeUndefined()
+test('the body of an email is read as its signature covers it', async () => {
+  const sender = await newSender()
+  const raw = await signEmail({ from: 'a@gmail.com', to: 'b@gmail.com', subject: 'Hi', body: 'One\n\n  two \t three  \n\n\n', keyName: 'test._domainkey.gmail.com', key: sender.key })
+  const { header } = await readEmail(bytes(raw), async () => [sender.record])
+  expect(await hasSignedBody(header, bytes(raw))).toBe(true)
+  expect(await hasSignedBody(header, bytes(`${raw}\r\n\r\n`))).toBe(true)
+  expect(await hasSignedBody(header, bytes(raw.replace('One', 'Two')))).toBe(false)
+  expect(await hasSignedBody(header, bytes(raw.split('\r\n\r\n')[0]))).toBe(false)
+  // The vector of RFC 6376, section 3.4.5: "relaxed" joins the spaces, and forgets the ones at the end.
+  const hash = Buffer.from(await crypto.subtle.digest('SHA-256', Buffer.from(' C\r\nD E\r\n'))).toString('base64')
+  const signed = (tags: string) => `from:a@gmail.com\r\ndkim-signature:v=1; a=rsa-sha256; c=relaxed/relaxed; bh=${hash};${tags} b=`
+  const email = bytes('From: a@gmail.com\r\n\r\n C \r\nD \t E\r\n\r\n\r\n')
+  expect(await hasSignedBody(signed(''), email)).toBe(true)
+  // With a length, anyone could add something at the end.
+  expect(await hasSignedBody(signed(' l=5;'), email)).toBe(false)
+})
 
-  const fingerprint = await fingerprintOf('1'.repeat(64), 5n, LOGO)
-  expect(await fingerprintOf('1'.repeat(64), 6n, LOGO)).not.toBe(fingerprint)
-  expect(await fingerprintOf('1'.repeat(64), 5n, { ...LOGO, milestone: 1 })).not.toBe(fingerprint)
-  const subject = subjectWith('Entregado', `Señalética para la panadería ${'larga '.repeat(20)}`, fingerprint)
-  expect(subject).toMatch(/^[\x20-\x7e]+$/)
+test('only the words of the receiver count, and not the email that they answer', async () => {
+  for (const [text, words] of [
+    ['Done.\n\nEl mié, 30 dic 2026 a las 9:00, Postpaid (<postpaid@mail.example>) escribió:\n\n> Cuando termines\n> responde\n', 'Done.'],
+    ['Done.\n\n________________________________\nDe: Postpaid <postpaid@mail.example>\nEnviado: miércoles', 'Done.'],
+    ['Done.\n\nFrom: Postpaid <postpaid@mail.example>\nSent: Wednesday\nTo: me\n\nWhen it is done', 'Done.'],
+    ['> When it is done?\n\nToday.', 'Today.'],
+    ['Done.\n-- \nAna Ruiz\nDesigner', 'Done.'],
+    ['From: the shop, to: the web.\nOn Monday I finish:\n- the map', 'From: the shop, to: the web.\nOn Monday I finish:\n- the map'],
+  ]) expect(wordsIn(text), text).toBe(words)
+  const html = await readContent(bytes('From: a@b.example\r\nContent-Type: text/html\r\n\r\n<style>p{}</style><p>It is <b>ready</b> &amp; online</p><p>Bye</p><blockquote>before</blockquote>'))
+  expect(html).toEqual({ note: 'It is ready & online\nBye', files: [] })
+  expect((await readContent(bytes('From: a@b.example\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename="../a\\\\b.txt"\r\n\r\nx'))).files[0].name).not.toMatch(/[\\/]/)
+
+  const subject = deliverySubject('Entregado', `Señalética para la panadería ${'larga '.repeat(20)}`, 'hito 12')
+  expect(subject).toMatch(/^Entregado: Senaletica [\x20-\x7e]+, hito 12$/)
   expect(subject.length).toBeLessThanOrEqual(MAX_SUBJECT)
-  expect(tokenIn(subject)).toBe(shortOf(fingerprint))
-  expect(tokenIn('Approved: BK77-1')).toBeUndefined()
+  expect(tokenIn(subject)).toBeUndefined()
 })
 
 test('whoever wants the news hears each thing once', () => {
@@ -79,29 +139,29 @@ test('whoever wants the news hears each thing once', () => {
 
 test('everyone sees what was delivered, who signed it and that a file is the same', async ({ page }) => {
   const [all, sender] = [group(), await newSender()]
-  const [bruno, carla] = [await deliver(all, 1, LOGO, sender), await deliver(all, 2, { ...LOGO, note: 'Photos', link: '', files: [] }, sender, 'eva@gmail.com')]
+  const [bruno, carla] = [await deliver(all, 1, sender), await deliver(all, 2, sender, { from: 'eva@gmail.com', body: 'Photos', type: 'text/plain' })]
   const heard = written()
   heard.people[1].handed = [{ ...bruno.delivery, transaction: 'd'.repeat(64) }]
   heard.people[2].handed = [carla.delivery]
   await page.route(/horizon-testnet/, route => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { successful: true, memo_type: 'hash', memo: Buffer.from(bruno.delivery.fingerprint, 'hex').toString('base64') } }))
-  await world(page, all, { heard, key: bruno.key })
+  const { originals } = await world(page, all, { heard, key: bruno.key })
+  originals.set(bruno.delivery.fingerprint, bruno.original)
   await own(page, all)
   await page.goto(`/#/follow-up/${idOf(all)}`)
 
   const row = rows(page).filter({ hasText: 'Bruno Díaz' })
   await expect(row.locator('.status')).toHaveText('Delivered. dana@gmail.com has to approve it.')
   await expect(page.getByRole('radio', { name: 'Delivered 1' })).toBeVisible()
-  await expect(row.locator('.said')).toHaveText(LOGO.note)
-  await expect(row.getByRole('link', { name: 'studio.example/logo' })).toHaveAttribute('href', LOGO.link)
+  await expect(row.locator('.said')).toContainText('The logo is ready')
+  await expect(row.locator('.said')).not.toContainText('wrote')
+  await expect(row.getByRole('link', { name: 'studio.example/logo' })).toHaveAttribute('href', 'https://studio.example/logo')
   await expect(row.locator('.signer')).toHaveText('Signed by bruno@gmail.com')
   await expect(row.getByRole('link', { name: 'See its fingerprint on Stellar' })).toHaveAttribute('href', new RegExp(`${'d'.repeat(64)}$`))
-  const check = row.getByLabel('File to check')
-  await check.setInputFiles({ name: 'copy.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('hello') })
-  await expect(row.locator('.answer-file')).toHaveText('It is the same file: logo.svg')
-  await check.setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('other') })
-  await expect(row.locator('.answer-file')).toHaveText('It is not one of the files that were delivered.')
+  const [file] = await Promise.all([page.waitForEvent('download'), row.getByRole('button', { name: 'logo.svg' }).click()])
+  expect(file.suggestedFilename()).toBe('logo.svg')
+  expect(readFileSync(await file.path(), 'utf8')).toBe('hello')
   await row.locator('summary').click()
-  await expect(row.locator('.history')).toContainText('Delivered: The logo is ready')
+  await expect(row.locator('.history')).toContainText('Delivered: ¡Listo! The logo is ready')
   // Another person of the same mail service wrote this one.
   await expect(rows(page).filter({ hasText: 'Carla Mena' }).locator('.history')).toContainText('Photos')
   await accessible(page)
@@ -113,6 +173,15 @@ test('everyone sees what was delivered, who signed it and that a file is the sam
   const forged = rows(page).filter({ hasText: 'Carla Mena' })
   await expect(forged.locator('.signer')).toHaveText('Its receiver did not sign this. Do not trust it.')
   await expect(forged.locator('.status')).toHaveText('You approve it when the job is done.')
+
+  // Without the email itself, it only says who sent it. And a mailbox that shows something else is caught.
+  originals.delete(bruno.delivery.fingerprint)
+  await page.reload()
+  await expect(row.locator('.signer')).toHaveText('Sent by bruno@gmail.com')
+  originals.set(bruno.delivery.fingerprint, await lock(bruno.details.code, carla.raw))
+  await page.reload()
+  await expect(row.locator('.signer')).toHaveText('This is not what bruno@gmail.com signed. Do not trust it.')
+  await expect(row.locator('.status')).toHaveText('You approve it when the job is done.')
 })
 
 test('the payer asks for the news with an email of their own', async ({ page }) => {

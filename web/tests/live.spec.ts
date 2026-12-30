@@ -1,14 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { StrKey } from '@stellar/stellar-sdk/base'
-import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createTransport } from 'nodemailer'
 import { SMTPServer } from 'smtp-server'
 import { signEmail } from '../../circuits/lib/email.ts'
 import { samples } from '../samples'
-import { fingerprintOf } from '../src/delivery'
+import { fingerprintOf, unseal } from '../src/delivery'
 import { pack, unpack } from '../src/details'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
 
@@ -63,9 +62,9 @@ async function deposit(page: Page, first: string, amounts: string[], receiver = 
   await page.getByRole('button', { name: /^Deposit [\d.]+ USDC$/ }).click()
   await deposited(page)
 }
-async function deposited(page: Page) {
+async function deposited(page: Page, name = 'Bakery website') {
   // The title first: the rest may still show the escrow before this one.
-  await expect(page.locator('#title')).toHaveText('Bakery website', { timeout: 40_000 })
+  await expect(page.locator('#title')).toHaveText(name, { timeout: 40_000 })
   await expect(page.locator('#worth-of')).toHaveText('In escrow')
   expect(await page.evaluate(key => localStorage.getItem(key), STORE)).toContain('Bakery website')
 }
@@ -722,17 +721,18 @@ test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever 
   await page.locator('#deposit').click()
   await page.locator('#approver').fill(approver)
   await page.locator('#approver').press('Enter')
-  await page.locator('#name').fill('Bakery website')
+  const job = `Bakery website ${Date.now().toString(36)}`
+  await page.locator('#name').fill(job)
   await page.locator('[name=amount]').fill('4')
   await page.locator('#deposit').click()
-  await deposited(page)
+  await deposited(page, job)
   const payer = page.url()
 
   // The payer asks for the news from their own address: here, a simulated one.
   const { key, published } = JSON.parse((await page.evaluate(() => localStorage.getItem('postpaid:simulated-sender')))!)
+  const signer = await crypto.subtle.importKey('jwk', key, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'])
   const write = async (subject: string) => server.sendMail({ envelope: { from: client, to: `pay@${host}` }, raw: Buffer.from(await signEmail({
-    from: `Client <${client}>`, to: `pay@${host}`, subject, body: 'News.', keyName: 'demo._domainkey.studio.example', extra: [`X-Simulated-Sender-Key: ${published}`],
-    key: await crypto.subtle.importKey('jwk', key, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']),
+    from: `Client <${client}>`, to: `pay@${host}`, subject, body: 'News.', keyName: 'demo._domainkey.studio.example', extra: [`X-Simulated-Sender-Key: ${published}`], key: signer,
   }), 'latin1') })
   await page.getByText('Get the news by email').click()
   await page.locator('#escrow-news input').fill('client@gmail.com')
@@ -751,24 +751,25 @@ test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever 
   await page.locator('#use-wallet').click()
   await page.locator('#write').click()
   await expect(page.locator('#escrow-result')).toContainText('Wallet confirmed', { timeout: 120_000 })
-  await page.getByRole('button', { name: 'I finished' }).click()
-  await page.locator('#delivery-note').fill('The website is online.')
-  await page.locator('#delivery-link').fill('https://studio.example/bakery')
-  await page.locator('#delivery-files').setInputFiles({ name: 'menu.pdf', mimeType: 'application/pdf', buffer: Buffer.from('menu') })
-  await expect(page.locator('#delivery-names')).toContainText('menu.pdf')
-  await page.locator('#write-delivery').click()
-  await expect(page.locator('#escrow-result')).toContainText(`Now ${approver} has to approve it.`, { timeout: 20_000 })
-  await expect(page.locator('#escrow-handed .signer')).toHaveText('Signed by ana@studio.example')
+  // An email that delivers something, as any mail app writes it. Without an answer to a letter, its subject says which job it is.
+  await expect(page.locator('#deliver-to')).toHaveText(/^pay@/)
+  const between = 'b1'
+  await server.sendMail({ envelope: { from: 'ana@studio.example', to: `pay@${host}` }, raw: Buffer.from(await signEmail({
+    from: 'Ana Ruiz <ana@studio.example>', to: `pay@${host}`, subject: `Finished: ${job}`, type: `multipart/mixed; boundary=${between}`,
+    body: `--${between}\nContent-Type: text/plain; charset=utf-8\n\nThe website is online: https://studio.example/bakery\n--${between}\nContent-Type: application/pdf\nContent-Disposition: attachment; filename="menu.pdf"\nContent-Transfer-Encoding: base64\n\n${btoa('menu')}\n--${between}--`,
+    keyName: 'demo._domainkey.studio.example', extra: [`X-Simulated-Sender-Key: ${published}`], key: signer,
+  }), 'latin1') })
+  await expect(page.locator('#escrow-handed .signer')).toHaveText('Signed by ana@studio.example', { timeout: 20_000 })
   const receipt = page.locator('#escrow-handed').getByRole('link', { name: 'See its fingerprint on Stellar' })
   await expect(receipt).toBeVisible({ timeout: 30_000 })
   const transaction = (await receipt.getAttribute('href'))!.split('/').pop()
   const { memo_type, memo } = await (await fetch(`https://horizon-testnet.stellar.org/transactions/${transaction}`)).json()
   expect(memo_type).toBe('hash')
   const [, , id, packed] = hash.split('/')
-  const fingerprint = await fingerprintOf(id, unpack(packed)!.code, {
-    milestone: 0, note: 'The website is online.', link: 'https://studio.example/bakery', files: [{ name: 'menu.pdf', size: 4, hash: createHash('sha256').update('menu').digest('hex') }],
-  })
-  expect(Buffer.from(memo, 'base64').toString('hex')).toBe(fingerprint)
+  const fingerprint = Buffer.from(memo, 'base64').toString('hex')
+  const { people: [[{ sealed }]] } = await (await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/deliveries`, { data: `${id}/${packed}` })).json()
+  const { code } = unpack(packed)!
+  expect(fingerprint).toBe(await fingerprintOf(id, code, 0, (await unseal(code, sealed))!.header))
 
   // Each one hears it in their own thread, without the words of the receiver.
   await expect.poll(() => letters.map(({ to }) => to).sort(), { timeout: 20_000 }).toEqual([approver, client, client].sort())
@@ -780,16 +781,16 @@ test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever 
   expect(header(toClient.raw, 'In-Reply-To')).toBe(header(letters[0].raw, 'Message-ID'))
   const reader = await (await browser.newContext()).newPage()
   await reader.goto(toApprover.text.match(/http\S+#\/approve\/\S+/)![0])
-  await expect(reader.locator('#approval-handed .said')).toHaveText('The website is online.', { timeout: 20_000 })
+  await expect(reader.locator('#approval-handed .said')).toHaveText('The website is online: studio.example/bakery', { timeout: 20_000 })
   await expect(reader.locator('#approval-handed .signer')).toHaveText('Signed by ana@studio.example')
-  await reader.getByLabel('File to check').setInputFiles({ name: 'copy.pdf', mimeType: 'application/pdf', buffer: Buffer.from('menu') })
-  await expect(reader.locator('#approval-handed .answer-file')).toHaveText('It is the same file: menu.pdf')
+  const [file] = await Promise.all([reader.waitForEvent('download'), reader.getByRole('button', { name: 'menu.pdf' }).click()])
+  expect(readFileSync(await file.path(), 'utf8')).toBe('menu')
 
   // The public answer of the mailbox does not say that something was delivered, and another link gets nothing.
   const open = await (await page.request.get(`${process.env.VITE_MAILBOX_URL}/escrows/${id}`)).text()
   expect(open).not.toContain(fingerprint)
   expect(open).not.toContain('sealed')
-  expect((await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/deliveries`, { data: `${id}/${pack({ ...unpack(packed)!, code: 5n })}` })).status()).toBe(422)
+  for (const [path, first] of [['deliveries', ''], ['originals', `${fingerprint}\n`]]) expect((await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/${path}`, { data: `${first}${id}/${pack({ ...unpack(packed)!, code: 5n })}` })).status()).toBe(422)
 
   await write(stop)
   await page.goto(payer.replace(/^[^#]*/, pathname))
@@ -797,8 +798,26 @@ test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever 
   await expect(page.getByText('Get the news by email')).toBeVisible({ timeout: 20_000 })
   await expect(page.locator('#escrow-past')).toBeVisible()
   await page.locator('#escrow-past summary').click()
-  await expect(page.locator('#escrow-past .history')).toContainText('Delivered: The website is online.')
+  await expect(page.locator('#escrow-past .history')).toContainText('Delivered: The website is online')
   await expect(page.locator('#escrow-past .history a')).toHaveCount(2)
+  // Another email corrects it: from the window of the demo, or as an answer in the thread of Postpaid, whatever its subject says.
+  const handed = async () => (await (await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/deliveries`, { data: `${id}/${packed}` })).json()).people[0].length
+  await page.goto(`${pathname}${hash.replace('deposit', 'escrow')}`)
+  await page.locator('#write-delivery').click()
+  await expect(page.locator('#mail-subject')).toHaveText(`Delivered: ${job}`)
+  await page.locator('#mail-text').fill('With the new prices.')
+  await page.locator('#mail-send').click()
+  await expect(page.locator('#escrow-handed .said').first()).toHaveText('With the new prices.', { timeout: 20_000 })
+  await expect(page.locator('#escrow-handed .signer').first()).toHaveText('Signed by ana@studio.example')
+  const answer = async (body: string, extra: string[]) => server.sendMail({ envelope: { from: 'ana@studio.example', to: `pay@${host}` }, raw: Buffer.from(await signEmail({
+    from: 'Ana Ruiz <ana@studio.example>', to: `pay@${host}`, subject: 'Re: Your wallet is ready', body,
+    keyName: 'demo._domainkey.studio.example', extra: [`X-Simulated-Sender-Key: ${published}`, `References: <${id}.receiver@mail.example>`, ...extra], key: signer,
+  }), 'latin1') })
+  await expect(answer('I am on vacation.', ['Auto-Submitted: auto-replied'])).rejects.toThrow()
+  await expect(answer('  ', [])).rejects.toThrow('This email is empty')
+  expect(await handed()).toBe(2)
+  await answer('And the map.', [])
+  await expect.poll(handed, { timeout: 20_000 }).toBe(3)
   await new Promise<void>(closed => relay.close(closed))
 })
 

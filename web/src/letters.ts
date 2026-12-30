@@ -28,6 +28,15 @@ export const reminderToReceiver = (tell: Tell, { name, amount }: About) =>
 export const reminderToApprover = (tell: Tell, { name }: Pick<About, 'name'>) =>
   tell('“{name}” still waits for your approval. If the job is done, approve it here:', { name })
 
+/** What the receiver reads when only the job is missing, and when a delivery arrived. */
+export const howToDeliver = (tell: Tell, what: 'ready' | 'delivered', { name, person }: { name: string, person: string }) => what === 'ready' ? {
+  title: tell('Your wallet is ready'),
+  text: tell('When “{name}” is done, answer this email: say what you did and attach your files. {person} will see it to approve the payment.', { name, person }),
+} : {
+  title: tell('Your delivery arrived'),
+  text: tell('{person} can already see what you sent for “{name}”. If something is missing, answer this email.', { name, person }),
+}
+
 /** What whoever approves reads when the receiver delivers. What they wrote stays in the page: this email has no words of theirs. */
 export const deliveredToApprover = (tell: Tell, { name, person }: { name: string, person: string }) =>
   tell('{person} says that “{name}” is done. See what they delivered and, if it is right, approve it:', { person, name })

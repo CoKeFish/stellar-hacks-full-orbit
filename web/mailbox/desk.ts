@@ -1,21 +1,21 @@
 import { Keypair } from '@stellar/stellar-sdk/base'
 import { Server } from '@stellar/stellar-sdk/rpc'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import flight from '../../circuits/fixtures/flight.claim.json' with { type: 'json' }
 import flightEmail from '../../circuits/fixtures/flight.eml?raw'
 import { encodeProof } from '../../circuits/lib/proof.ts'
-import { fingerprintOf, newsToken, readContent, sealDelivery, shortOf, subjectWith, tokenIn, unseal, type Content, type Delivery, type Notice } from '../src/delivery'
+import { fingerprintOf, lock, newsToken, readContent, sealDelivery, subjectWith, tokenIn, unseal, type Delivery, type Notice } from '../src/delivery'
 import { pack, signerOf, unpack, type Details } from '../src/details'
 import { detailsOf, idOf, packGroup, unpackGroup, type Group } from '../src/group'
-import { circuitInput, isSimulated, keyHash, nullifierOf, readEmail, type SignedEmail } from '../src/mail'
+import { bodyStart, circuitInput, decodeWords, hasSignedBody, isSimulated, keyHash, nullifierOf, readEmail, type SignedEmail } from '../src/mail'
 import { aboutOf, concerns, fits, keysIn, purposeOf, reasonOf, signersOf } from '../src/match'
 import { factsOf } from '../src/news'
 import { say } from '../src/words'
 import { checkEmail, claimantSignal, Failure, failureOf, getEscrows, NETWORK, sendEmail, Status, writeDown, type EncodedProof, type Record as Escrow, type Wallet } from '../src/stellar'
 import { approveWork, isWork, readEscrow } from '../src/trustless'
-import { APP_URL, canPost, noticeFor, noticeForGroup, noticeOfDelivery, noticeOfNews, post } from './post'
+import { APP_URL, canPost, noticeFor, noticeForGroup, noticeOfDelivery, noticeOfNews, noticeToDeliver, post } from './post'
 import { prove } from './prover'
 
 // The work of the mailbox: it knows the escrows whose people wrote to it, finds
@@ -28,7 +28,9 @@ export const ADDRESS = `pay@${process.env.MAIL_HOST ?? 'localhost'}`
 const ESCROWS = join(DATA, 'escrows')
 const CHOICES = join(DATA, 'choices')
 const LISTS = join(DATA, 'lists')
-for (const folder of [ESCROWS, CHOICES, LISTS]) mkdirSync(folder, { recursive: true })
+/** The emails that delivered something, with their files. Closed: they open with the link of their escrow. */
+const ORIGINALS = join(DATA, 'originals')
+for (const folder of [ESCROWS, CHOICES, LISTS, ORIGINALS]) mkdirSync(folder, { recursive: true })
 
 export type Job = {
   /** Held: an approval that arrived before the receiver had a wallet for the money. */
@@ -56,8 +58,8 @@ type Entry = {
   progress: Progress
   /** The private part of the link. Forgotten when there is nothing left to pay. */
   packed?: string
-  /** Who already got their link from here. */
-  told?: Who[]
+  /** Who already got their link from here, and if the receiver knows how to deliver. */
+  told?: (Who | 'deliver')[]
   /** When, and in which language. The second letter to someone is a reminder in the same thread. */
   letters?: { [who in Who]?: number[] }
   language?: string
@@ -65,9 +67,7 @@ type Entry = {
   emails: { [about: string]: string }
   /** The list that it belongs to, when several people get paid. */
   list?: string
-  /** What the receiver wrote in their page, until their email signs it. By the fingerprint in its subject. */
-  drafts?: { [token: string]: Content }
-  /** What they delivered. Without the link nobody can read it, and here it is forgotten with the rest. */
+  /** What the receiver delivered. Without the link nobody can read it, and here it is forgotten with the rest. */
   handed?: Delivery[]
   news?: Reader[]
 }
@@ -296,19 +296,6 @@ async function remindAlone(who: Who, { id, details, entry }: Book['people'][numb
   return !!record && !(who === 'receiver' && record.wallet) && sendLetter(who, entry!, details, record, true)
 }
 
-const MAX_DRAFTS = 5
-/** Keeps what the receiver wants to deliver until their email signs it. */
-export async function draft(id: string, request: string) {
-  const [packed, written = ''] = request.split('\n')
-  const book = await openBook(`${id}/${packed}`)
-  const [{ details, entry }] = book?.people ?? [{}]
-  const content = readContent(JSON.parse(written))
-  if (!entry?.packed || !details?.receiver || !content || content.milestone >= details.subjects.length) return false
-  const token = shortOf(await fingerprintOf(id, details.code, content))
-  entry.drafts = Object.fromEntries([...Object.entries(entry.drafts ?? {}).filter(([other]) => other !== token), [token, content]].slice(-MAX_DRAFTS))
-  save(entry)
-  return true
-}
 /** Everything that was delivered, for whoever has the link: open for a reader without the keys of a browser, and sealed for one who wants to check it. */
 export async function deliveriesOf(text: string) {
   const book = await openBook(text)
@@ -318,32 +305,73 @@ export async function deliveriesOf(text: string) {
   }
 }
 
-const MAX_HANDED = 20
-/** @returns false if the email does not deliver anything here */
-async function takeDelivery(entry: Entry, email: SignedEmail) {
-  const token = tokenIn(email.subject)
-  const isHere = () => entry.handed?.some(({ fingerprint }) => shortOf(fingerprint) === token)
-  if (!token || !entry.packed) return false
-  if (isHere()) return true // the same email came twice
-  const content = entry.drafts?.[token]
-  if (!content) return false
-  const details = unpack(entry.packed)!
+/** One at a time, because each one brings all its files. */
+const inDesk = line()
+const originalOf = (fingerprint: string) => join(ORIGINALS, fingerprint)
+/** An email that delivered something, closed, for whoever has the link. @param request its fingerprint, and the link on the second line */
+export async function originalFor(request: string) {
+  const [fingerprint, text = ''] = request.split('\n')
+  const book = await openBook(text)
+  const isTheirs = book?.people.some(({ entry }) => entry?.handed?.some(other => other.fingerprint === fingerprint))
+  return isTheirs && existsSync(originalOf(fingerprint)) ? readFileSync(originalOf(fingerprint)) : undefined
+}
+const sizeOf = (names: string[]) => names.reduce((all, name) => all + (existsSync(originalOf(name)) ? statSync(originalOf(name)).size : 0), 0)
+const ROOM = { escrow: 60e6, all: 3e9 }
+
+/** The milestone that the subject names, or the first one that waits. */
+function milestoneOf(subject: string, { outcomes }: Escrow) {
+  const [, number] = decodeWords(subject).match(/(?:milestone|hito) (\d+)$/i) ?? []
+  const isOpen = (index: number) => outcomes[index]?.status === Status.Open
+  return number ? isOpen(Number(number) - 1) ? Number(number) - 1 : -1 : outcomes.findIndex((_, index) => isOpen(index))
+}
+
+/** The receiver says that a job is done, with a normal email. Its text and its files are signed too. */
+const takeDelivery = (entry: Entry, email: SignedEmail, raw: Uint8Array) => inDesk(async () => {
+  const details = unpack(entry.packed!)!
   const record = await readEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
-  if (!record || email.sender.toLowerCase() !== details.receiver?.email || !signersOf(record).receiver.includes(signerOf(email.sender, keyHash(email.modulus), details.code))) {
-    throw new Error(say('Only an email of the receiver can deliver this job.'))
+  if (!record || !signersOf(record).receiver.includes(signerOf(email.sender, keyHash(email.modulus), details.code))) {
+    throw new Error(say('Its mail service signed it with a different key than the ones in this escrow. Ask the payer for a new one.'))
   }
-  if (record.outcomes[content.milestone].status !== Status.Open) throw new Error(say('This milestone was already paid or refunded.'))
-  const delivery = await sealDelivery(entry.id, details.code, content, email)
-  if (isHere()) return true
-  entry.handed = [...entry.handed ?? [], delivery].slice(-MAX_HANDED)
-  delete entry.drafts?.[token]
+  if (email.sentAt < Number(record.created_at)) throw new Error(say('This email was sent before the deposit. It needs a newer one.'))
+  const milestone = milestoneOf(email.subject, record)
+  if (milestone < 0) throw new Error(say('This milestone was already paid or refunded.'))
+  const { handed = [] } = entry
+  const fingerprint = await fingerprintOf(entry.id, details.code, milestone, email.header)
+  if (handed.some(other => other.fingerprint === fingerprint)) return // the same email came twice
+  if (!(await hasSignedBody(email.header, raw))) throw new Error(say('The signature of this email does not cover its text. Send it again, without a program that changes it on the way.'))
+  const content = await readContent(raw)
+  if (!content.note && !content.files.length) throw new Error(say('This email is empty. Write what you did, or attach your files.'))
+  if (sizeOf(handed.map(other => other.fingerprint)) + raw.length > ROOM.escrow || sizeOf(readdirSync(ORIGINALS)) + raw.length > ROOM.all) {
+    throw new Error(say('There is no more room for the files of this job. Send a link to them instead.'))
+  }
+  writeFileSync(originalOf(fingerprint), await lock(details.code, raw), { mode: 0o600 })
+  entry.handed = [...handed, await sealDelivery(entry.id, details.code, milestone, email, content, raw.length)]
   save(entry)
-  log(entry, String(content.milestone), 'delivered')
+  log(entry, String(milestone), 'delivered')
   // Whoever sent the email does not wait for the rest.
   void recordDeliveries(entry)
   void tellApprover(entry, details, record)
+  void tellReceiver(entry, 'delivered')
   void tellNews(keptFor(entry))
-  return true
+})
+
+const headerIn = (raw: Uint8Array, name: string) =>
+  signedHeaders(raw).replace(/\r?\n(?=[ \t])/g, '').split(/\r?\n/).filter(line => line.toLowerCase().startsWith(`${name}:`)).map(line => line.slice(name.length + 1).trim()).join(' ')
+const simple = (text: string) => text.normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase()
+/**
+ * The payment that an email of a receiver is about: the one of the thread that
+ * they answer, the one that the subject names, or the only one that they have.
+ */
+function jobOf(email: SignedEmail, raw: Uint8Array) {
+  const theirs = [...entries.values()].filter(({ packed }) => packed && unpack(packed)!.receiver?.email === email.sender.toLowerCase())
+  // An answer that nobody wrote, such as the one of someone on vacation, delivers nothing.
+  if (!theirs.length || /^auto-/i.test(headerIn(raw, 'auto-submitted')) || headerIn(raw, 'x-autoreply') || /bulk|auto_reply/i.test(headerIn(raw, 'precedence'))) return undefined
+  if (![headerIn(raw, 'to'), headerIn(raw, 'cc')].some(people => people.toLowerCase().includes(ADDRESS))) throw new Error(say('Write this email to {mailbox}. Someone else sent it here.', { mailbox: ADDRESS }))
+  const [thread, subject] = [headerIn(raw, 'references') + headerIn(raw, 'in-reply-to'), simple(decodeWords(email.subject))]
+  const named = ({ packed }: Entry) => { const name = simple(unpack(packed!)!.name); return !!name && subject.includes(name) }
+  const found = [theirs.filter(({ id }) => thread.includes(`${id}.receiver`)), theirs.filter(named), theirs].find(some => some.length)!
+  if (found.length > 1) throw new Error(say('You have several payments, and this email does not say which one it is about. Answer the email that Postpaid sent you about it.'))
+  return found[0]
 }
 
 const recording = new Set<string>()
@@ -373,6 +401,25 @@ async function tellApprover(entry: Entry, details: Details, record: Escrow) {
   const notice = group ? noticeForGroup(group, list.id, list.packed, language, again) : noticeFor('approver', { id: entry.id, packed: entry.packed!, details, record, language, again })
   await writeTo('approver', [entry], async () => await isReal('approver', details, record)
     && post(details.approver, noticeOfDelivery(notice, details, language), { root: `${list?.id ?? entry.id}.approver`, again, replyTo: details.receiver!.email }, language))
+}
+
+/**
+ * How to deliver, when only the job is missing, and that a delivery arrived.
+ * The answer to these letters comes here: it is the delivery, or a better one.
+ */
+async function tellReceiver(entry: Entry, what: 'ready' | 'delivered') {
+  const { id, packed, language = 'en', told = [] } = entry
+  if (!canPost || !packed || what === 'ready' && told.includes('deliver')) return
+  const details = unpack(packed)!
+  entry.told = [...new Set([...told, 'deliver' as const])]
+  save(entry)
+  try {
+    const record = await readEscrow(id)
+    if (!record || !(await isReal('receiver', details, record))) return
+    await post(details.receiver!, noticeToDeliver(what, { id, packed, details, record, language, again: true }), { root: `${id}.receiver`, again: !!entry.letters?.receiver || told.includes('deliver'), replyTo: ADDRESS }, language)
+  } catch (reason) {
+    log(entry, 'receiver', `the letter did not leave: ${withoutAddresses(reason)}`)
+  }
 }
 
 /** The payments with something to tell. What happens close together goes in one email. */
@@ -439,16 +486,12 @@ async function takeReader({ sender, subject, keyName }: SignedEmail) {
   return false
 }
 
-const signedHeaders = (raw: Uint8Array) => {
-  const text = Buffer.from(raw).toString('latin1')
-  const end = text.search(/\r?\n\r?\n/)
-  return end < 0 ? text : text.slice(0, end) + '\r\n\r\n'
-}
+const signedHeaders = (raw: Uint8Array) => Buffer.from(raw.subarray(0, bodyStart(raw))).toString('latin1')
 const bytes = (headers: string) => Uint8Array.from(Buffer.from(headers, 'latin1'))
 
 async function read(raw: Uint8Array) {
   try {
-    return await readEmail(raw)
+    return await readEmail(raw.subarray(0, bodyStart(raw)))
   } catch (reason) {
     if (reason instanceof Error && /^Could not look up/.test(reason.message)) throw new TryLater(reason.message)
     throw reason
@@ -460,8 +503,9 @@ export async function receive(raw: Uint8Array) {
   const email = await read(raw)
   const matches = [...entries.values()].filter(({ packed }) => packed && concerns(email, unpack(packed)!)).slice(0, 20)
   if (!matches.length) {
-    for (const entry of entries.values()) if (await takeDelivery(entry, email)) return
     if (await takeReader(email)) return
+    const entry = jobOf(email, raw)
+    if (entry) return takeDelivery(entry, email, raw)
     throw new Error('No escrow of Postpaid waits for this email. Send it from the address that the payer wrote, and do not change its subject.')
   }
   const answers = await Promise.allSettled(matches.map(entry => accept(entry, email, raw)))
@@ -489,7 +533,9 @@ export async function receiveFor(id: string, raw: Uint8Array) {
   const entry = entries.get(id)
   if (!entry?.packed) throw new TryLater('This escrow is not known here.')
   const email = await read(raw)
-  if (!(await takeDelivery(entry, email))) await accept(entry, email, raw)
+  const details = unpack(entry.packed)!
+  if (!concerns(email, details) && email.sender.toLowerCase() === details.receiver?.email) await takeDelivery(entry, email, raw)
+  else await accept(entry, email, raw)
   return entry.progress
 }
 
@@ -594,7 +640,10 @@ async function work() {
 
 /** What follows from an email that did its work. */
 async function settle(entry: Entry, about: string) {
-  if (about === 'wallet') return releaseHeld(entry)
+  if (about === 'wallet') {
+    void tellReceiver(entry, 'ready')
+    return releaseHeld(entry)
+  }
   void tellNews(keptFor(entry))
   await forget(entry)
 }
@@ -609,7 +658,6 @@ async function forget(entry: Entry) {
   // Whoever wants the news reads the last ones before this is forgotten, unless their mail service does not take them.
   if (toTell.has(entry) && record.outcomes.some(({ at }) => now - at < 2n * 86_400n)) return
   delete entry.packed
-  delete entry.drafts
   delete entry.news
   entry.emails = {}
 }
@@ -629,6 +677,8 @@ async function sweep() {
     if (!entry.packed) save(entry)
   }
   for (const list of lists.values()) forgetList(list)
+  const old = Date.now() - 90 * A_DAY
+  for (const name of readdirSync(ORIGINALS)) if (statSync(originalOf(name)).mtimeMs < old) unlinkSync(originalOf(name))
 }
 setInterval(sweep, 3_600_000).unref()
 
@@ -665,13 +715,17 @@ const feeAccount = async (): Promise<Wallet> => {
   const keypair = await feeKeys()
   return { address: keypair.publicKey(), signTransaction: keypair }
 }
-let last: Promise<unknown> = Promise.resolve()
-/** The transactions of an account have an order, so each one waits for the one before. */
-function inTurn<Result>(send: () => Promise<Result>): Promise<Result> {
-  const mine = last.then(send)
-  last = mine.catch(() => {})
-  return mine
+/** Each thing waits for the one before. */
+function line() {
+  let last: Promise<unknown> = Promise.resolve()
+  return <Result>(work: () => Promise<Result>): Promise<Result> => {
+    const mine = last.then(work)
+    last = mine.catch(() => {})
+    return mine
+  }
 }
+/** The transactions of an account have an order. */
+const inTurn = line()
 
 /** Goes on with what was waiting when it stopped. */
 export function resume() {

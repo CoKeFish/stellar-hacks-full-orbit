@@ -1,10 +1,10 @@
 import { explorer } from './claims'
 import { showCompose } from './compose'
-import { hashFile, isRecorded, newsToken, openDelivery, subjectWith, type Handed, type Notice } from './delivery'
+import { isRecorded, newsToken, openDelivery, openOriginal, subjectWith, type Handed, type Notice, type Original } from './delivery'
 import type { Details } from './details'
 import { formatDate, get, shortKey } from './dom'
 import { localize, t } from './i18n'
-import { deliveriesOf, MAILBOX } from './mailbox'
+import { deliveriesOf, MAILBOX, originalOf } from './mailbox'
 import { signersOf } from './match'
 import { milestonesOf, money } from './record'
 import type { Record } from './stellar'
@@ -34,7 +34,14 @@ export async function readDeliveries(book: string, payments: Payment[]): Promise
     const people = await deliveriesOf(book)
     for (const [index, { id, details, record }] of payments.entries()) {
       const signers = signersOf(record).receiver
-      for (const delivery of people?.[index] ?? []) opened.set(delivery.fingerprint, await openDelivery(id, details, signers, delivery))
+      for (const delivery of people?.[index] ?? []) {
+        const handed = await openDelivery(id, details, signers, delivery)
+        opened.set(delivery.fingerprint, handed)
+        if (!handed) continue
+        books.set(delivery.fingerprint, { book, code: details.code })
+        // A big one waits until someone wants its files.
+        if (handed.genuine && handed.size < SMALL) await openWhole(handed)
+      }
     }
   }
   return payments.map(({ notices }) => notices.flatMap(notice => {
@@ -42,35 +49,74 @@ export async function readDeliveries(book: string, payments: Payment[]): Promise
     return handed ? [{ ...handed, transaction: notice.transaction }] : []
   }))
 }
+const SMALL = 2e6
+const books = new Map<string, { book: string, code: bigint }>()
+const originals = new Map<string, Original>()
+/** Gets the email itself, and checks that its text and its files are the ones that its sender signed. */
+async function openWhole({ fingerprint }: Handed): Promise<Original | undefined> {
+  const [known, handed, { book, code }] = [originals.get(fingerprint), opened.get(fingerprint)!, books.get(fingerprint)!]
+  if (known) return known
+  const closed = await originalOf(book, fingerprint)
+  if (!closed) return undefined
+  const original = await openOriginal(code, handed, closed)
+  handed.whole = !!original
+  if (!original) return undefined
+  originals.set(fingerprint, original)
+  Object.assign(handed, original)
+  return original
+}
 /** The last thing that was delivered for a milestone. */
 export const lastFor = (handed: Handed[], milestone: number) => handed.findLast(delivery => delivery.milestone === milestone)
 /** Only the receiver can say that a job is done. */
-export const isDelivered = (handed: Handed[], milestone: number) => handed.some(delivery => delivery.genuine && delivery.milestone === milestone)
+export const isDelivered = (handed: Handed[], milestone: number) => handed.some(delivery => delivery.genuine && delivery.whole !== false && delivery.milestone === milestone)
 
 const recorded = new Map<string, Promise<boolean | undefined>>()
+/** The addresses in what someone wrote can be followed. */
+const withLinks = (text: string) => text.split(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]])/).map((part, index) => {
+  if (index % 2 === 0) return part
+  const link = document.createElement('a')
+  outside(link, part)
+  link.textContent = part.replace(/^https?:\/\//, '')
+  return link
+})
+/** Never opens it here: someone else wrote it. */
+function download({ name, bytes }: Original['files'][number]) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }))
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+}
 /** What was delivered, who signed it, and how anyone can check it. */
 export function showDelivery(delivery: Handed, { receiver, subjects }: Details) {
-  const { note, link, files, at, milestone, genuine, transaction } = delivery
+  const { note, files, at, milestone, genuine, transaction } = delivery
   const part = copyOf('#delivery-card')
   const find = within(part)
   const date = formatDate(at)
   find('h3').textContent = subjects.length > 1 ? t('Milestone {number}, delivered {date}', { number: String(milestone + 1), date }) : t('Delivered {date}', { date })
-  find('.said').textContent = note
+  find('.said').replaceChildren(...withLinks(note))
   find('.said').hidden = !note
-  const place = find<HTMLAnchorElement>('.place-of')
-  place.hidden = !link
-  if (link) {
-    outside(place, link)
-    place.textContent = link.replace(/^https?:\/\//, '')
+  const [signer, person] = [find('.signer'), receiver?.email ?? '']
+  const sign = (whole?: boolean) => {
+    signer.dataset.state = !genuine || whole === false ? 'warning' : whole ? 'success' : ''
+    signer.textContent = !genuine ? t('Its receiver did not sign this. Do not trust it.') : whole === false ? t('This is not what {person} signed. Do not trust it.', { person })
+      : whole ? t('Signed by {person}', { person }) : t('Sent by {person}', { person })
   }
-  find('ul').replaceChildren(...files.map(({ name, size }) => {
+  sign(delivery.whole)
+  find('ul').replaceChildren(...files.map(({ name, size }, index) => {
     const item = document.createElement('li')
-    item.textContent = `${name}, ${size < 1e6 ? `${Math.ceil(size / 1e3)} KB` : `${(size / 1e6).toFixed(1)} MB`}`
+    const get = Object.assign(document.createElement('button'), { type: 'button', className: 'text-link', textContent: name })
+    get.addEventListener('click', async () => {
+      get.disabled = true
+      const original = await openWhole(delivery)
+      get.disabled = false
+      sign(opened.get(delivery.fingerprint)?.whole)
+      if (original) download(original.files[index])
+      else if (opened.get(delivery.fingerprint)?.whole !== false) signer.textContent = t('Postpaid does not answer now. Try again in a few minutes.')
+    })
+    item.append(get, ` ${size < 1e6 ? `${Math.ceil(size / 1e3)} KB` : `${(size / 1e6).toFixed(1)} MB`}`)
     return item
   }))
-  const signer = find('.signer')
-  signer.dataset.state = genuine ? 'success' : 'warning'
-  signer.textContent = genuine ? t('Signed by {person}', { person: receiver?.email ?? '' }) : t('Its receiver did not sign this. Do not trust it.')
   const proof = find<HTMLAnchorElement>('.fingerprint')
   proof.textContent = transaction ? t('See its fingerprint on Stellar') : ''
   if (transaction) {
@@ -83,24 +129,11 @@ export function showDelivery(delivery: Handed, { receiver, subjects }: Details) 
       proof.textContent = t('Stellar has another fingerprint. Do not trust it.')
     })
   }
-
-  const [check, input, answer] = [find('.check-file'), find<HTMLInputElement>('input'), find('.answer-file')]
-  check.hidden = !files.length
-  check.addEventListener('click', () => input.click())
-  input.addEventListener('change', async () => {
-    const file = input.files?.[0]
-    if (!file) return
-    const hash = await hashFile(file)
-    const same = files.find(other => other.hash === hash)
-    answer.dataset.state = same ? 'success' : 'warning'
-    answer.textContent = same ? t('It is the same file: {name}', { name: same.name }) : t('It is not one of the files that were delivered.')
-    input.value = ''
-  })
   return part
 }
 /** In one line, for the history. */
-const summaryOf = ({ note, link, files }: Handed) => {
-  const text = note.trim() || link || files.map(({ name }) => name).join(', ')
+const summaryOf = ({ note, files }: Handed) => {
+  const text = note.replace(/\s+/g, ' ') || files.map(({ name }) => name).join(', ')
   return text.length > 140 ? `${text.slice(0, 139)}…` : text
 }
 

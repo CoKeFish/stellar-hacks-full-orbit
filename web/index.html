@@ -400,19 +400,21 @@
                   <div class="now">
                     <p>The money arrives when <b id="claim-from"></b> approves by email.</p>
                     <div id="delivery" hidden>
-                      <div class="buttons"><button type="button" class="primary" id="start-delivery">I finished</button></div>
-                      <form id="deliver" novalidate hidden>
-                        <div class="order">
-                          <label class="cell"><span>Milestone</span><select id="delivery-milestone"></select></label>
-                          <label class="cell"><span>What did you deliver?</span><textarea id="delivery-note" rows="3" aria-describedby="delivery-error"></textarea></label>
-                          <label class="cell"><span>Link, if there is one</span><input id="delivery-link" type="url" autocomplete="off" spellcheck="false" aria-describedby="delivery-error"></label>
-                        </div>
-                        <ul id="delivery-names"></ul>
-                        <p class="hint"><button type="button" class="text-link" id="add-file">Add a file</button> It stays on your computer. Only its name and its fingerprint are saved, so anyone can check that a copy is the same.</p>
-                        <input type="file" id="delivery-files" multiple aria-label="Files that you deliver" hidden>
-                        <p role="alert" class="error" id="delivery-error"></p>
+                      <div id="to-deliver">
+                        <p id="how-to-deliver"></p>
                         <div class="buttons"><a class="primary" id="write-delivery">Write the email</a></div>
-                        <p class="hint">Your email signs the delivery. Do not change its subject.</p>
+                        <p class="hint">From <b id="deliver-from"></b> to <b id="deliver-to"></b>. You can also answer the last email of Postpaid.</p>
+                      </div>
+                      <form id="mail-app" novalidate hidden>
+                        <p class="hint">In the demo, this window takes the place of your mail app.</p>
+                        <div class="order">
+                          <p class="cell"><span>Subject</span><b id="mail-subject" translate="no"></b></p>
+                          <label class="cell"><span>Message</span><textarea id="mail-text" rows="4" aria-describedby="mail-error"></textarea></label>
+                        </div>
+                        <ul id="mail-names" translate="no"></ul>
+                        <input type="file" id="mail-files" multiple aria-label="Files that you attach" hidden>
+                        <p role="alert" class="error" id="mail-error"></p>
+                        <div class="buttons"><button class="primary" id="mail-send">Send</button><button type="button" class="text-link" id="mail-attach">Attach a file</button><button type="button" class="text-link" id="mail-close">Cancel</button></div>
                       </form>
                       <p class="waiting" id="delivery-wait" role="status" hidden>Waiting for your email. It can take a minute.</p>
                     </div>
@@ -768,11 +770,8 @@
       <article class="delivery-card">
         <h3></h3>
         <p class="said" translate="no"></p>
-        <a class="place-of" translate="no"></a>
         <ul translate="no"></ul>
-        <p class="checks"><span class="signer"></span><a class="fingerprint"></a><button type="button" class="text-link check-file">Check a file</button></p>
-        <input type="file" aria-label="File to check" hidden>
-        <p class="answer-file" role="status"></p>
+        <p class="checks"><span class="signer" role="status"></span><a class="fingerprint"></a></p>
       </article>
     </template>
     <template id="news-box">
@@ -832,7 +831,7 @@
       <details>
         <summary>What everyone can see</summary>
         <p>The amounts, the dates and the wallets are public on Stellar. The emails and the subjects are not: they travel in the links, so share them only with these people.</p>
-        <p>The mailbox of Postpaid reads the emails that you send to it. It keeps only their headers, and only until it uses them. The one in which you choose your wallet stays, so the next payment arrives alone. What the receiver delivers stays too, encrypted: only whoever has the link can read it.</p>
+        <p>The mailbox of Postpaid reads the emails that you send to it. It keeps only their headers, and only until it uses them. The one in which you choose your wallet stays, so the next payment arrives alone. An email that delivers a job stays whole, with its files and encrypted: only whoever has the link can read it.</p>
         <p>If you sign in, it also keeps your escrows, encrypted. Only your fingerprint or face opens them.</p>
       </details>
     </dialog>

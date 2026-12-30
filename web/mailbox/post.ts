@@ -2,7 +2,7 @@ import { createTransport } from 'nodemailer'
 import type { Details, Person } from '../src/details'
 import { es } from '../src/es'
 import type { Group } from '../src/group'
-import { deliveredToApprover, letterToApprover, letterToGroupApprover, letterToReceiver, newsLetter, newsLine, reminderToApprover, reminderToReceiver, type Tell } from '../src/letters'
+import { deliveredToApprover, howToDeliver, letterToApprover, letterToGroupApprover, letterToReceiver, newsLetter, newsLine, reminderToApprover, reminderToReceiver, type Tell } from '../src/letters'
 import { currencyOf } from '../src/money'
 import type { Fact } from '../src/news'
 import type { Record } from '../src/stellar'
@@ -69,6 +69,14 @@ export function noticeOfDelivery(notice: Notice, details: Details, language: str
   return { ...notice, text: deliveredToApprover(tell, { name: isPlain(details.name) ? details.name : notice.title, person: details.receiver!.email }), button: tell('See what they delivered') }
 }
 
+/** What the receiver does when the job is done, and later that it arrived. The answer to these letters is the delivery. */
+export function noticeToDeliver(what: 'ready' | 'delivered', about: Parameters<typeof noticeFor>[1]): Notice {
+  const tell = tellIn(about.language)
+  const notice = noticeFor('receiver', about)
+  const { name, approver } = about.details
+  return { ...notice, ...howToDeliver(tell, what, { name: isPlain(name) ? name : notice.title, person: approver.email }), button: tell('See the payment') }
+}
+
 /** The payer chose the last second of a day, wherever they live. */
 const dayOf = (seconds: bigint, language: string) => new Date((Number(seconds) - 43_200) * 1000).toLocaleDateString(language, { timeZone: 'UTC', month: 'long', day: 'numeric' })
 export type News = { fact: Fact, record: Record, person: string, job: string }
@@ -91,13 +99,13 @@ const isAddress = (text: string) => /^[^\s@<>]+@[^\s@<>]+$/.test(text)
  * names the same root, which no email has: some mail services change the
  * Message-ID of what they send, and then the first one could not be the root.
  */
-export type Thread = { root: string, again: boolean, /** The other person of the escrow. */ replyTo?: string }
+export type Thread = { root: string, again: boolean, /** The other person of the escrow, or this mailbox if the answer is a delivery. */ replyTo?: string }
 const HOST = MAIL_FROM.match(/@([\w.-]+)/)?.[1] ?? 'localhost'
 function headersOf({ root, again, replyTo }: Thread) {
   const [top, first] = [`<${root}@${HOST}>`, `<${root}.1@${HOST}>`]
   return {
     ...again ? { messageId: `<${root}.${Date.now()}@${HOST}>`, inReplyTo: first, references: [top, first] } : { messageId: first, references: [top] },
-    ...replyTo && { replyTo }, // an answer goes to a person, and never to this mailbox
+    ...replyTo && { replyTo },
   }
 }
 

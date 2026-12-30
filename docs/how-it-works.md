@@ -8,7 +8,7 @@ The short version is in the [README](../README.md#how-it-works).
 |---|---|
 | **Payer** | Answers three questions, one at a time: who receives, who approves and how much. The app suggests the dates and the subjects. One button creates the wallet, if there is none yet, and moves all the money into the contract. Postpaid then sends each person their link by email. The next time, choosing the same people is a tap. |
 | **Receiver** | Opens the link, creates a wallet with a fingerprint or brings one, and confirms it with an email of their own that names it, already written. The money arrives alone after each approval. No extension or fees needed. In the next escrow the same wallet is chosen by itself. |
-| **Receiver, when the job is done** | Taps *I finished* and writes a note, a link or the names of some files. An email of their own signs it. This step is optional: an approval does not wait for it. |
+| **Receiver, when the job is done** | Sends a normal email that says what they did, with their files attached. This step is optional: an approval does not wait for it. |
 | **Approver** | Opens their link, taps *Approve* and sends the email that appears, or writes it on their own. Mail servers already sign what they send (DKIM), so there is nothing to install. It can be the payer, who then approves from their own page. |
 | **Mailbox** | Gets those emails at `pay@postpaid.suchima.com`, proves each one and sends the proof. It cannot take the money or send it anywhere else. |
 | **Contract** | Holds the money, checks each proof and pays that milestone. Only an email sent after the deposit and before its last day counts. What nobody collects in time can be refunded to the payer. |
@@ -29,9 +29,9 @@ It proves an example before it opens, so a server that cannot make proofs never 
 
 **What it can do.** The proof is tied to the wallet that the receiver chose, and the contract checks it. A dishonest mailbox could read the headers of the emails or ignore them, but not take the money, send it to another wallet or approve anything. That holds while nobody forges proofs, which the person who made the [proving key](limits.md) could do.
 
-**What it keeps.** The link of each escrow, until nothing is left to pay, which it checks every hour, and the headers of an email, until it is used. It never stores the message or the attachments. The deliveries stay too, encrypted with the code of the escrow, which the mailbox forgets with the link: after that, only whoever has the link can read them. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
+**What it keeps.** The link of each escrow, until nothing is left to pay, which it checks every hour, and the headers of an email, until it is used. It stores the message and the attachments of only one kind of email: the ones that deliver a job. They are encrypted with the code of the escrow, which the mailbox forgets with the link: after that, only whoever has the link can read them. The files are deleted after 90 days; the text stays. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
 
-**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, with a limit per day, and not to a payer who also approves. Every email to one person about the same escrow goes in one thread, and an answer goes to the other person, not to the mailbox. It keeps when it wrote, never what people say to each other.
+**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, with a limit per day, and not to a payer who also approves. Every email to one person about the same escrow goes in one thread, and an answer goes to the other person, not to the mailbox. The two that wait for a delivery are the exception: their answer is the delivery. It keeps when it wrote, never what people say to each other.
 
 **The payer can ask for the news.** They send an email from their own address, already written, and the mailbox answers in one thread when something is delivered, paid, about to expire or ready for a refund. Another email stops it, and every notice has a link for that. Nobody else can sign them up, because it is their email that asks. The one at `postpaid.suchima.com` writes from `postpaid@codanda.com`. In a mailbox without that account, or past the limit, the payer sends an email that the app wrote.
 
@@ -39,14 +39,16 @@ It proves an example before it opens, so a server that cannot make proofs never 
 
 ## What was delivered
 
-The receiver says that a job is done from their page, with a note of up to 500 characters, a link and up to five files. The files never leave their computer: the browser computes the SHA-256 of each one, and only its name, size and hash are part of the delivery.
+The receiver writes a normal email, from any mail app: what they did, and their files attached. It is an answer to the email that Postpaid sent them when they chose their wallet, or a new one to the mailbox. There is no code to copy and no page to open.
 
-1. The browser joins the id of the escrow, its secret code and the delivery, and computes one fingerprint of all that (SHA-256).
-2. The receiver sends an email that is already written, with that fingerprint in its subject: `Delivered: Bakery website (<fingerprint>)`. Their mail service signs it (DKIM), as with the other emails.
-3. The mailbox checks that signature, and that the sender is the receiver of that escrow. It keeps the delivery encrypted, with the signed headers, and tells whoever approves in the thread that they already have.
-4. It writes the fingerprint in a transaction on Stellar, as its memo. Nobody can read the delivery there or relate it to the escrow, and its date cannot be changed later.
+1. Their mail service signs the email (DKIM). That signature covers the headers and a hash of the body, so it also covers the text and the files.
+2. The mailbox checks the signature, the hash of the body, and that the sender is the receiver of an escrow. It knows which job it is by the thread, by the name of the job in the subject, or because that person has only one. If there is a doubt, it returns the email with the reason. The milestone is the first one that waits, unless the subject names another.
+3. It keeps the whole email encrypted with the secret code of the escrow, and tells whoever approves in the thread that they already have.
+4. It computes a fingerprint (SHA-256) of the id of the escrow, its code, the milestone and the signed headers, and writes it in a transaction on Stellar, as its memo. Nobody can read the delivery there or relate it to the escrow, and its date cannot be changed later.
 
-**Anyone with the link can check it without trusting the mailbox.** The page computes the fingerprint again, checks the signature of the email and that it is from the receiver that the contract knows, and looks for the memo on Stellar. If something does not match, it says so. *Check a file* compares any file with the ones that were delivered.
+**Anyone with the link can check it without trusting the mailbox.** The page checks the signature of the email and that it is from the receiver that the contract knows, computes the fingerprint, and looks for the memo on Stellar. Then it gets the email itself, checks that its text and its files are the ones that were signed, and lets people download them. If something does not match, it says so.
+
+Another email corrects the one before, and both stay. An automatic answer, such as the one of someone on vacation, delivers nothing. The files can take 14 MB in each email and 60 MB in each escrow; for more, a link in the text is enough.
 
 A delivery moves no money: only the email of whoever approves does.
 

@@ -3,7 +3,7 @@ import { poseidon9 } from 'poseidon-lite/poseidon9'
 import exampleRecords from '../../circuits/fixtures/dns.json' with { type: 'json' }
 import { domainOf, hashInput, publishedModuli, readEmail as read, signEmail, type Lookup } from '../../circuits/lib/email.ts'
 
-export { circuitInput, decodeWords, domainOf, MAX_ADDRESS, MAX_SUBJECT, readSigned, WALLET_SUBJECT, walletIn, type SignedEmail } from '../../circuits/lib/email.ts'
+export { bodyStart, circuitInput, decodeWords, domainOf, hasSignedBody, MAX_ADDRESS, MAX_SUBJECT, readSigned, WALLET_SUBJECT, walletIn, type SignedEmail } from '../../circuits/lib/email.ts'
 
 export const keyHash = (modulus: bigint) => poseidon9(hashInput(modulus))
 /** Identifies an email without revealing it. The contract accepts each once. */
@@ -96,17 +96,29 @@ const demoKey = () => (demo ??= (async () => {
   return made
 })())
 
+type Letter = { text: string, files?: { name: string, bytes: Uint8Array }[] }
+/** A body as any mail app writes it. */
+function withFiles(text: string, files: NonNullable<Letter['files']>) {
+  if (!files.length) return { body: text }
+  const between = `part-${crypto.randomUUID()}`
+  const parts = files.map(({ name, bytes }) => [
+    'Content-Type: application/octet-stream', `Content-Disposition: attachment; filename*=UTF-8''${encodeURIComponent(name)}`, 'Content-Transfer-Encoding: base64', '',
+    btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replace(/.{76}/g, '$&\n'),
+  ])
+  return { type: `multipart/mixed; boundary="${between}"`, body: [['Content-Type: text/plain; charset=utf-8', '', text], ...parts].map(part => `--${between}\n${part.join('\n')}\n`).join('') + `--${between}--` }
+}
+
 /**
  * Writes and signs an email as a made-up sender.
  * @param after a moment in seconds, in case this clock runs behind the network
  */
-export async function simulateEmail(subject: string, after = 0n, from = SIMULATED.approver) {
+export async function simulateEmail(subject: string, after = 0n, from = SIMULATED.approver, { text, files = [] }: Letter = { text: 'This is a simulated email. Nobody sent it.' }) {
   const { key, published } = await demoKey()
   const eml = await signEmail({
     from, to: 'you@mail.example', subject,
     date: new Date(Math.max(Date.now(), Number(after) * 1000)).toUTCString().replace('GMT', '+0000'), keyName: DEMO.keyName,
     key: await crypto.subtle.importKey('jwk', key, RSA, false, ['sign']),
-    body: 'This is a simulated email. Nobody sent it.', extra: [`${DEMO_HEADER}: ${published}`],
+    ...withFiles(text, files), extra: [`${DEMO_HEADER}: ${published}`],
   })
   return Uint8Array.from(eml, char => char.charCodeAt(0))
 }

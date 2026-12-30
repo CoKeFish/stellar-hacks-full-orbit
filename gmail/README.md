@@ -9,9 +9,9 @@ A Google Workspace add-on: a panel next to your emails, on testnet, in English a
 | The approver | Next to the email that has their link | See the money, the milestones and the dates. **Approve** opens the approval email already written, and they press *Send* |
 | Everyone | In the panel, with no email open | The last six escrows or lists that they opened, with their state on Stellar |
 | The payer or the approver | Next to an email from someone in those | What that person is waiting for: the job, the amount, the state and the date. The payer brings the link of their follow-up once, with **Keep it here** |
-| Everyone | In an escrow that has a delivery | What the receiver delivered, when, and its link |
+| Everyone | In an escrow that has a delivery | What the receiver delivered, when, the names of the files and the first link |
 | The payer | In an escrow that waits for someone | **Remind them** asks Postpaid to write to that person again, in the same thread, once a day |
-| The receiver | In their escrow | **I finished** opens the page where they say what they deliver |
+| The receiver | In their escrow | **Deliver the job** opens an email to Postpaid. They say what they did, attach their files and press *Send* |
 
 The approval is still a normal email that the person sends. Gmail signs it, the mailbox proves it and the contract checks the proof, as without the add-on.
 

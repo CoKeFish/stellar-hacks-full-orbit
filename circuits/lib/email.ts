@@ -46,6 +46,8 @@ export type SignedEmail = {
   signature: bigint
   /** The canonical headers that the signature covers. */
   header: string
+  /** Why the circuit cannot prove it, although its signature is good. */
+  unprovable?: string
 }
 
 /** The message is written for the person holding the email. */
@@ -216,12 +218,8 @@ export async function readEmail(raw: Uint8Array, lookup: Lookup): Promise<Signed
       }
       const { address, name } = splitFrom(sender.value)
       // SHA-256 padding takes at least nine bytes.
-      if (header.length + 9 > MAX_HEADER || sender.value.length > MAX_FROM || address.length > MAX_ADDRESS) {
-        throw new EmailError('The signed headers of this email are too long to prove.')
-      }
-      if (!subject.value || subject.value.length > MAX_SUBJECT) {
-        throw new EmailError(`The subject must have between 1 and ${MAX_SUBJECT} characters.`)
-      }
+      const unprovable = header.length + 9 > MAX_HEADER || sender.value.length > MAX_FROM || address.length > MAX_ADDRESS ? 'The signed headers of this email are too long to prove.'
+        : !subject.value || subject.value.length > MAX_SUBJECT ? `The subject must have between 1 and ${MAX_SUBJECT} characters.` : undefined
       const date = locate(header, 'date')
       const sentAt = date && parseDate(date.value)
       if (!date || sentAt === undefined) {
@@ -231,7 +229,7 @@ export async function readEmail(raw: Uint8Array, lookup: Lookup): Promise<Signed
       const to = fields.find(other => nameOf(other) === 'to')
       return {
         sender: address, senderName: name, recipient: to ? relaxed(to).slice(3) : '', subject: subject.value,
-        date: date.value, sentAt, keyName, modulus, signature: toBigInt(signature), header,
+        date: date.value, sentAt, keyName, modulus, signature: toBigInt(signature), header, unprovable,
       }
     }
   }
@@ -251,6 +249,59 @@ export async function readSigned({ header, signature, modulus }: Pick<SignedEmai
   const [sender, subject, date] = ['from', 'subject', 'date'].map(name => locate(header, name)?.value)
   const sentAt = date && parseDate(date)
   return sender && subject && sentAt ? { sender: splitFrom(sender).address, subject, sentAt } : undefined
+}
+
+/** The body as a signature covers it, RFC 6376 sections 3.4.3 and 3.4.4. */
+function canonicalBody(body: Uint8Array, isRelaxed: boolean) {
+  const all = new Uint8Array(body.length + body.reduce((lines, byte) => lines + Number(byte === 10), 0) + 2)
+  let size = 0
+  /** After the last line that has something: the empty ones at the end do not count. */
+  let end = 0
+  for (let start = 0, next; start < body.length; start = next) {
+    const feed = body.indexOf(10, start)
+    next = feed < 0 ? body.length : feed + 1
+    const line = body.subarray(start, feed < 0 ? next : feed > start && body[feed - 1] === 13 ? feed - 1 : feed)
+    const before = size
+    if (isRelaxed) {
+      let space = false
+      for (const byte of line) {
+        if (byte === 32 || byte === 9) { space = true; continue }
+        if (space) all[size++] = 32
+        space = false
+        all[size++] = byte
+      }
+    } else {
+      all.set(line, size)
+      size += line.length
+    }
+    const isEmpty = size === before
+    all[size++] = 13
+    all[size++] = 10
+    if (!isEmpty) end = size
+  }
+  return end || isRelaxed ? all.subarray(0, end) : toBytes('\r\n')
+}
+
+/**
+ * Whether a whole email has the body that its signed headers promise. They
+ * have its hash, so whoever signed them also signed the text and the files.
+ * @param header the signed headers, already checked
+ */
+export async function hasSignedBody(header: string, raw: Uint8Array) {
+  const last = header.slice(header.lastIndexOf('\r\n') + 2)
+  const tags = last.startsWith('dkim-signature:') ? tagsOf(last) : {}
+  // With `l`, anyone could add something at the end.
+  if (!tags.bh || 'l' in tags) return false
+  const start = bodyStart(raw)
+  return start !== undefined && tags.bh === toBase64(await crypto.subtle.digest('SHA-256', canonicalBody(raw.subarray(start), /\/relaxed$/.test(tags.c ?? '')) as BufferSource))
+}
+/** Where the body of an email starts, after the first empty line. */
+export function bodyStart(raw: Uint8Array) {
+  for (let feed = raw.indexOf(10); feed >= 0; feed = raw.indexOf(10, feed + 1)) {
+    if (raw[feed + 1] === 10) return feed + 2
+    if (raw[feed + 1] === 13 && raw[feed + 2] === 10) return feed + 3
+  }
+  return undefined
 }
 
 /** Decodes accents and symbols (RFC 2047) for display. */
@@ -289,6 +340,7 @@ export const subjectInput = (subject: string, code: bigint) => [...packText(subj
  * @param code the secret of the escrow
  */
 export function circuitInput(email: SignedEmail, claimant: bigint, code: bigint) {
+  if (email.unprovable) throw new EmailError(email.unprovable)
   const message = toBytes(email.header)
   const paddedLength = Math.ceil((message.length + 9) / 64) * 64
   const padded = new Uint8Array(MAX_HEADER)
@@ -321,19 +373,21 @@ export function circuitInput(email: SignedEmail, claimant: bigint, code: bigint)
   }
 }
 
-/** Signs a new email. Only for simulated senders in demos and tests. */
+/** Signs a new email, with one character for each byte. Only for simulated senders in demos and tests. */
 export async function signEmail(mail: {
   from: string, to: string, subject: string, body: string, keyName: string, key: CryptoKey, date?: string, extra?: string[],
+  /** The Content-Type, if the body is not only text. */
+  type?: string,
 }) {
   const [selector, domain] = mail.keyName.split('._domainkey.')
-  const body = mail.body.replace(/\r?\n/g, '\r\n').replace(/(\r\n)*$/, '\r\n')
+  const body = new TextEncoder().encode(mail.body.replace(/\r?\n/g, '\r\n').replace(/(\r\n)*$/, '\r\n'))
   const fields = [
     `From: ${mail.from}`, `To: ${mail.to}`, `Subject: ${mail.subject}`, `Date: ${mail.date ?? new Date().toUTCString().replace('GMT', '+0000')}`,
-    `Message-ID: <${crypto.randomUUID()}@${domain}>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', ...(mail.extra ?? []),
+    `Message-ID: <${crypto.randomUUID()}@${domain}>`, 'MIME-Version: 1.0', `Content-Type: ${mail.type ?? 'text/plain; charset=utf-8'}`, ...(mail.extra ?? []),
   ]
   const names = ['from', 'to', 'subject', 'date', 'message-id']
-  const bodyHash = toBase64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)))
+  const bodyHash = toBase64(await crypto.subtle.digest('SHA-256', body))
   const unsigned = `DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/simple; d=${domain}; s=${selector};\r\n h=${names.join(':')};\r\n bh=${bodyHash};\r\n b=`
   const signature = await crypto.subtle.sign(RSA.name, mail.key, toBytes(signedHeader(fields, unsigned, names)))
-  return [unsigned + toBase64(signature), ...fields].join('\r\n') + '\r\n\r\n' + body
+  return [unsigned + toBase64(signature), ...fields].join('\r\n') + '\r\n\r\n' + toText(body)
 }
