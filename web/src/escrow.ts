@@ -184,7 +184,7 @@ function showCollect(page: Page) {
   showCompose(get<HTMLAnchorElement>('#ask-approval'), { ...approvalDraft(details!, urlOf(approvalLink(id, pack(details!)))), to: approver.email }, receiver?.email)
   if (receiver) showAddress(get('#write-from'), receiver.email)
   get('#wallet-subject').textContent = walletSubject()
-  showCompose(get<HTMLAnchorElement>('#write'), { to: MAILBOX, subject: walletSubject() }, receiver?.email)
+  showCompose(get<HTMLAnchorElement>('#write'), { to: MAILBOX, subject: walletSubject(), body: t('With this email I choose the wallet where I get my money. It does not send money to anyone.') }, receiver?.email)
 
   const next = milestonesOf(page).find(({ state }) => state === 'open')
   const [ana, dana] = [SIMULATED.receiver, SIMULATED.approver].map(person => person.split(' ')[0])
@@ -215,6 +215,7 @@ function show(page: Page): [title: string, intro: string] {
   get('#worth-of').textContent = parts.length > 1 ? parts.join(', ')
     : paid ? t('Paid') : refunded ? t('Refunded') : t('In escrow')
   get('#escrow-token').hidden = currencyOf(escrow.token) !== undefined
+  get('#escrow-dollars').hidden = currencyOf(escrow.token) !== 'USDC'
   get<HTMLAnchorElement>('#escrow-token a').href = `${explorer}/contract/${escrow.token}`
   get('#escrow-payer').parentElement!.hidden = paying
   get('#escrow-payer').textContent = shortKey(escrow.payer)
@@ -524,7 +525,13 @@ get('#other-wallet').addEventListener('click', () => {
 
 // Second step: the email that names it.
 const walletSubject = () => WALLET_SUBJECT + (current?.chosen ?? '____')
-get('#write').addEventListener('click', () => { setTimeout(() => update({ wrote: true })) })
+get('#write').addEventListener('click', async event => {
+  if (!current!.plays.receiver) return void setTimeout(() => update({ wrote: true })) // after the browser follows the link
+  // Nobody can send the email of a simulated person.
+  event.preventDefault()
+  const email = await writeChoice().catch(() => undefined) // it already said why
+  if (email) take(email)
+})
 copyButton(get<HTMLButtonElement>('#copy-subject'), walletSubject)
 
 /** The email of the simulated receiver. They have their own wallet, unless another was chosen. */

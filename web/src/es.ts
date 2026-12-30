@@ -219,7 +219,7 @@ export const es = {
   'When it is done, approve the payment of “{name}” here. It is only one email:': 'Cuando esté listo, aprueba aquí el pago de “{name}”. Es un solo correo:',
   '{amount} in escrow for you': '{amount} en garantía para ti',
   'The payment of “{name}” is already in escrow. Open this link to see it and get paid:': 'El pago de “{name}” ya está en garantía. Abre este enlace para verlo y recibirlo:',
-  'Ask for the approval': 'Pide la aprobación',
+  'Is it late? Remind them': '¿Se tarda? Recuérdaselo',
   'To approve': 'Por aprobar',
   Approve: 'Aprobar',
   'I approve “{name}”.': 'Apruebo “{name}”.',
@@ -437,6 +437,8 @@ export const es = {
   'Your Stellar address': 'Tu dirección de Stellar',
   Change: 'Cambiar',
   'Confirm it with an email': 'Confírmala con un correo',
+  'Its subject is in English and names your wallet. Do not change it.': 'El asunto va en inglés y nombra tu billetera. No lo cambies.',
+  'With this email I choose the wallet where I get my money. It does not send money to anyone.': 'Con este correo elijo la billetera donde recibo mi dinero. No le envía dinero a nadie.',
   'So nobody else can choose for you. It opens already written: send it from': 'Así nadie más puede elegir por ti. Se abre ya escrito: envíalo desde',
   'Get the money': 'Recibe el dinero',
   'Wallet confirmed': 'Billetera confirmada',
@@ -510,6 +512,9 @@ export const es = {
 
   // The page of the approver
   'Do you approve this payment?': '¿Apruebas este pago?',
+  'Amount in USDC (dollars)': 'Monto en USDC (dólares)',
+  'USDC are digital US dollars.': 'USDC son dólares digitales.',
+  'The money is already in escrow. You pay nothing.': 'El dinero ya está en garantía. Tú no pagas nada.',
   'You approve “{name}”. One email of yours releases the money.': 'Tú apruebas «{name}». Un correo tuyo libera el dinero.',
   'Nothing left to approve': 'Nada por aprobar',
   'Send one email': 'Envía un correo',

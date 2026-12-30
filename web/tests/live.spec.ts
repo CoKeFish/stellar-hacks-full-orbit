@@ -442,7 +442,12 @@ test('in the demo, the payer can also approve without leaving their page', async
   await expect(page.locator('#intro')).toContainText('You pay and approve')
   await expect(page.locator('#roles a:visible')).toHaveText(['Payer and approver', 'The receiver'])
   await page.getByRole('link', { name: 'See it as the receiver' }).click()
-  await page.getByRole('button', { name: 'Simulate the email of Ana' }).click()
+  // The button of the page sends the email of a simulated person too: nobody else could.
+  await page.locator('#write-address').click()
+  await page.locator('#wallet').fill(WALLET)
+  await page.locator('#use-wallet').click()
+  await page.locator('#write').click()
+  await expect(page.locator('#proof')).toBeVisible({ timeout: 20_000 })
   await as(page, 'Payer and approver')
   await expect(step(page, '#share')).toHaveText('Approve when the job is done')
   await page.getByRole('link', { name: 'Approve 100 USDC' }).click()

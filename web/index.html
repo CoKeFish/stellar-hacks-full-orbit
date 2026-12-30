@@ -292,6 +292,7 @@
             <div class="who">
               <p class="worth" id="worth"></p>
               <p id="worth-of"></p>
+              <p class="hint" id="escrow-dollars">USDC are digital US dollars.</p>
               <p class="hint" id="escrow-token" hidden>This app does not know this token. It may be worthless: <a target="_blank" rel="noopener noreferrer">check the token</a> before you count on it.</p>
               <dl class="facts">
                 <div><dt>Payer</dt><dd id="escrow-payer"></dd></div>
@@ -356,6 +357,7 @@
                   <div class="now">
                     <p>So nobody else can choose for you. It opens already written: send it from <b id="write-from"></b>.</p>
                     <div class="buttons"><a class="primary" id="write">Write the email</a></div>
+                    <p class="hint">Its subject is in English and names your wallet. Do not change it.</p>
                     <p class="waiting" id="confirm-wait" role="status" hidden>Waiting for your email. It can take a minute.</p>
                     <details class="with-file">
                       <summary>Use a file instead</summary>
@@ -369,7 +371,7 @@
                   <div class="now">
                     <p>There is nothing else to do. The money arrives when <b id="claim-from"></b> approves by email.</p>
                     <p class="note" data-state="warning" id="claim-note"></p>
-                    <p class="hint"><a class="text-link" id="ask-approval">Ask for the approval</a> <button type="button" class="text-link" id="change-wallet">Use another wallet</button></p>
+                    <p class="hint"><a class="text-link" id="ask-approval">Is it late? Remind them</a> <button type="button" class="text-link" id="change-wallet">Use another wallet</button></p>
                     <details class="with-file">
                       <summary>Use a file instead</summary>
                       <p>If you got that email, download it and drop it here.</p>
@@ -469,6 +471,7 @@
             <div class="who">
               <p class="worth" id="approval-amount"></p>
               <p id="approval-of"></p>
+              <p class="hint" id="approval-dollars">USDC are digital US dollars.</p>
               <dl class="facts">
                 <div><dt>Receiver</dt><dd id="approval-to"></dd></div>
                 <div><dt>Due</dt><dd id="approval-due"></dd></div>

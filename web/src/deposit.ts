@@ -388,7 +388,7 @@ function update() {
     vague && t('Better with a reference that only this job has, such as an invoice number. Any email from this person with the same subject can release the money.'),
   ].filter(Boolean).join(' ')
   get('#total').textContent = priced(total())
-  for (const label of list.querySelectorAll('.currency')) label.textContent = all.length > 1 ? currency.value : t('Amount in {currency}', { currency: currency.value })
+  for (const label of list.querySelectorAll('.currency')) label.textContent = all.length > 1 ? currency.value : currency.value === 'USDC' ? t('Amount in USDC (dollars)') : t('Amount in {currency}', { currency: currency.value })
   get('#review-note').textContent = receiver.note.dataset.state === 'warning' ? receiver.note.textContent : ''
   for (const agreement of document.querySelectorAll('.agreement')) agreement.textContent = summary()
   if (!deposit.disabled) showAction()

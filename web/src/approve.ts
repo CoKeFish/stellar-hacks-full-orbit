@@ -6,6 +6,7 @@ import { showSubject } from './example'
 import { localize, t, translate } from './i18n'
 import { canSimulate, isSimulated, simulateEmail } from './mail'
 import { approvalEmail, follow, handIn, type Progress } from './mailbox'
+import { currencyOf } from './money'
 import { findEscrow, milestonesOf, money, type Found } from './record'
 import { readEscrow, WORK_FEE } from './trustless'
 
@@ -63,9 +64,10 @@ function show(page: Page): [title: string, intro: string] {
   get('#approval-of').textContent = open.length ? t('To approve') : t('Nothing left to approve')
   if (receiver) showAddress(get('#approval-to'), receiver.email)
   else get('#approval-to').textContent = new Set(work?.milestones.map(({ receiver }) => receiver)).size > 1 ? t('Several wallets') : shortKey(wallet!)
+  get('#approval-dollars').hidden = currencyOf(escrow.token) !== 'USDC'
   get('#approval-due').parentElement!.hidden = !single || !!work
   const percent = formatPercent(WORK_FEE)
-  get('#approval-fee').textContent = !work ? '' : work.fee
+  get('#approval-fee').textContent = !work ? open.length ? t('The money is already in escrow. You pay nothing.') : '' : work.fee
     ? t('Trustless Work has the money. It keeps {percent}% of each payment, and its platform {platform}%.', { percent, platform: formatPercent(work.fee) })
     : t('Trustless Work has the money and keeps {percent}% of each payment.', { percent })
   get('#approval-due').textContent = formatDate(milestones[0].email_by)
