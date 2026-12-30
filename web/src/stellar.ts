@@ -1,4 +1,4 @@
-import { Address, Keypair, Networks, Operation, StrKey, xdr } from '@stellar/stellar-sdk/base'
+import { Address, Keypair, Networks, Operation, scValToNative, StrKey, xdr } from '@stellar/stellar-sdk/base'
 import { AssembledTransaction, Client, type SignTransaction } from '@stellar/stellar-sdk/contract'
 import { Server, type Api } from '@stellar/stellar-sdk/rpc'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
@@ -102,10 +102,40 @@ export async function getEscrow(id: string): Promise<Record | undefined> {
   }
 }
 
+/**
+ * Many at once, in the same order. Reads what the contract stores instead of
+ * calling it, so all the escrows of a group are one question to the network.
+ */
+export async function getEscrows(ids: string[]): Promise<(Record | undefined)[]> {
+  const owner = new Address(deployment.contract).toScAddress()
+  const { entries } = await new Server(NETWORK.rpcUrl).getLedgerEntries(...ids.map(id => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+    contract: owner, durability: xdr.ContractDataDurability.persistent,
+    key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Escrow'), xdr.ScVal.scvBytes(fromHex(id))]),
+  }))))
+  const found = new Map(entries.flatMap(({ val }) => {
+    if (val.type !== 'contractData') return []
+    const [, id] = scValToNative(val.contractData.key) as [string, Uint8Array]
+    const { escrow, wallet, ...record } = scValToNative(val.contractData.val)
+    const [tag, value] = escrow.receiver
+    return [[toHex(id), { ...record, escrow: { ...escrow, receiver: { tag, values: [value] } }, wallet: wallet ?? undefined } as Record]]
+  }))
+  // The network puts away what nobody used for a week. The contract still finds it.
+  return Promise.all(ids.map(async id => found.get(id) ?? getEscrow(id)))
+}
+
 /** @param before gets the id when the contract accepts the escrow, before any money moves */
 export async function depositEscrow(escrow: Omit<Escrow, 'payer'>, wallet: Wallet, before: (id: string) => void) {
   const client = await postpaid(wallet)
-  await send(client.deposit({ escrow: { ...escrow, payer: wallet.address } }), wallet, id => before(toHex(id.unwrap())))
+  return (await send(client.deposit({ escrow: { ...escrow, payer: wallet.address } }), wallet, id => before(toHex(id.unwrap())))).hash
+}
+
+/** Opens many escrows with one signature: all of them or none. See contracts/together. */
+type Together = Client & { deposit: Call<{ payer: string, escrows: xdr.ScVal[] }, Uint8Array[]> }
+/** @param before gets the ids, in the same order, before any money moves */
+export async function depositTogether(escrows: Omit<Escrow, 'payer'>[], wallet: Wallet, before: (ids: string[]) => void) {
+  const [{ spec }, together] = await Promise.all([contract(), connect<Together>(deployment.together, wallet)])
+  const values = escrows.map(escrow => spec.funcArgsToScVals('deposit', { escrow: { ...escrow, payer: wallet.address } })[0])
+  return (await send(together.deposit({ payer: wallet.address, escrows: values }), wallet, ids => before(ids.map(toHex)))).hash
 }
 
 export type EncodedProof = { a: string, b: string, c: string }

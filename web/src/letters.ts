@@ -16,6 +16,17 @@ export const letterToApprover = (tell: Tell, { name }: About) => ({
   subject: tell('Can you approve “{name}”?', { name }),
   text: tell('When it is done, approve the payment of “{name}” here. It is only one email:', { name }),
 })
+/** Whoever approves several payments gets only one. */
+export const letterToGroupApprover = (tell: Tell, { name, count }: { name: string, count: number }) => ({
+  subject: tell('Can you approve “{name}”?', { name }),
+  text: tell('There are {count} payments in escrow. Approve each one when its job is done, with one email for each person:', { count: String(count) }),
+})
+/** What a reminder says. It goes in the thread of the first email. */
+export const reminderToReceiver = (tell: Tell, { name, amount }: About) =>
+  tell('{amount} for “{name}” still wait for you. Choose the wallet where you want them:', { amount, name })
+export const reminderToApprover = (tell: Tell, { name }: Pick<About, 'name'>) =>
+  tell('“{name}” still waits for your approval. If the job is done, approve it here:', { name })
+
 /** One email for whoever is in the escrow. Only the emails of each person count, so nobody can use the link of another. */
 export function letterToAll(tell: Tell, { name, amount }: About, links: { receiver?: string, approver?: string }) {
   const parts = [

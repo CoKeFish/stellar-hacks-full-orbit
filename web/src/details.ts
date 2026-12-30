@@ -30,6 +30,11 @@ export const subjectHash = (subject: string, code: bigint) => poseidon5(subjectI
 /** 31 random bytes, so it always fits in the field. */
 export const newCode = () => crypto.getRandomValues(new Uint8Array(31)).reduce((all, byte) => all * 256n + BigInt(byte), 0n)
 
+/** Any bytes as text that a link can carry. */
+export const toLink = (bytes: Uint8Array) =>
+  btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+export const fromLink = (text: string) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0))
+
 type Packed = [name: string, code: string, subjects: string[], approver: string[], receiver?: string[] | null, key?: string]
 
 export function pack({ name, code, subjects, approver, receiver, key }: Details) {
@@ -37,15 +42,13 @@ export function pack({ name, code, subjects, approver, receiver, key }: Details)
   const packed: Packed = [name, code.toString(16), subjects, list(approver)]
   if (receiver) packed.push(list(receiver))
   else if (key !== undefined) packed.push(null, key.toString(16))
-  const bytes = new TextEncoder().encode(JSON.stringify(packed))
-  return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return toLink(new TextEncoder().encode(JSON.stringify(packed)))
 }
 
 /** Undefined if the text is not whole. Anyone can write a link, so nothing in it is trusted yet. */
 export function unpack(text: string): Details | undefined {
   try {
-    const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0))
-    const packed: Packed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    const packed: Packed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromLink(text)))
     const [name, code, subjects, approver, receiver, key] = packed
     const strings = [subjects, approver, receiver ?? ['']]
     if (typeof name !== 'string' || !/^[0-9a-f]{1,62}$/.test(code) || key !== undefined && !/^[0-9a-f]{1,64}$/.test(key)

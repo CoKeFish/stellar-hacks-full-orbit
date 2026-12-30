@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { SMTPServer } from 'smtp-server'
-import { progressOf, receive, receiveFor, register, rehearse, resume, sendLinks, status, TryLater } from './desk'
+import { progressOf, progressOfGroup, receive, receiveFor, register, rehearse, remind, resume, sendGroupLinks, sendLinks, status, TryLater } from './desk'
 import { readNotebook, writeNotebook } from './notebooks'
 import { prepare } from './prover'
 
@@ -83,6 +83,14 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
   if (notebook && request.method === 'POST') {
     return await writeNotebook(notebook, JSON.parse((await bodyOf(request)).toString('utf8'))) ? [200, {}] : [409, {}]
   }
+  const [, group] = pathname.match(/^\/groups(|\/links|\/reminders)$/) ?? []
+  if (group !== undefined) {
+    if (request.method !== 'POST') return [405, {}]
+    const body = (await bodyOf(request)).toString('utf8')
+    if (group) return await (group === '/links' ? sendGroupLinks : remind)(body) ? [202, {}] : [503, {}]
+    const progress = await progressOfGroup(body)
+    return progress ? [200, progress] : [422, { problem: 'This link is not about this escrow.' }]
+  }
   const [, id, part] = pathname.match(/^\/escrows\/([0-9a-f]{64}|C[A-Z2-7]{55})(?:\/(emails|links))?$/) ?? []
   if (!id) return [404, {}]
   if (request.method === 'GET' && !part) {
@@ -105,7 +113,7 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
 }
 const web = createServer(async (request, response) => {
   const [code, body] = await answer(request).catch(reason => {
-    console.log(`web: ${String(reason).slice(0, 200)}`)
+    console.log(`web: ${(reason instanceof Error ? reason.message : JSON.stringify(reason)).slice(0, 200)}`)
     return [reason instanceof SyntaxError ? 422 : reason?.responseCode ?? 503, {}] as const
   })
   // Any copy of the app can use it. There are no sessions or cookies to protect.

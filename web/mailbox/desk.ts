@@ -6,13 +6,14 @@ import { join } from 'node:path'
 import flight from '../../circuits/fixtures/flight.claim.json' with { type: 'json' }
 import flightEmail from '../../circuits/fixtures/flight.eml?raw'
 import { encodeProof } from '../../circuits/lib/proof.ts'
-import { unpack } from '../src/details'
+import { pack, unpack, type Details } from '../src/details'
+import { detailsOf, idOf, unpackGroup, type Group } from '../src/group'
 import { circuitInput, isSimulated, nullifierOf, readEmail, type SignedEmail } from '../src/mail'
 import { aboutOf, concerns, fits, keysIn, purposeOf, reasonOf, signersOf } from '../src/match'
 import { say } from '../src/words'
-import { checkEmail, claimantSignal, Failure, failureOf, NETWORK, sendEmail, Status, type EncodedProof, type Wallet } from '../src/stellar'
+import { checkEmail, claimantSignal, Failure, failureOf, getEscrows, NETWORK, sendEmail, Status, type EncodedProof, type Record as Escrow, type Wallet } from '../src/stellar'
 import { approveWork, isWork, readEscrow } from '../src/trustless'
-import { canPost, post } from './post'
+import { canPost, noticeFor, noticeForGroup, post } from './post'
 import { prove } from './prover'
 
 // The work of the mailbox: it knows the escrows whose people wrote to it, finds
@@ -33,13 +34,24 @@ export type Job = {
 }
 /** The last email about the wallet, and the last one about each milestone. */
 export type Progress = { [about: string]: Job }
+/** For whoever has the link of several payments. The moments are when each letter left. */
+export type GroupProgress = {
+  people: { progress: Progress, letters: number[] }[]
+  approver: number[]
+  /** It is writing to them now. */
+  sending: boolean
+}
+type Who = 'receiver' | 'approver'
 type Entry = {
   id: string
   progress: Progress
   /** The private part of the link. Forgotten when there is nothing left to pay. */
   packed?: string
   /** Who already got their link from here. */
-  told?: ('receiver' | 'approver')[]
+  told?: Who[]
+  /** When, and in which language. The second letter to someone is a reminder in the same thread. */
+  letters?: { [who in Who]?: number[] }
+  language?: string
   /** The headers of the emails that still wait. */
   emails: { [about: string]: string }
 }
@@ -60,6 +72,7 @@ function save(entry: Entry) {
   writeFileSync(path + '.new', JSON.stringify(entry), { mode: 0o600 })
   renameSync(path + '.new', path)
 }
+const withoutAddresses = (reason: unknown) => (reason instanceof Error ? reason.message : JSON.stringify(reason) ?? '').replace(/\S+@\S+/g, '(address)').slice(0, 200)
 const log = (entry: Entry, about: string, words: string) => console.log(`${entry.id.slice(0, 8)} ${about}: ${words}`)
 
 export const progressOf = (id: string) => entries.get(id)?.progress
@@ -71,15 +84,16 @@ export async function register(id: string, packed: string): Promise<Progress | u
   const details = unpack(packed)
   const record = details && await readEscrow(id)
   if (!record || !fits(details, record)) return undefined
-  const meanwhile = entries.get(id) // two pages can ask at once
-  if (meanwhile) return meanwhile.progress
+  if (learn(id, packed, record)) await recall(id, details, record)
+  return entries.get(id)?.progress ?? {}
+}
+/** @returns if it is new. Two pages can ask at once, and an escrow that ended waits for nothing. */
+function learn(id: string, packed: string, { outcomes }: Escrow) {
+  if (entries.has(id) || outcomes.every(({ status }) => status !== Status.Open)) return false
   const entry: Entry = { id, progress: {}, packed, emails: {} }
-  if (record.outcomes.some(({ status }) => status === Status.Open)) {
-    entries.set(id, entry)
-    save(entry)
-    if (details.receiver && !record.wallet) await recall(entry, details.receiver.email)
-  }
-  return entry.progress
+  entries.set(id, entry)
+  save(entry)
+  return true
 }
 
 /** The last email with which someone chose a wallet. */
@@ -94,12 +108,44 @@ function keepChoice({ sender, sentAt, keyName }: SignedEmail, headers: string) {
   writeFileSync(choiceOf(sender), JSON.stringify({ sentAt, headers }), { mode: 0o600 })
 }
 /** That email is good for every escrow, so nobody has to choose again in the next one. */
-async function recall(entry: Entry, address: string) {
-  const choice = lastChoice(address)
+async function recall(id: string, { receiver }: Details, { wallet }: Escrow) {
+  const choice = receiver && !wallet ? lastChoice(receiver.email) : undefined
   if (!choice) return
+  const entry = entries.get(id)!
   // If their mail service changed its keys, they choose again.
   const raw = bytes(choice.headers)
-  await read(raw).then(email => accept(entry, email, raw)).catch(() => log(entry, 'wallet', 'the last choice of the receiver does not work here'))
+  await read(raw).then(email => accept(entry, email, raw)).catch(reason => log(entry, 'wallet', `the last choice of the receiver does not work here: ${withoutAddresses(reason)}`))
+}
+
+const languageOf = (text: string) => text === 'es' ? 'es' : 'en'
+/** The answer to a letter goes to the other person, not to this mailbox. */
+const other = (who: Who, { approver, receiver }: Details) => (who === 'receiver' ? approver : receiver)?.email
+/** Anyone can write another address in a link, but not in the escrow. */
+const isReal = async (who: Who, details: Details, record: Escrow) => {
+  const person = details[who]!
+  return !person.keys.some(isSimulated) && (await keysIn(person, signersOf(record)[who], details.code)).length > 0
+}
+/** Writes to someone about one escrow or several, and writes down in all of them that it did. */
+async function writeTo(who: Who, about: Entry[], send: () => Promise<boolean>) {
+  const now = Date.now()
+  const before = about.map(({ told = [], letters }) => ({ told, letters }))
+  for (const entry of about) { // before it leaves: two pages can ask at once
+    entry.told = [...new Set([...entry.told ?? [], who])]
+    entry.letters = { ...entry.letters, [who]: [...entry.letters?.[who] ?? [], now] }
+  }
+  const left = await send().catch(reason => {
+    log(about[0], who, `the letter did not leave: ${withoutAddresses(reason)}`)
+    return false
+  })
+  if (!left) for (const [index, entry] of about.entries()) Object.assign(entry, before[index])
+  about.forEach(save)
+  return left
+}
+const A_DAY = 86_400_000
+/** They got their link, and no reminder in a day. */
+const canRemind = (who: Who, { letters }: Entry) => {
+  const sent = letters?.[who] ?? []
+  return sent.length === 1 || sent.length > 1 && Date.now() - sent.at(-1)! > A_DAY
 }
 
 /**
@@ -114,23 +160,90 @@ export async function sendLinks(id: string, request: string) {
   const details = unpack(entry.packed)!
   const record = await readEscrow(id)
   if (!record) return false
-  const signers = signersOf(record)
+  entry.language ??= languageOf(language)
   let all = true
   for (const who of ['receiver', 'approver'] as const) {
-    const person = details[who]
-    if (!person || only && who !== only || entry.told?.includes(who)) continue
-    entry.told = [...entry.told ?? [], who] // before it leaves: two pages can ask at once
-    // Anyone can write another address in a link, but not in the escrow.
-    const real = !person.keys.some(isSimulated) && (await keysIn(person, signers[who], details.code)).length > 0
-    const left = real && await post(who, person, id, entry.packed, details, record, language).catch(reason => {
-      log(entry, who, `the link did not leave: ${String(reason).replace(/\S+@\S+/g, '(address)').slice(0, 200)}`)
-      return false
-    })
-    if (!left) entry.told = entry.told.filter(other => other !== who)
-    all &&= left
+    if (!details[who] || only && who !== only || entry.told?.includes(who)) continue
+    all = await writeTo(who, [entry], () => sendLetter(who, entry, details, record, false)) && all
   }
-  save(entry)
   return all
+}
+async function sendLetter(who: Who, { id, packed = '', language = 'en' }: Entry, details: Details, record: Escrow, again: boolean) {
+  return await isReal(who, details, record)
+    && post(details[who]!, noticeFor(who, { id, packed, details, record, language, again }), { root: `${id}.${who}`, again, replyTo: other(who, details) }, language)
+}
+
+/** The escrows of several payments, if the link is about them. Learns the ones that it does not know. */
+async function openGroup(packed: string): Promise<{ group: Group, known: (Entry | undefined)[] } | undefined> {
+  const group = unpackGroup(packed)
+  if (!group) return undefined
+  const all = group.people.map(({ id }, index) => ({ id, details: detailsOf(group, index) }))
+  const links = all.map(({ details }) => pack(details))
+  const unknown = all.filter(({ id }) => !entries.has(id))
+  if (unknown.length) {
+    const records = await getEscrows(unknown.map(({ id }) => id))
+    if (!unknown.every(({ details }, index) => records[index] && fits(details, records[index]))) return undefined
+    const news = unknown.flatMap(({ id, details }, index) => learn(id, pack(details), records[index]!) ? [{ id, details, record: records[index]! }] : [])
+    // Whoever asks does not wait for this, and the network gets one question at a time.
+    void (async () => { for (const { id, details, record } of news) await recall(id, details, record) })()
+  }
+  const known = group.people.map(({ id }) => entries.get(id))
+  return known.every((entry, index) => !entry?.packed || entry.packed === links[index]) ? { group, known } : undefined
+}
+
+/** The groups whose people are getting their letters now. */
+const sending = new Set<string>()
+export async function progressOfGroup(packed: string): Promise<GroupProgress | undefined> {
+  const opened = await openGroup(packed)
+  return opened && {
+    people: opened.known.map(entry => ({ progress: entry?.progress ?? {}, letters: entry?.letters?.receiver ?? [] })),
+    approver: opened.known.find(entry => entry?.letters?.approver)?.letters!.approver ?? [], sending: sending.has(idOf(opened.group)),
+  }
+}
+
+async function sendToApprover(group: Group, packed: string, about: Entry[], again: boolean) {
+  const [{ id, language = 'en' }] = about
+  const details = unpack(about[0].packed!)!
+  const record = await readEscrow(id)
+  return !!record && await isReal('approver', details, record)
+    && post(group.approver, noticeForGroup(group, idOf(group), packed, language, again), { root: `${idOf(group)}.approver`, again }, language)
+}
+/**
+ * Each person gets their link, and whoever approves only one for all of them.
+ * It takes a while with many people, so nobody waits for it here.
+ * @param request as for one escrow, and the private part of the link on the second line
+ */
+export async function sendGroupLinks(request: string) {
+  const [first, packed = ''] = request.split('\n')
+  const [language, only] = first.split(' ')
+  const opened = canPost ? await openGroup(packed) : undefined
+  const about = opened?.known.filter(entry => entry?.packed !== undefined) as Entry[] | undefined
+  if (!opened || !about?.length) return false
+  const id = idOf(opened.group)
+  if (sending.has(id)) return true
+  sending.add(id)
+  void (async () => {
+    // First whoever approves: they are the one who moves the money of everyone.
+    for (const entry of about) entry.language ??= languageOf(language)
+    if (only !== 'receiver' && !about.some(({ told }) => told?.includes('approver'))) await writeTo('approver', about, () => sendToApprover(opened.group, packed, about, false))
+    for (const entry of about) await sendLinks(entry.id, `${language} receiver`)
+  })().catch(reason => log(about[0], 'letters', withoutAddresses(reason))).finally(() => sending.delete(id))
+  return true
+}
+/** @param request whoever approves or the number of a person, and the private part of the link on the second line */
+export async function remind(request: string) {
+  const [who, packed = ''] = request.split('\n')
+  const opened = canPost ? await openGroup(packed) : undefined
+  if (!opened) return false
+  if (who === 'approver') {
+    const about = opened.known.filter(entry => entry?.packed !== undefined) as Entry[]
+    return about.length > 0 && about.every(entry => canRemind('approver', entry)) && writeTo('approver', about, () => sendToApprover(opened.group, packed, about, true))
+  }
+  const entry = /^\d+$/.test(who) ? opened.known[Number(who)] : undefined
+  if (!entry?.packed || !canRemind('receiver', entry)) return false
+  const record = await readEscrow(entry.id)
+  // Whoever has a wallet only waits.
+  return !!record && !record.wallet && writeTo('receiver', [entry], () => sendLetter('receiver', entry, unpack(entry.packed!)!, record, true))
 }
 
 const signedHeaders = (raw: Uint8Array) => {
