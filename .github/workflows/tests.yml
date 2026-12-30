@@ -26,7 +26,7 @@ jobs:
 
   # The screens, without testnet: the tests of live.spec.ts are skipped.
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright does not support the newest one yet.
     timeout-minutes: 20
     defaults:
       run:

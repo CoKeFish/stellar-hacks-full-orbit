@@ -1,0 +1,90 @@
+# How it works
+
+The short version is in the [README](../README.md#how-it-works).
+
+## What each person does
+
+| Who | What they do |
+|---|---|
+| **Payer** | Answers three questions, one at a time: who receives, who approves and how much. The app suggests the dates and the subjects. One button creates the wallet, if there is none yet, and moves all the money into the contract. Postpaid then sends each person their link by email. The next time, choosing the same people is a tap. |
+| **Receiver** | Opens the link, creates a wallet with a fingerprint or brings one, and confirms it with an email of their own that names it, already written. The money arrives alone after each approval. No extension or fees needed. In the next escrow the same wallet is chosen by itself. |
+| **Approver** | Opens their link, taps *Approve* and sends the email that appears, or writes it on their own. Mail servers already sign what they send (DKIM), so there is nothing to install. It can be the payer, who then approves from their own page. |
+| **Mailbox** | Gets both emails at `pay@postpaid.suchima.com`, proves each one and sends the proof. It cannot take the money or send it anywhere else. |
+| **Contract** | Holds the money, checks each proof and pays that milestone. Only an email sent after the deposit and before its last day counts. What nobody collects in time can be refunded to the payer. |
+
+## From the deposit to the payment
+
+1. The payer's browser reads from DNS the keys that sign for the approver's mail service. If it does not know where that service publishes them, it takes the key from a past email of the approver.
+2. `deposit` stores the escrow and takes the money. Its id is the hash of its content.
+3. The receiver sends the mailbox an email with the subject `Send my Postpaid money to <wallet>`. `set_wallet` checks its proof and stores that wallet. A newer email changes it. If the payer wrote a Stellar address, this step does not exist.
+4. The approver sends the mailbox their email, with a copy to the receiver. The mailbox finds the milestone, asks the contract whether it can still release it and makes a Groth16 proof: *the holder of this key signed an email from this address with this subject on this date, and this wallet presents it*.
+5. `release` checks that the email was sent after the deposit and before the last day of the milestone, takes the approver, the subject and the wallet from its own storage, checks the proof with Stellar's native BN254 pairing, marks the email as used and pays. The other milestones keep waiting.
+
+## The mailbox
+
+`web/mailbox` is a mail server and a small web server with one job queue. It answers each email before it accepts it: if the signature, the sender, the subject or the date is wrong, the mail service of the sender returns the message with the reason. An approval that arrives before the receiver has a wallet waits for it. Proofs are made one at a time by [rapidsnark](https://github.com/iden3/rapidsnark), in ten to thirty seconds with two processors and less than 1 GB of memory.
+
+It proves an example before it opens, so a server that cannot make proofs never takes an email.
+
+**What it can do.** The proof is tied to the wallet that the receiver chose, and the contract checks it. A dishonest mailbox could read the headers of the emails or ignore them, but not take the money, send it to another wallet or approve anything. That holds while nobody forges proofs, which the person who made the [proving key](limits.md) could do.
+
+**What it keeps.** The link of each escrow, until nothing is left to pay, and the headers of an email, until it is used. It never stores the message or the attachments. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
+
+**It can write to people too.** With an account in a mail service, it sends each person their link after the deposit, and the payer sends nothing. It only writes to the addresses in the escrow, once, with a limit per day, and not to a payer who also approves. The one at `postpaid.suchima.com` writes from `postpaid@codanda.com`. In a mailbox without that account, or past the limit, the payer sends an email that the app wrote.
+
+**It is optional.** The page of the receiver also takes the email as a file. If the mailbox does not answer, that browser makes the proof, with the [prover files](development.md#prover-files). Anyone can run another mailbox: see [Run your own mailbox](development.md#run-your-own-mailbox).
+
+## The wallet that opens with a fingerprint
+
+It is a smart account: a contract on Stellar that obeys a [passkey](https://developers.stellar.org/docs/build/guides/contract-accounts/smart-wallets). The device keeps the key and signs with the fingerprint, the face or the PIN, and the contract checks that signature (secp256r1). The app uses Stellar's [Smart Account Kit](https://github.com/stellar/smart-account-kit) and the contracts that its authors deployed on testnet. The *My wallet* page shows its balance and sends USDC or XLM to any Stellar address.
+
+The kit has a public index to find a wallet from another device, but it does not have yet the transaction that created each wallet. `web/src/passkey.ts` finds it in the history of Stellar, and the kit checks it before it opens the wallet. The escrow contract did not change: for it, this wallet is one more address.
+
+## Signing in is optional
+
+Whoever opens a wallet with a fingerprint is also signed in: on another device, *Sign in* brings their wallet, their escrows and the people in them. Nobody has to, and whoever only approves never sees it.
+
+There is no password and no user name. While the passkey signs, it also gives a secret that only it can compute ([PRF](https://www.w3.org/TR/webauthn-3/#prf-extension)). The browser derives a key from it, encrypts the list and leaves it in the mailbox, which stores bytes that it cannot read under a name that says nothing. On a device whose passkeys have no PRF, everything stays in that browser and the page says so.
+
+## USDC and XLM
+
+The contract takes any Stellar token. The app offers USDC and XLM, and shows any other token as unknown. A classic Stellar account has to accept USDC before it can receive it, so the app checks that before the deposit and before a wallet is chosen, and the mailbox holds an approval until the money can arrive. The wallets with a fingerprint need nothing. Test USDC is the one that [Circle issues on testnet](https://developers.circle.com/stablecoins/usdc-contract-addresses); the app buys it with test XLM on Stellar's own exchange.
+
+## Approve a Trustless Work escrow by email
+
+[Trustless Work](https://www.trustlesswork.com) already runs escrows with milestones on Stellar, but whoever approves there needs a wallet. A second contract, [`approver`](../contracts/approver/src/lib.rs), lets them do it with an email, while Trustless Work keeps the money and its own rules.
+
+1. The payer creates the escrow in Trustless Work and names the address of `approver` as its *approver* and its *release signer*.
+2. The admin of that escrow says who approves, once, with `set_approver`. Only a fingerprint of the email address is stored.
+3. That person sends an email with the subject `Approve milestone 1 of <escrow>`. The mailbox proves it, and `approve` checks the proof and calls `approve_and_release_milestones` in the escrow, which pays the receiver.
+
+**Try it:** open [With Trustless Work](https://postpaid-stellar.vercel.app/#/trustless) and press *Try it with an example*. It creates a real escrow with their public factory on testnet, deposits 100 USDC and opens the page of whoever approves. The people are simulated; the escrow, the money and the proof are not.
+
+`approver` has no admin, never holds money and uses the same circuit and key as the main contract. Both share the check of an email in [`contracts/signed-email`](../contracts/signed-email/src/lib.rs), which any other Soroban contract can use too.
+
+**Its limits.** It works with multi-release escrows of Trustless Work V2, which is in beta, and only with the version that their testnet factory creates today; the app rejects the others. On mainnet that function takes other arguments, so `approver` would need a change. It was tested against their contracts on testnet, not with their app or their API. The subject of these emails is public, because it only names the escrow and the milestone. Trustless Work keeps 0.3% of each payment.
+
+## What is public and what is private
+
+| Public on Stellar | Only in the link |
+|---|---|
+| Amounts, dates and token | Name of the job |
+| Wallets of the payer and the receiver | Email addresses of the approver and the receiver |
+| Fingerprints of the people and the subjects | Exact subjects |
+| Date and time zone of each email that was used | The secret code of the escrow |
+
+A fingerprint is a Poseidon hash of the data and a random 31-byte code. Without the code, nobody can try addresses until one matches, or notice that two escrows have the same approver. The circuit computes the same fingerprints from the signed email, so the contract compares them without learning what they hide.
+
+The code and the readable data travel in the link after the `#`, which browsers do not send to the server of the page. The app does give them to the mailbox, which needs them to make the proofs. The page checks them against the fingerprints in the contract: a link with other subjects does not open, and one that names other people shows a warning. The browser asks Google's or Cloudflare's public DNS for the keys of a mail domain, never for an address. The recipients, the message and the attachments never leave the mailbox, or the receiver's computer when it makes the proof.
+
+| Function | Who can call it |
+|---|---|
+| `deposit(escrow)` | Anyone, as the payer of their own money. An escrow has 1 to 20 milestones |
+| `set_wallet(id, wallet, email)` | Anyone; the email itself names the wallet, and only the receiver can sign it |
+| `release(id, milestone, email)` | Anyone; it only pays the receiver of the escrow |
+| `refund(id, milestone)` | Anyone, once the time to collect that milestone ends; it only pays the payer |
+| `get(id)` | Anyone |
+
+There is no admin: nobody can change an escrow or move its money elsewhere. One circuit and one contract serve any approver and subject.
+
+An address is enough with Gmail, Outlook, Yahoo, iCloud, Proton, Fastmail and many company domains on Google or Microsoft. The receiver can also be a Stellar address or a Stellar name ([SEP-2](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0002.md)) such as `ana*lobstr.co`, where the server of that domain says whose wallet it is.

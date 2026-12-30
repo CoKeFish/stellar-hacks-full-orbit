@@ -21,7 +21,7 @@ async function find(): Promise<Manifest & { base: string }> {
   }
   // This is the second way: someone who has a mailbox only needs to know that it is down.
   throw new Error(MAILBOX ? 'Postpaid does not answer now. Nothing was spent: try again in a few minutes.'
-    : 'The proving files are not on this server. See "Prover files" in the README.')
+    : 'The proving files are not on this server. See "Prover files" in docs/development.md.')
 }
 
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')

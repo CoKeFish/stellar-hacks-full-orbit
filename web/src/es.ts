@@ -155,7 +155,7 @@ export const es = {
   'Stellar Testnet did not answer. Nothing was spent: try again.': 'Stellar Testnet no respondió. No se gastó nada: vuelve a intentar.',
   'Stellar Testnet did not answer. Try again.': 'Stellar Testnet no respondió. Vuelve a intentar.',
   '{amount} went back to {payer}.': '{amount} volvieron a {payer}.',
-  'The proving files are not on this server. See "Prover files" in the README.': 'Los archivos de la prueba no están en este servidor. Mira "Prover files" en el README.',
+  'The proving files are not on this server. See "Prover files" in docs/development.md.': 'Los archivos de la prueba no están en este servidor. Mira "Prover files" en docs/development.md.',
   'The download was interrupted. Check your connection and try again: it continues where it stopped.': 'La descarga se interrumpió. Revisa tu conexión y vuelve a intentar: sigue donde quedó.',
   'This device could not make the proof. Try on a computer with more free memory.': 'Este equipo no pudo crear la prueba. Intenta en un computador con más memoria libre.',
 
