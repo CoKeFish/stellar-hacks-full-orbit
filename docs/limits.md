@@ -28,4 +28,3 @@
 - **Varial has no automated tests.** They pay with the fingerprint wallet and with the test wallet of the demo. By hand, a person deposited 5 XLM with the extension in Brave, and [an email released them](https://stellar.expert/explorer/testnet/tx/024a77b50f11411884684a192744d2ac0ddf426b96a005753e31af977490da3c). Paying in USDC with it was not tried.
 - **Single-contributor trusted setup.** Whoever ran it could forge proofs. Not for real funds.
 - **Limits:** RSA-2048 keys, "relaxed" DKIM headers up to 1,015 bytes, sender addresses up to 93 and subjects up to 124.
-- **Selling insurance needs a license.** This is a technical demo.

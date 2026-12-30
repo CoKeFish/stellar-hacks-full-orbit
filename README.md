@@ -21,13 +21,13 @@ Whoever hires several people spends the week in threads: who finished, who has t
 
 **Who it is for:** anyone who pays several people for work that somebody else confirms: an agency with freelancers, a shop with suppliers, a publisher with translators.
 
-**Where it could start:** platforms that already use Trustless Work, which [reports](https://partners.circle.com/partner/trustless-work) more than 1,200 escrows on Stellar mainnet. Whoever approves there needs a wallet, and with Postpaid an email is enough. No platform uses it yet.
+**Where it could start:** platforms that already use Trustless Work, which [reports](https://partners.circle.com/partner/trustless-work) more than 1,200 escrows on Stellar mainnet. Whoever approves there needs a wallet, and with Postpaid an email is enough. It works on testnet today: their mainnet version needs a change in our contract. No platform uses it yet.
 
 **No email ends up on the blockchain.** The addresses, the subjects of the approvals and the messages never reach Stellar, only fingerprints and a zero-knowledge proof. In Trustless Work the subject is public, and has no personal data.
 
 | On Stellar | What releases the money | Who can approve |
 |---|---|---|
-| **Postpaid** | An email that the person sends | Any address, with any subject, chosen by the payer |
+| **Postpaid** | An email that the person sends | Whoever the payer chooses, with any subject. Some mail services [need a past email](#what-is-not-done) |
 | [Trustless Work](https://github.com/Trustless-Work) | A signature with a wallet | Whoever has a wallet. Postpaid adds the email |
 | [Veya](https://github.com/kaleababayneh/veya), [No Fake Alert](https://github.com/Gbangbolaoluwagbemiga/no-fake-alert) | The email of a bank about a transfer | The banks that they support |
 | [Zarf](https://developers.stellar.org/meetings/2026/07/02) | Signing in with Google, which proves that an email address is yours | Nobody: whoever has the address claims the tokens |
@@ -37,7 +37,7 @@ Whoever hires several people spends the week in threads: who finished, who has t
 
 ## How it works
 
-1. **The payer** answers three questions: who receives, who approves and how much. One signature moves the money into the contract, for one or several milestones. Postpaid sends each person their link.
+1. **The payer** answers three questions: who receives, who approves and how much. One signature moves the money into the contract, for one or several milestones. Postpaid sends each person their link, up to 80 emails a day in all.
 2. **The receiver** opens theirs, creates a wallet with a fingerprint or brings one, and confirms it with an email that is already written.
 3. **The approver** opens theirs, taps *Approve* and sends the email that appears.
 4. **The mailbox** gets both emails. Mail servers already sign what they send (DKIM), and it turns that signature into a Groth16 proof: *the holder of this key signed an email from this address, with this subject, on this date*.
@@ -50,13 +50,13 @@ There is no admin, and nobody can change an escrow. The mailbox cannot send the 
 **It also works:**
 
 - **Inside Trustless Work.** A second contract lets an email approve the milestones of their escrows. [Try it](https://postpaid-stellar.vercel.app/#/trustless).
-- **Inside Gmail.** A panel next to your emails to deposit, see what was delivered, remind someone and approve. It is a prototype that you [install as your own copy](gmail/README.md).
+- **Inside Gmail.** A panel next to your emails to deposit, see what was delivered, remind someone and approve. It is a prototype that you [install as your own copy](gmail/README.md). A real Gmail account approved from it; the deliveries and the reminders were only tried in a simulated one.
 
 More in [How it works](docs/how-it-works.md): the mailbox, the wallet, what is public and what is private, and the functions of the contract.
 
 ## How to run
 
-You need Node.js 22.12 or newer and npm.
+You need Node.js 22.12 or newer and npm. Only the tests of the contracts need Docker.
 
 ```sh
 cd web && npm ci && npm run dev
@@ -68,16 +68,17 @@ Open the local URL that Vite prints, with `localhost` and not `127.0.0.1`, where
 
 1. The deposit is already filled in: *Continue*, *Continue*, **Deposit 100 USDC**.
 2. **See it as the receiver**, then *Simulate the email of Ana* in the bar at the top.
-3. In the bar, open the page of **The approver** and press **Approve 100 USDC**. In about half a minute, the page shows the transaction.
+3. *Optional:* deliver the job. Press *Write the email*, say what you did and send it.
+4. In the bar, open the page of **The approver** and press **Approve 100 USDC**. In about a minute, the page shows the transaction.
 
 **With real people.** Press **Deposit in escrow** and write their email addresses.
 
 **Tests.** GitHub runs the first two on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml).
 
 ```sh
-cd web && npx playwright install chromium && npm test                 # the screens
+(cd web && npx playwright install chromium && npm test)               # the screens
 docker compose run --rm tools bash -c 'cd contracts && cargo test'    # the contracts, with real proofs
-cd web && npm run prover && LIVE_TESTNET=1 npm test                   # whole payments on testnet; downloads 244 MB once
+(cd web && npm run prover && LIVE_TESTNET=1 npm test)                 # whole payments on testnet; downloads 244 MB once
 ```
 
 To run your own mailbox, create your own proving key or deploy the contracts, see [Development](docs/development.md).
@@ -117,7 +118,7 @@ The author made these tests with their own accounts, so no outside user has trie
 - **The approver has to write to the mailbox.** A notice that a company sends on its own does not arrive there: the receiver has to download it and drop it on the page.
 - **There is one mailbox, and its operator can see who approves what.** It proves one email at a time, about half a minute each, so many at once wait in line. Anyone can run another.
 - **Only Gmail and Microsoft 365 were tested with real accounts.** The fingerprint wallet was not tried on real phones.
-- **The keys of mail services are a list updated by hand**, because DNS does not list them.
+- **The keys of mail services are a list updated by hand**, because DNS does not list them. For a service that is not in it, the payer needs a past email of the approver.
 
 The rest, with the details, is in [What is not done](docs/limits.md).
 
