@@ -33,8 +33,8 @@ export const es = {
   'The approver': 'Quien aprueba',
   Amount: 'Monto',
   Approver: 'Aprueba',
-  'Postpaid · Approve payments by email': 'Postpaid · Aprueba pagos por correo',
-  'Approve payments': 'Aprueba pagos',
+  'Postpaid · Follow up and pay by email': 'Postpaid · Haz seguimiento y paga por correo',
+  'Follow up and pay': 'Haz seguimiento y paga',
   'by email': 'por correo',
   'Get paid': 'Recibir mi pago',
   'Approved: milestone 2': 'Aprobado: hito 2',
@@ -283,7 +283,17 @@ export const es = {
   'Postpaid runs on Stellar Testnet. Its money has no value, and the contract has not been audited.': 'Postpaid funciona en Stellar Testnet. Su dinero no tiene valor y el contrato no está auditado.',
 
   // Home and help
-  'The money waits in escrow. An email releases it.': 'El dinero espera en garantía. Un correo lo libera.',
+  'One person or many. The money waits in escrow, and an email releases it.': 'A una persona o a muchas. El dinero espera en garantía y un correo lo libera.',
+  'Everyone on one page': 'Todos en una página',
+  'Paste a list and sign once. Then you see who has to act, until when and what was paid.': 'Pega una lista y firma una vez. Después ves a quién le toca actuar, hasta cuándo y qué se pagó.',
+  'See an example': 'Ver un ejemplo',
+  'Photos of the shop, 30 USDC': 'Fotos del local, 30 USDC',
+  'Menu translation, 45 USDC': 'Traducción del menú, 45 USDC',
+  'Logo design, 60 USDC': 'Diseño del logo, 60 USDC',
+  'Has to choose a wallet': 'Tiene que elegir su billetera',
+  'Waits for Dana’s approval': 'Falta que Dana apruebe',
+  'With a fingerprint': 'Con huella',
+  'It opens the wallet, and there is nothing to install.': 'Abre la billetera y no hay que instalar nada.',
   'Try the demo': 'Probar la demo',
   'Did you get a link?': '¿Te enviaron un enlace?',
   'Open it': 'Ábrelo',
@@ -392,8 +402,6 @@ export const es = {
 
   // Several people: the form and the follow-up
   'Pay several people': 'Pagar a varias personas',
-  'For several people': 'Para varias personas',
-  'Paste a list and sign once. Then follow up on everyone from one page.': 'Pega una lista y firma una sola vez. Después haz el seguimiento de todas en una página.',
   'You sign once, and each person has a deposit of their own.': 'Firmas una sola vez, y cada persona tiene su propio depósito.',
   'One per line: name, email, amount, job': 'Una por línea: nombre, correo, monto, trabajo',
   'You can paste it from a spreadsheet. The job is optional.': 'Puedes pegarla de una hoja de cálculo. El trabajo es opcional.',

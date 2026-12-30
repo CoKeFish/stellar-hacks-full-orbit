@@ -1,20 +1,24 @@
 # Postpaid
 
-*Escrow on Stellar, released by an email.*
+*Follow up on work and pay for it by email, on Stellar.*
 
 **[Try the demo](https://postpaid-stellar.vercel.app)** · **[Watch the video (2 min)](https://youtu.be/3irkOzoMRVQ)** · [DoraHacks](https://dorahacks.io/build/57607)
 
-A payer locks USDC or XLM in a Stellar contract and chooses the email that releases it: who sends it and its exact subject, such as “Approved: milestone 2”. When that person sends that email, the receiver gets paid, usually in less than a minute. **Whoever approves needs no wallet, no account and no app.**
+Whoever hires several people spends the week in threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
 
-[![The home of Postpaid: Dana approves a payment by email](docs/images/home.jpg)](https://postpaid-stellar.vercel.app)
+1. **Pay one person or many.** Paste a list and sign once. The money, in USDC or XLM, waits in a Stellar contract.
+2. **Follow up on one page.** For each person: what was agreed, who has to act now, until when and what was paid, with its transaction. Reminders go in the same thread.
+3. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: milestone 2”, and the receiver gets paid, usually in less than a minute. **They need no wallet, no account and no app.**
+
+[![The home of Postpaid: follow up and pay by email](docs/images/home.jpg)](https://postpaid-stellar.vercel.app)
 
 **Check it in three minutes:**
 
-1. [Try the demo](https://postpaid-stellar.vercel.app): a whole payment on testnet, with nothing to install.
+1. Try [a whole payment](https://postpaid-stellar.vercel.app/#/demo), or [four people and their follow-up](https://postpaid-stellar.vercel.app/#/demo/several), on testnet and with nothing to install. The people are simulated.
 2. See payments approved from [Gmail](https://stellar.expert/explorer/testnet/tx/bfdbaddb135dd0cb000829ec172f47768a972e443c9262e546859b218f7f3fd0) and [Microsoft 365](https://stellar.expert/explorer/testnet/tx/d60bfe80ca490bc5c163c06fd3625820baa8d9ecfb56ba303b31d2a72abc1dd8) accounts, by the author.
 3. The [deployed contract](https://stellar.expert/explorer/testnet/contract/CCFRRAVSAXMWF3VAGLKENL4M67E7MVY764EXE3FPCL35HEBPGYAVMGYY) is this code: [build it](#check-it-on-testnet) and compare the hash.
 
-**Who it is for:** anyone who pays when a third person says that the job is done, and that person will not get a wallet for it: a client who approves a milestone, a shop that confirms a delivery, an editor who accepts a translation.
+**Who it is for:** anyone who pays several people for work that somebody else confirms: an agency with freelancers, a shop with suppliers, a publisher with translators.
 
 **Where it could start:** platforms that already use Trustless Work, which [reports](https://partners.circle.com/partner/trustless-work) more than 1,200 escrows on Stellar mainnet. Whoever approves there needs a wallet, and with Postpaid an email is enough. No platform uses it yet.
 
@@ -37,11 +41,12 @@ A payer locks USDC or XLM in a Stellar contract and chooses the email that relea
 4. **The mailbox** gets both emails. Mail servers already sign what they send (DKIM), and it turns that signature into a Groth16 proof: *the holder of this key signed an email from this address, with this subject, on this date*.
 5. **The contract** checks the proof with Stellar's native BN254 pairing and pays. What nobody collects in time goes back to the payer.
 
+**With several people,** a small contract opens one escrow for each in the same transaction, up to 30. Each one ends on its own, and whoever approves gets a single notice with the whole list.
+
 There is no admin: nobody can change an escrow or move its money elsewhere. The mailbox cannot either, because each proof is tied to the wallet that the receiver chose. If the mailbox is down, the browser of the receiver makes the proof.
 
 **It also works:**
 
-- **For several people.** Paste a list, sign once and follow up on everyone from one page: what was agreed, who has to act now and until when, and what already happened, with its transactions. Whoever approves gets one email with the whole list. [Try it](https://postpaid-stellar.vercel.app/#/demo/several).
 - **Inside Trustless Work.** A second contract lets an email approve the milestones of their escrows. [Try it](https://postpaid-stellar.vercel.app/#/trustless).
 - **Inside Gmail.** A panel next to your emails to deposit, ask for a deposit and approve. It is a prototype that you [install as your own copy](gmail/README.md).
 

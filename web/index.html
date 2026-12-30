@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#9fd2fb">
-    <meta name="description" content="Escrow on Stellar that an email releases. Whoever approves needs no wallet, and no email ends up on the blockchain.">
+    <meta name="description" content="Follow up on work and pay for it by email, on Stellar. The money waits in escrow, and whoever approves needs no wallet.">
     <link rel="icon" href="./src/assets/mark.svg">
     <link rel="stylesheet" href="./src/style.css">
-    <title>Postpaid · Approve payments by email</title>
+    <title>Postpaid · Follow up and pay by email</title>
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
@@ -65,8 +65,8 @@
       <div id="home" hidden>
         <section class="hero">
           <div>
-            <h1 tabindex="-1">Approve payments <em>by email</em></h1>
-            <p class="lead">The money waits in escrow. An email releases it.</p>
+            <h1 tabindex="-1">Follow up and pay <em>by email</em></h1>
+            <p class="lead">One person or many. The money waits in escrow, and an email releases it.</p>
             <div class="buttons">
               <a class="primary" href="#/new">Deposit in escrow</a>
               <a class="secondary" id="try" href="#/demo">Try the demo</a>
@@ -173,6 +173,23 @@
         </section>
         <section class="band">
           <div>
+            <h2>Everyone on one page</h2>
+            <p class="lead">Paste a list and sign once. Then you see who has to act, until when and what was paid.</p>
+            <div class="buttons">
+              <a class="primary" href="#/several">Pay several people</a>
+              <a class="secondary" href="#/demo/several">See an example</a>
+            </div>
+          </div>
+          <div class="paper">
+            <ul class="inbox">
+              <li><p><strong translate="no">Carla Mena</strong><span>Photos of the shop, 30 USDC</span></p><b data-state="late">Has to choose a wallet</b></li>
+              <li><p><strong translate="no">Bruno Díaz</strong><span>Menu translation, 45 USDC</span></p><b data-state="open">Waits for Dana’s approval</b></li>
+              <li><p><strong translate="no">Ana Ruiz</strong><span>Logo design, 60 USDC</span></p><b>Paid</b></li>
+            </ul>
+          </div>
+        </section>
+        <section class="band">
+          <div>
             <h2>Whoever has an email can approve</h2>
             <p class="lead">These are examples. The payer chooses who and what.</p>
           </div>
@@ -189,7 +206,7 @@
             <div><dt>By milestones</dt><dd>One deposit. Each part is released with its own email.</dd></div>
             <div><dt>Private emails</dt><dd>No address and no subject ends up on the blockchain.</dd></div>
             <div><dt>With a refund</dt><dd>If nobody approves in time, the payer can ask for a refund.</dd></div>
-            <div><dt>For several people</dt><dd>Paste a list and sign once. Then follow up on everyone from one page. <a href="#/several">Pay several people</a></dd></div>
+            <div><dt>With a fingerprint</dt><dd>It opens the wallet, and there is nothing to install.</dd></div>
             <div><dt>Inside Gmail</dt><dd>Deposit, ask for a deposit and approve next to your emails. <a href="#/gmail">See how</a></dd></div>
             <div><dt>With Trustless Work</dt><dd>Its escrows can also be approved by email. <a href="#/trustless">See how</a></dd></div>
           </dl>

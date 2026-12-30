@@ -94,7 +94,7 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
   await page.route(/soroban-testnet|\/groups|\/escrows\/|\/health$/, route => route.abort())
   await page.route(/dns\.google|cloudflare-dns/, route => route.fulfill({ json: { Status: 3 } }))
   await page.goto('/')
-  await page.locator('.terms').getByRole('link', { name: 'Pay several people' }).click()
+  await page.locator('.band').getByRole('link', { name: 'Pay several people' }).click()
   await expect(page.locator('#title')).toHaveText('Pay several people')
   const list = page.locator('#people')
   const next = page.locator('#deposit')

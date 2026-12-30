@@ -113,7 +113,7 @@ async function route(event?: Event) {
     for (const sheet of document.querySelectorAll<HTMLElement>('.sheet')) sheet.hidden = sheet.id !== section
     title.textContent = name
     get('#intro').textContent = intro
-    document.title = home ? t('Postpaid · Approve payments by email') : `${name} · Postpaid`
+    document.title = home ? t('Postpaid · Follow up and pay by email') : `${name} · Postpaid`
   }
   get('#loading').hidden = false
   try {

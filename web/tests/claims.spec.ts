@@ -59,7 +59,7 @@ const eml = (raw: string) => ({ name: 'mail.eml', mimeType: 'message/rfc822', bu
 
 test('the landing explains a general product and calls its examples examples', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('#home h1')).toHaveText('Approve payments by email')
+  await expect(page.locator('#home h1')).toHaveText('Follow up and pay by email')
   await expect(page.locator('.hero').getByRole('link', { name: 'Deposit in escrow' })).toBeInViewport({ ratio: 1 })
   for (const section of await page.locator('#home > section').all()) {
     const text = await section.innerText()
@@ -563,9 +563,9 @@ test('the language changes in place and stays', async ({ page }) => {
   await page.reload()
   await expect(page.locator('#title')).toHaveText('Depositar en garantía')
   await page.goto('/#/')
-  await expect(page.locator('#home h1')).toHaveText('Aprueba pagos por correo')
+  await expect(page.locator('#home h1')).toHaveText('Haz seguimiento y paga por correo')
   await page.locator('#language').click()
-  await expect(page.locator('#home h1')).toHaveText('Approve payments by email')
+  await expect(page.locator('#home h1')).toHaveText('Follow up and pay by email')
 })
 
 test('every text has a translation with the same values', async ({ page }) => {
