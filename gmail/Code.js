@@ -4,6 +4,7 @@
 // - Whoever pays opens a deposit for the person who wrote the open email.
 // - Whoever receives puts a request for a deposit in the email they are writing.
 // - Whoever approves sees the money and gets the approval email already written.
+// - Next to an email from someone, their payments and how each one is going.
 // It has no keys and moves no money. The approval is a normal email that the
 // person sends, and the contract checks its signature as always.
 
@@ -30,15 +31,20 @@ const myAddress = () => Session.getEffectiveUser().getEmail().toLowerCase()
 /** The panel, when no email is open. */
 function onHome() {
   const known = deposits()
-  const states = lookUp(known)
   const list = section(say('Your deposits', 'Tus depósitos'))
-  known.forEach((deposit, i) => list.addWidget(row(deposit.title, states[i] ? headline(states[i]) : say('Stellar did not answer', 'Stellar no respondió'))
-    .setOnClickAction(action('onDeposit', { deposit: JSON.stringify(deposit) }))))
+  rowsFor(known).forEach(widget => list.addWidget(widget))
   list.addWidget(known.length ? refresh() : text(say('The ones that you open from an email will be here.', 'Aquí quedan los que abras desde un correo.')))
+  // Whoever pays gets no email from Postpaid, so they bring the link of their page once.
+  const add = section().addWidget(CardService.newTextInput().setFieldName('link').setTitle(say('Link of your deposit or follow-up', 'Enlace de tu depósito o seguimiento')))
+    .addWidget(button(say('Keep it here', 'Tenerlo aquí'), true).setOnClickAction(action('onAdd')))
   return card('Postpaid', say('Escrow released by email', 'Depósitos en garantía que se liberan con un correo'))
     .addSection(section().addWidget(text(say('Open an email to deposit for the person who wrote it, or to approve a payment.', 'Abre un correo para depositar para quien lo escribió, o para aprobar un pago.')))
       .addWidget(link(say('New deposit', 'Nuevo depósito'), `${APP}/#/new`)))
-    .addSection(list).build()
+    .addSection(list).addSection(add).build()
+}
+function onAdd(event) {
+  const found = linkIn(event.formInput?.link ?? '')
+  return show(found ? about(found, event) : card('Postpaid').addSection(section().addWidget(text(say('That is not a whole link of Postpaid. Copy it from the address bar of its page.', 'Ese no es un enlace completo de Postpaid. Cópialo de la barra de direcciones de su página.')))).build())
 }
 
 /** The panel, next to an open email. Gmail may only allow reading it after a click. */
@@ -55,10 +61,10 @@ function onRead(event) { return show(aboutMessage(event)) }
 /** Gmail keeps a panel as it was, so the person asks for the news. */
 function onRefresh(event) {
   const { deposit } = event.parameters ?? {}
-  const news = deposit ? aboutDeposit(JSON.parse(deposit), event) : onHome()
+  const news = deposit ? about(JSON.parse(deposit), event) : onHome()
   return CardService.newActionResponseBuilder().setNavigation(CardService.newNavigation().updateCard(news)).build()
 }
-function onDeposit(event) { return show(aboutDeposit(JSON.parse(event.parameters.deposit), event)) }
+function onDeposit(event) { return show(about(JSON.parse(event.parameters.deposit), event)) }
 
 /** The button in the window where an email is written. */
 function onCompose() {
@@ -93,26 +99,39 @@ function openMessage({ gmail }) {
 }
 const addressIn = header => (/<([^>]+)>/.exec(header)?.[1] ?? header.split(',')[0]).trim().toLowerCase()
 
-/** The link of an escrow in a text: its id, and the private part that only its people have. */
+/** The link of an escrow in a text, or of a list of them: its id, and the private part that only its people have. */
 function linkIn(content) {
   const [, view, id, packed] = /postpaid-stellar\.vercel\.app\/#\/(escrow|approve|deposit)\/([0-9a-f]{64})\/([\w-]+)/.exec(content) ?? []
-  return id && { view, id, packed }
+  if (id) return { view, id, packed }
+  const [, page, group, list] = /postpaid-stellar\.vercel\.app\/#\/(follow-up|approvals)\/([0-9a-f]{16})\/([\w-]+\.[\w-]+)/.exec(content) ?? []
+  return group && unpackList(list)?.people[0]?.id.startsWith(group) ? (rememberList(page, group, list), { view: page, group }) : undefined
 }
+/** One escrow, or a list when nobody in it is chosen. */
+const about = (deposit, event) => deposit.group && deposit.index === undefined ? aboutList(deposit) : aboutDeposit(deposit, event)
 
 function aboutMessage(event) {
   const message = openMessage(event)
   const found = linkIn(message.getBody()) ?? linkIn(message.getPlainBody())
-  if (found) return aboutDeposit(found, event)
+  if (found) return about(found, event)
   const from = addressIn(message.getFrom())
   return aboutPerson(from === myAddress() ? addressIn(message.getTo()) : from)
 }
 
-/** For an email that is not about an escrow yet. */
+/** For an email that has no link: what this person is waiting for, and a way to start something new. */
 function aboutPerson(person) {
+  const theirs = deposits().flatMap(known => {
+    const { details, list } = read(known)
+    if (list && list.approver !== person) return list.people.flatMap(({ receiver }, index) => receiver === person ? [{ ...known, index }] : [])
+    return list || [details?.receiver, details?.approver].includes(person) ? [known] : []
+  })
+  const payments = section(say('Their payments', 'Sus pagos'))
+  rowsFor(theirs).forEach(widget => payments.addWidget(widget))
   const pay = section(say('You pay', 'Tú pagas'))
     .addWidget(text(say(`Deposit now. ${person} gets the money when the approval email is sent.`, `Deposita ahora. ${person} recibe el dinero cuando se envíe el correo que aprueba.`)))
     .addWidget(link(say('Deposit for this person', 'Depositar para esta persona'), requestLink({ receiver: person })))
-  return requestFields(card(person, say('Money in escrow, released by an email', 'Dinero en garantía, que se libera con un correo')).addSection(pay),
+  const start = card(person, say('Money in escrow, released by an email', 'Dinero en garantía, que se libera con un correo'))
+  if (theirs.length) start.addSection(payments)
+  return requestFields(start.addSection(pay),
     button(say('Write the request', 'Escribir el pedido')).setComposeAction(action('onAnswer'), CardService.ComposedEmailType.REPLY_AS_DRAFT), say('You get paid', 'A ti te pagan')).build()
 }
 
@@ -140,19 +159,60 @@ function requestHtml({ formInput = {} }) {
 
 // ---- One escrow -----------------------------------------------------------
 
-function aboutDeposit({ view, id, packed }, { gmail }) {
-  const details = unpack(packed)
-  const [state] = details ? lookUp([{ id, packed }]) : []
+/** What a link says. The one of a list is long, so it is kept apart and people go by their number. */
+function read(deposit) {
+  const { view, id, packed, group, index } = deposit
+  if (!group) return { ...deposit, details: unpack(packed), question: `/escrows/${id}`, path: `${view}/${id}/${packed}` }
+  const link = listLink(group)
+  const list = unpackList(link)
+  return { ...deposit, list, details: list?.people[index], id: list?.people[index]?.id, packed: link, question: '/groups', path: `${view}/${group}/${link}` }
+}
+const problemWith = state => state?.genuine === false
+  ? say('This link is not about that escrow. Do not approve anything from here.', 'Este enlace no es de ese depósito. No apruebes nada desde aquí.')
+  : !state?.genuine ? say('Postpaid could not be reached. Try again in a moment.', 'Postpaid no respondió. Prueba otra vez en un momento.') : ''
+const open = path => link(say('Open in Postpaid', 'Abrir en Postpaid'), `${APP}/#/${path}`, true)
+
+/** Some escrows in one line each. A list only says how many people it has. */
+function rowsFor(known) {
+  const found = known.map(read)
+  const states = lookUp(found.filter(({ details }) => details))
+  return found.map(({ view, id, packed, group, index, list, details, title }) => {
+    const state = details && states.shift()
+    const above = details ? state?.genuine ? headline(state) : say('Stellar did not answer', 'Stellar no respondió') : list ? say(`${list.people.length} people`, `${list.people.length} personas`) : ''
+    return row(details?.name ?? title, above).setOnClickAction(action('onDeposit', { deposit: JSON.stringify(group ? { view, group, index } : { view, id, packed, title }) }))
+  })
+}
+
+const ORDER = ['expired', 'open', 'late', 'paid', 'refunded']
+/** Everyone in a list, first the ones who wait for something. */
+function aboutList({ view, group }) {
+  const { list, path } = read({ view, group })
+  if (!list) return card('Postpaid').addSection(section().addWidget(text(problemWith({ genuine: false })))).build()
+  const people = list.people.map((_, index) => read({ view, group, index }))
+  const states = lookUp(people)
+  const problem = problemWith(states.find(state => state?.genuine === false) ?? states.find(Boolean))
+  if (problem) return card(list.name).addSection(section().addWidget(text(problem)).addWidget(open(path))).build()
+  const nextOf = state => state ? ORDER.find(wanted => state.milestones.some(({ status }) => status === wanted)) : 'open'
+  const everyone = section()
+  if (list.approver === myAddress()) everyone.addWidget(text(say('You approve each one with its own email.', 'Tú apruebas cada uno con su propio correo.')))
+  people.map(({ index, details }) => ({ index, details, state: states[index] })).sort((a, b) => ORDER.indexOf(nextOf(a.state)) - ORDER.indexOf(nextOf(b.state)) || a.index - b.index)
+    .forEach(({ index, details, state }) => everyone.addWidget(row(details.person, state ? headline(state) : say('Stellar did not answer', 'Stellar no respondió'), details.name)
+      .setOnClickAction(action('onDeposit', { deposit: JSON.stringify({ view, group, index }) }))))
+  const paid = states.filter(state => state?.milestones.every(({ status }) => status === 'paid')).length
+  return card(list.name, say(`${paid} of ${people.length} people paid`, `${paid} de ${people.length} personas con su pago`)).addSection(everyone)
+    .addSection(section().addWidget(CardService.newButtonSet().addButton(open(path)).addButton(refresh({ deposit: JSON.stringify({ view, group }) })))).build()
+}
+
+function aboutDeposit(deposit, { gmail }) {
+  const { view, id, packed, group, index, details, question, path } = read(deposit)
+  const [state] = details ? lookUp([{ id, packed, index, question }]) : [{ genuine: false }]
   const me = myAddress()
-  const theirs = details && details.receiver === me && details.approver !== me ? 'escrow' : view
-  const page = link(say('Open in Postpaid', 'Abrir en Postpaid'), `${APP}/#/${theirs}/${id}/${packed}`, true)
-  const problem = !details || state?.genuine === false
-    ? say('This link is not about that escrow. Do not approve anything from here.', 'Este enlace no es de ese depósito. No apruebes nada desde aquí.')
-    : !state?.genuine ? say('Postpaid could not be reached. Try again in a moment.', 'Postpaid no respondió. Prueba otra vez en un momento.') : ''
+  const page = open(!group && details?.receiver === me && details.approver !== me ? `escrow/${id}/${packed}` : path)
+  const problem = problemWith(state)
   if (problem) return card('Postpaid').addSection(section().addWidget(text(problem)).addWidget(page)).build()
 
   const { name, subjects, approver, receiver } = details
-  remember({ view, id, packed, title: name })
+  if (!group) remember({ view, id, packed, title: name })
   const people = section()
     .addWidget(row(approver === me ? say('You', 'Tú') : approver, say('Approves', 'Aprueba')))
     .addWidget(row(!receiver ? say('A Stellar wallet', 'Una billetera de Stellar') : receiver === me ? say('You', 'Tú') : receiver, say('Receives', 'Recibe')))
@@ -166,16 +226,17 @@ function aboutDeposit({ view, id, packed }, { gmail }) {
     else if (status === 'open' && approver === me && /^[\x20-\x7e]+$/.test(subjects[i]) && !subjects[i].includes('=?')) {
       const label = say(`Approve ${money(amount, state.token)}`, `Aprobar ${money(amount, state.token)}`)
       // Gmail only lets the panel write next to an open email. Without one, the page of the approver does it.
-      parts.addWidget(!gmail?.accessToken ? link(label, `${APP}/#/approve/${id}/${packed}`)
+      parts.addWidget(!gmail?.accessToken ? link(label, `${APP}/#/${group ? path : `approve/${id}/${packed}`}`)
         : button(label).setComposeAction(action('onApprove', { name, subject: subjects[i], receiver: receiver ?? '' }), CardService.ComposedEmailType.STANDALONE_AS_DRAFT))
     }
   })
-  const open = state.milestones.some(({ status }) => status === 'open')
-  const next = open && approver === me ? say('The email opens already written. Send it without changing the subject.', 'El correo se abre ya escrito. Envíalo sin cambiar el asunto.')
-    : open && receiver === me && !state.wallet ? say('Choose where you want the money. It only takes your fingerprint.', 'Elige dónde quieres el dinero. Solo necesitas tu huella.')
-      : open && view === 'approve' ? say(`Only an email from ${approver} approves it.`, `Solo lo aprueba un correo de ${approver}.`) : ''
+  const isOpen = state.milestones.some(({ status }) => status === 'open')
+  const next = isOpen && approver === me ? say('The email opens already written. Send it without changing the subject.', 'El correo se abre ya escrito. Envíalo sin cambiar el asunto.')
+    : isOpen && receiver === me && !state.wallet ? say('Choose where you want the money. It only takes your fingerprint.', 'Elige dónde quieres el dinero. Solo necesitas tu huella.')
+      : isOpen && receiver && !state.wallet && /deposit|follow-up/.test(view) ? say(`${receiver} has to choose a wallet.`, `${receiver} tiene que elegir su billetera.`)
+        : isOpen && view !== 'escrow' ? say(`Only an email from ${approver} approves it.`, `Solo lo aprueba un correo de ${approver}.`) : ''
   if (next) parts.addWidget(text(next))
-  return card(name, headline(state)).addSection(parts).addSection(people).addSection(section().addWidget(CardService.newButtonSet().addButton(page).addButton(refresh({ deposit: JSON.stringify({ view, id, packed }) })))).build()
+  return card(name, headline(state)).addSection(parts).addSection(people).addSection(section().addWidget(CardService.newButtonSet().addButton(page).addButton(refresh({ deposit: JSON.stringify(group ? { view, group, index } : { view, id, packed }) })))).build()
 }
 
 const statusName = status => ({
@@ -192,12 +253,32 @@ const money = (amount, token) => `${(amount / 1e7).toLocaleString(say('en', 'es'
 /** A deadline is the end of a day where the payer lives, and Gmail does not say where. Half a day before, it is still that day in UTC. */
 const day = seconds => new Date((seconds - 43200) * 1000).toLocaleDateString(say('en', 'es'), { month: 'long', day: 'numeric', timeZone: 'UTC' })
 
+const bytesIn = packed => Utilities.base64DecodeWebSafe(packed + '='.repeat((4 - packed.length % 4) % 4))
+const valuesIn = packed => JSON.parse(Utilities.newBlob(bytesIn(packed)).getDataAsString('UTF-8'))
 /** The private part of a link: names, addresses and subjects. The same format as web/src/details.ts. */
 function unpack(packed) {
   try {
-    const bytes = Utilities.base64DecodeWebSafe(packed + '='.repeat((4 - packed.length % 4) % 4))
-    const [name, , subjects, [approver], receiver] = JSON.parse(Utilities.newBlob(bytes).getDataAsString('UTF-8'))
+    const [name, , subjects, [approver], receiver] = valuesIn(packed)
     return { name: String(name), subjects: subjects.map(String), approver: String(approver).toLowerCase(), receiver: receiver?.[0].toLowerCase() }
+  } catch (reason) {
+    return undefined
+  }
+}
+
+/** The private part of the link of a list. The same format as web/src/group.ts. */
+function unpackList(packed) {
+  try {
+    const [ids, rest] = packed.split('.')
+    const all = bytesIn(ids).map(byte => (byte & 255).toString(16).padStart(2, '0')).join('')
+    const [name, , reference, [approver], milestones, people] = valuesIn(rest)
+    if (!people.length || all.length !== people.length * 64) return undefined
+    return {
+      name: String(name), approver: String(approver).toLowerCase(),
+      people: people.map(([person, email, job], i) => ({
+        id: all.slice(i * 64, (i + 1) * 64), person: String(person), name: String(job || name), approver: String(approver).toLowerCase(), receiver: String(email).toLowerCase(),
+        subjects: milestones === 1 ? [`${reference}-${i + 1}`] : Array.from({ length: milestones }, (_, part) => `${reference}-${i + 1}-${part + 1}`),
+      })),
+    }
   } catch (reason) {
     return undefined
   }
@@ -206,19 +287,22 @@ function unpack(packed) {
 /** Asks for several escrows at once: Stellar says how they are, and the mailbox if their links are true. */
 function lookUp(list) {
   if (!list.length) return []
-  const answers = UrlFetchApp.fetchAll(list.flatMap(({ id, packed }) => [
-    { url: `${SERVER}/escrows/${id}`, method: 'post', contentType: 'text/plain', payload: packed, muteHttpExceptions: true },
-    { url: RPC, method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'simulateTransaction', params: { transaction: questionAbout(id) } }) },
-  ]))
-  return list.map((_, i) => {
+  // The people of a list share one link.
+  const links = [...new Set(list.map(({ packed }) => packed))]
+  const answers = UrlFetchApp.fetchAll([
+    ...links.map(link => ({ url: SERVER + list.find(({ packed }) => packed === link).question, method: 'post', contentType: 'text/plain', payload: link, muteHttpExceptions: true })),
+    ...list.map(({ id }) => ({ url: RPC, method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'simulateTransaction', params: { transaction: questionAbout(id) } }) })),
+  ])
+  return list.map(({ packed, index }, i) => {
     try {
-      const [mailbox, stellar] = answers.slice(i * 2)
+      const mailbox = answers[links.indexOf(packed)], stellar = answers[links.length + i]
       const code = mailbox.getResponseCode()
       if (code !== 200) return { genuine: code === 422 ? false : undefined, milestones: [] }
       const { escrow: { token, milestones }, outcomes, wallet } = readValue(Utilities.base64Decode(JSON.parse(stellar.getContentText()).result.results[0].xdr))
       const now = Date.now() / 1000
+      const answer = JSON.parse(mailbox.getContentText())
       return {
-        genuine: true, progress: JSON.parse(mailbox.getContentText()), token, wallet,
+        genuine: true, progress: index === undefined ? answer : answer.people[index].progress, token, wallet,
         milestones: milestones.map(({ amount, email_by, refund_from }, i) => ({
           amount, email_by, status: ['', 'paid', 'refunded'][outcomes[i].status] || (now >= refund_from ? 'expired' : now >= email_by ? 'late' : 'open'),
         })),
@@ -266,11 +350,23 @@ function readValue(bytes) {
 // ---- What this person opened ----------------------------------------------
 
 /** Only this person can read it. A property holds up to 9 KB. */
-const deposits = () => JSON.parse(PropertiesService.getUserProperties().getProperty('deposits') ?? '[]')
+const kept = () => PropertiesService.getUserProperties()
+const deposits = () => JSON.parse(kept().getProperty('deposits') ?? '[]')
 function remember(deposit) {
-  const list = [deposit, ...deposits().filter(({ id }) => id !== deposit.id)].slice(0, 6)
+  const is = other => (other.group ?? other.id) === (deposit.group ?? deposit.id)
+  const before = deposits().filter(other => !is(other))
+  const list = [deposit, ...before].slice(0, 6)
   while (list.length > 1 && JSON.stringify(list).length > 8500) list.pop()
-  PropertiesService.getUserProperties().setProperty('deposits', JSON.stringify(list))
+  kept().setProperty('deposits', JSON.stringify(list))
+  for (const { group } of before.slice(list.length - 1)) if (group) PIECES.forEach(piece => kept().deleteProperty(`${group}:${piece}`))
+}
+/** The link of a list can be longer than a property. */
+const PIECES = [0, 1]
+const PIECE = 8000
+const listLink = group => PIECES.map(piece => kept().getProperty(`${group}:${piece}`) ?? '').join('')
+function rememberList(view, group, packed) {
+  PIECES.forEach(piece => kept().setProperty(`${group}:${piece}`, packed.slice(piece * PIECE, (piece + 1) * PIECE)))
+  remember({ view, group, title: unpackList(packed).name })
 }
 
 // ---- Cards ----------------------------------------------------------------

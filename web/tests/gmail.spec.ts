@@ -4,6 +4,7 @@ import { Account, Address, Contract, nativeToScVal, TransactionBuilder, xdr } fr
 import { readFileSync } from 'node:fs'
 import { createContext, runInContext } from 'node:vm'
 import { pack } from '../src/details'
+import { detailsOf, idOf, packGroup } from '../src/group'
 import { TOKENS } from '../src/money'
 import { NETWORK } from '../src/stellar'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
@@ -76,7 +77,7 @@ function gmail({ me = DANA, mail, answer = { code: 200, progress: {}, record: re
       base64Encode: (list: number[]) => Buffer.from(Int8Array.from(list)).toString('base64'),
       newBlob: (list: number[]) => ({ getDataAsString: () => Buffer.from(Int8Array.from(list)).toString('utf8') }),
     },
-    PropertiesService: { getUserProperties: () => ({ getProperty: (name: string) => kept.get(name) ?? null, setProperty: (name: string, value: string) => kept.set(name, value) }) },
+    PropertiesService: { getUserProperties: () => ({ getProperty: (name: string) => kept.get(name) ?? null, setProperty: (name: string, value: string) => kept.set(name, value), deleteProperty: (name: string) => kept.delete(name) }) },
   })
   runInContext(code, world)
   return { world, asked, drafts, kept }
@@ -148,6 +149,55 @@ test('the panel remembers what was opened, in the language of Gmail', () => {
   // With no email open, Gmail does not let the panel write, so the page of the approver does it.
   const { set: { OnClickAction: opening } } = inside(home).find(({ set }) => set.OnClickAction)!
   expect(buttons(world.onDeposit({ parameters: opening.set.Parameters }))[0]).toMatchObject({ text: 'Aprobar 40 USDC', url: approveLink })
+})
+
+test('next to an email from someone, the panel shows their payments and how they are going', () => {
+  const list = {
+    name: 'Bakery opening', secret: 5n, reference: 'Approved: K8', approver: { email: DANA, keys: ['k'] }, milestones: 2, keys: { 'studio.example': ['k'] },
+    people: [['Ana Ruiz', ANA, 'Logo design'], ['Bruno Díaz', 'bruno@studio.example', '']].map(([name, email, job], index) => ({ id: String(index + 7).repeat(64), name, email, job })),
+  }
+  const link = (view: string) => `https://postpaid-stellar.vercel.app/#/${view}/${idOf(list)}/${packGroup(list)}`
+  const answer = { code: 200, progress: { people: [{ progress: {}, letters: [] }, { progress: {}, letters: [] }], approver: [], sending: false }, record: record() }
+
+  // Whoever pays brings the link of their follow-up once.
+  const payer = gmail({ me: 'client@bakery.example', mail: { from: `Ana Ruiz <${ANA}>`, body: 'How is it going?' }, answer })
+  expect(words(payer.world.onMessage(event))).not.toContain('Their payments')
+  expect(words(payer.world.onAdd({ formInput: { link: 'hello' } }))).toContain('not a whole link')
+  payer.asked.length = 0
+  expect(words(payer.world.onAdd({ formInput: { link: link('follow-up') } }))).toContain('Bruno Díaz')
+  // One question about the link, and one for each person.
+  expect(payer.asked.map(({ url }) => url)).toEqual(['https://postpaid.suchima.com/groups', ...list.people.map(() => 'https://soroban-testnet.stellar.org/')])
+  expect(payer.asked[0].payload).toBe(packGroup(list))
+  const home = payer.world.onHome()
+  expect(words(home)).toContain('Bakery opening')
+  expect(words(home)).toContain('2 people')
+
+  // Then every email from Ana shows what is hers, and not what others get.
+  const next = payer.world.onMessage(event)
+  expect(words(next)).toContain('Their payments')
+  expect(words(next)).toContain('Logo design')
+  expect(words(next)).toContain('100 USDC · Waiting for the email')
+  expect(words(next)).not.toContain('Bruno')
+  const { set: { OnClickAction: opening } } = inside(next).find(({ kind, set }) => kind === 'DecoratedText' && set.OnClickAction)!
+  const hers = payer.world.onDeposit({ ...event, parameters: opening.set.Parameters })
+  expect(words(hers)).toContain(`${ANA} has to choose a wallet.`)
+  expect(words(hers)).toContain('Approved: K8-1-1')
+  expect(buttons(hers).map(({ text }) => text)).toEqual(['Open in Postpaid', 'Refresh'])
+  expect(buttons(hers)[0].url).toBe(link('follow-up'))
+
+  // Whoever approves opens the only email of Postpaid, and writes one for each person.
+  const { world, drafts } = gmail({ mail: { from: 'Postpaid <postpaid@codanda.com>', body: `<a href="${link('approvals')}">See them</a>` }, answer })
+  const everyone = world.onMessage(event)
+  expect(words(everyone)).toContain('0 of 2 people paid')
+  const second = inside(everyone).filter(({ kind, set }) => kind === 'DecoratedText' && set.OnClickAction)[1].set.OnClickAction.set.Parameters
+  const approve = buttons(world.onDeposit({ ...event, parameters: second })).find(({ text }) => text === 'Approve 60 USDC')!
+  world.onApprove({ ...event, parameters: approve.run!.Parameters })
+  expect(drafts).toMatchObject([{ to: 'pay@postpaid.suchima.com', subject: detailsOf(list, 1).subjects[1], cc: 'bruno@studio.example' }])
+
+  // A list that is not true shows nobody.
+  const forged = gmail({ mail: { from: 'x@y.example', body: link('approvals') }, answer: { ...answer, code: 422 } })
+  expect(words(forged.world.onMessage(event))).toContain('This link is not about that escrow.')
+  expect(buttons(forged.world.onMessage(event)).map(({ text }) => text)).toEqual(['Open in Postpaid'])
 })
 
 test('a deadline is the same day that the payer chose, wherever they live', () => {
