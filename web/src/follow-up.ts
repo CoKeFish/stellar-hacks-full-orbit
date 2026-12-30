@@ -7,7 +7,7 @@ import { detailsOf, idOf, packGroup, unpackGroup, type Group, type Member } from
 import { localize, t, translate } from './i18n'
 import { letterToGroupApprover, letterToReceiver, reminderToApprover, reminderToReceiver } from './letters'
 import { isSimulated, simulateEmail, WALLET_SUBJECT } from './mail'
-import { approvalEmail, canSendLinks, handIn, canRemind, progressOfBook, remind, sendGroupLinks, watch, type BookProgress, type Progress } from './mailbox'
+import { approvalEmail, canSendLinks, handIn, canRemind, progressOfBook, remind, sendGroupLinks, watch, whenPaid, type BookProgress, type Progress } from './mailbox'
 import { fits, reasonOf } from './match'
 import { currencyOf, receiverWallet } from './money'
 import { milestonesOf, money, type State } from './record'
@@ -126,7 +126,7 @@ function wordsFor(page: Page, row: Row, { turn, about }: Next): string {
     delivered: () => !page.approving ? t('Delivered. {person} has to approve it.', { person: page.group.approver.email })
       : page.written.has(about!.signed!) ? t('Waiting for your email. It can take a minute.') : t('Delivered. Approve it if it is right.'),
     late: () => t('The day to approve it has passed'),
-    busy: () => t('Paying now. It usually takes less than a minute.'),
+    busy: () => whenPaid(row.progress[about!.index]),
     paid: () => t('Paid {date}', { date: formatDate(milestonesOf(row).at(-1)!.at) }),
     refunded: () => t('Refunded {date}', { date: formatDate(milestonesOf(row).at(-1)!.at) }),
   }[turn]()

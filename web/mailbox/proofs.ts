@@ -1,0 +1,153 @@
+import flight from '../../circuits/fixtures/flight.claim.json' with { type: 'json' }
+import flightEmail from '../../circuits/fixtures/flight.eml?raw'
+import { encodeProof } from '../../circuits/lib/proof.ts'
+import { unpack } from '../src/details'
+import { circuitInput, nullifierOf, readEmail, type SignedEmail } from '../src/mail'
+import { aboutOf, purposeOf, reasonOf } from '../src/match'
+import { checkEmail, claimantSignal, Failure, failureOf, sendEmail, Status, type EncodedProof } from '../src/stellar'
+import { approveWork, isWork, readEscrow } from '../src/trustless'
+import { say } from '../src/words'
+import { bytes, read, Refused, signedHeaders, TryLater } from './emails'
+import { feeAccount, inTurn } from './fees'
+import { tellNews, tellReceiver, toTell } from './letters'
+import { queue } from './line'
+import { prove } from './prover'
+import { keepChoice, keptFor, log, save, type Entry, type Progress } from './store'
+
+// The emails that move something in an escrow: each one is checked, waits its
+// turn, gets its proof and goes to the contract.
+
+export function reject(entry: Entry, email: SignedEmail, problem: string) {
+  const about = aboutOf(email, unpack(entry.packed!)!)
+  log(entry, about, `refused: ${problem}`)
+  // An email that came before may have done it already.
+  if ((entry.progress[about]?.state ?? 'failed') !== 'failed') return
+  entry.progress[about] = { state: 'failed', problem }
+  save(entry)
+}
+
+const MAX_WAITING = 50
+export async function accept(entry: Entry, email: SignedEmail, raw: Uint8Array) {
+  const { about, claimant } = await check(entry, email)
+  const now = entry.progress[about]?.state
+  if (now === 'queued' || now === 'proving') return
+  if (proofs.count() > MAX_WAITING) throw new TryLater(say('Too many emails are waiting. Try again in a few minutes.'))
+  entry.emails[about] = signedHeaders(raw)
+  if (claimant) enqueue(entry, about)
+  else hold(entry, about)
+}
+function hold(entry: Entry, about: string) {
+  entry.progress[about] = { state: 'held' }
+  save(entry)
+  log(entry, about, 'held until the receiver has a wallet for it')
+}
+
+/** What an email does in its escrow, and how. Asks the contract if it would accept it, before spending time on a proof. */
+async function check(entry: Entry, email: SignedEmail) {
+  const details = unpack(entry.packed!)!
+  const record = await readEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
+  if (!record) throw new Error(say('Check that the link is complete, or ask the payer to copy it again.'))
+  const { action, signer, claimant } = await purposeOf(email, details, record).catch((reason: Error) => {
+    throw /^Stellar Testnet did not answer/.test(reason.message) ? new TryLater(reason.message) : new Refused(reason.message)
+  })
+  const choosing = 'wallet' in action
+  const shown = { signer, nullifier: nullifierOf(email.signature), date: email.date }
+  const job = { about: choosing ? 'wallet' : String(action.milestone), claimant, code: details.code }
+  if (isWork(entry.id) && !choosing) {
+    return { ...job, send: async (proof: EncodedProof) => inTurn(async () => approveWork(entry.id, action.milestone, shown, proof, await feeAccount())) }
+  }
+  const refuse = (failure?: Failure) => { throw new Refused(reasonOf(failure, choosing) ?? say('The contract did not accept this email.')) }
+  try {
+    await checkEmail(entry.id, action, shown, flight.proof)
+  } catch (reason) {
+    const failure = failureOf(reason)
+    if (failure === undefined) throw new TryLater(say('Stellar Testnet did not answer. Try again.'))
+    if (failure !== Failure.NoWallet) refuse(failure)
+    // The contract looks at the wallet before the date.
+    if ('milestone' in action && email.sentAt < Number(record.created_at)) refuse(Failure.EmailTooEarly)
+    if ('milestone' in action && email.sentAt >= Number(record.escrow.milestones[action.milestone].email_by)) refuse(Failure.EmailTooLate)
+  }
+  return { ...job, send: async (proof: EncodedProof) => inTurn(async () => sendEmail(entry.id, action, shown, proof, await feeAccount())) }
+}
+
+/** Proves an example. A mailbox that cannot do it must not take emails. */
+export async function rehearse() {
+  const email = await readEmail(bytes(flightEmail.replace(/\r?\n/g, '\r\n')))
+  await prove(circuitInput(email, await claimantSignal(flight.claimant), BigInt(flight.code)))
+}
+
+// One proof at a time: each one takes a gigabyte of memory for some seconds.
+type Work = { entry: Entry, about: string, attempt: number }
+export const proofs = queue<Work>(finish)
+export function enqueue(entry: Entry, about: string, attempt = 1) {
+  entry.progress[about] = { state: 'queued' }
+  save(entry)
+  proofs.add({ entry, about, attempt })
+}
+/** How the emails of an escrow are going, and how many go before the ones that wait. */
+export const progressFor = (entry: Entry): Progress => Object.fromEntries(Object.entries(entry.progress).map(([about, job]) => {
+  const ahead = job.state === 'queued' ? proofs.ahead(other => other.entry === entry && other.about === about) : undefined
+  return [about, ahead ? { ...job, ahead } : job]
+}))
+
+async function finish({ entry, about, attempt }: Work) {
+  const start = Date.now()
+  try {
+    entry.progress[about] = { state: 'proving' }
+    const email = await read(bytes(entry.emails[about]))
+    const { claimant, code, send } = await check(entry, email)
+    if (!claimant) return hold(entry, about)
+    const { proof } = await prove(circuitInput(email, await claimantSignal(claimant), code))
+    const transaction = await send(encodeProof(proof))
+    if (about === 'wallet') keepChoice(email, entry.emails[about])
+    entry.progress[about] = { state: 'done', transaction }
+    delete entry.emails[about]
+    log(entry, about, `done in ${((Date.now() - start) / 1000).toFixed(1)} s`)
+    await settle(entry, about)
+  } catch (reason) {
+    // The numbers of Trustless Work mean something else. If it said no, the next attempt finds out why.
+    const problem = reason instanceof Refused ? reason.message : isWork(entry.id) ? undefined : reasonOf(failureOf(reason), about === 'wallet')
+    const text = reason instanceof Error ? reason.message.slice(0, 200) : String(reason)
+    log(entry, about, `attempt ${attempt} failed: ${problem ?? text.replace(/\S+@\S+/g, '(address)')}`)
+    if (!problem && attempt < 4) {
+      entry.progress[about] = { state: 'queued' }
+      setTimeout(() => enqueue(entry, about, attempt + 1), attempt * 10_000)
+    } else {
+      entry.progress[about] = { state: 'failed', problem: problem ?? say('Postpaid could not finish. Send the email again.') }
+      delete entry.emails[about]
+    }
+  }
+  save(entry)
+}
+
+/** What follows from an email that did its work. */
+async function settle(entry: Entry, about: string) {
+  if (about === 'wallet') {
+    void tellReceiver(entry, 'ready')
+    return releaseHeld(entry)
+  }
+  void tellNews(keptFor(entry))
+  await forget(entry)
+}
+
+/** Deletes the private part of an escrow that has nothing left to pay. */
+export async function forget(entry: Entry) {
+  const record = await readEscrow(entry.id).catch(() => undefined)
+  if (!record) return
+  const now = BigInt(Math.floor(Date.now() / 1000))
+  const { milestones } = record.escrow
+  if (record.outcomes.some(({ status }, index) => status === Status.Open && now < milestones[index].refund_from)) return
+  // Whoever wants the news reads the last ones before this is forgotten, unless their mail service does not take them.
+  if (toTell.has(entry) && record.outcomes.some(({ at }) => now - at < 2n * 86_400n)) return
+  delete entry.packed
+  delete entry.news
+  entry.emails = {}
+}
+
+export const heldIn = ({ progress }: Entry) => Object.keys(progress).filter(about => progress[about].state === 'held')
+function releaseHeld(entry: Entry) {
+  for (const about of heldIn(entry)) enqueue(entry, about)
+}
+/** Reads the email again: did its receiver get a wallet for the money? */
+export const isReady = async (entry: Entry, about: string) =>
+  (await check(entry, await read(bytes(entry.emails[about])))).claimant !== undefined

@@ -1,10 +1,10 @@
-import { Contract, StrKey } from '@stellar/stellar-sdk/base'
+import { Address, Contract, StrKey } from '@stellar/stellar-sdk/base'
 import type { Client } from '@stellar/stellar-sdk/contract'
 import { Server } from '@stellar/stellar-sdk/rpc'
 import { approvalSubject } from '../../circuits/lib/email.ts'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
 import { balanceOf } from './money'
-import { connect, emailArg, failureOf, getEscrow, NETWORK, send, simulated, Status, type Call, type Email, type EncodedProof, type Fallible, type Record, type Shown, type Wallet } from './stellar'
+import { connect, emailArg, failureOf, getEscrow, NETWORK, placeOf, placeOfEscrow, send, simulated, Status, type Call, type Email, type EncodedProof, type Fallible, type Record, type Shown, type Wallet } from './stellar'
 
 // The escrows of Trustless Work, which hold their own money and have their own
 // rules. Postpaid only approves in them: see contracts/approver. The rest of
@@ -52,6 +52,8 @@ export const WORK_FEE = 30
 
 /** Its escrows go by the address of their contract, and the ones of Postpaid by a hash. */
 export const isWork = (id: string) => StrKey.isValidContract(id)
+/** Where Stellar keeps an escrow. One of Trustless Work is a contract, and ours keeps who approves in it. */
+export const placesOf = (id: string) => isWork(id) ? [new Contract(id).getFootprint(), placeOf(APPROVER, 'Approver', new Address(id).toScVal())] : [placeOfEscrow(id)]
 
 /** The hash of the code of a contract, or undefined if there is no such contract. */
 export async function codeOf(id: string) {

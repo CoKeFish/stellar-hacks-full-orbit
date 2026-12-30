@@ -1,11 +1,9 @@
 import { type Client } from '@stellar/stellar-sdk/contract'
-import { Contract } from '@stellar/stellar-sdk/base'
-import { Server } from '@stellar/stellar-sdk/rpc'
 import { newCode, pack, signerOf } from './details'
 import { t } from './i18n'
 import { keysOf, SIMULATED } from './mail'
 import { receiverWallet, testWallet, TOKENS } from './money'
-import { connect, feeAccount, NETWORK, send, simulated, type Call, type Fallible, type Wallet } from './stellar'
+import { connect, feeAccount, send, simulated, type Call, type Fallible, type Wallet } from './stellar'
 import { APPROVER, codeOf, FACTORY, setApprover, subjectsOf, type EscrowContract, type Terms } from './trustless'
 
 // An escrow for the demo, created for real with the public factory of Trustless

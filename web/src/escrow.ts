@@ -11,7 +11,7 @@ import { showFileHelp } from './files'
 import { localize, t, translate } from './i18n'
 import { canSimulate, domainOf, isSimulated, nullifierOf, readEmail, signsForItself, SIMULATED, simulateEmail, WALLET_SUBJECT } from './mail'
 import { letterToAll } from './letters'
-import { approvalDraft, approvalEmail, bookOf, canRemind, canSendLinks, follow, handIn, MAILBOX, progressOf, progressOfBook, remind, sendLinks, type BookProgress, type Progress } from './mailbox'
+import { approvalDraft, approvalEmail, bookOf, canRemind, canSendLinks, follow, handIn, MAILBOX, progressOf, progressOfBook, remind, sendLinks, whenPaid, type BookProgress, type Progress } from './mailbox'
 import { keysIn, purposeOf, reasonOf, signersOf } from './match'
 import { currencyOf, obstacle, receiverWallet } from './money'
 import { proveEmail, setWorking, step, working } from './proving'
@@ -67,7 +67,8 @@ function receiptsOf(id: string): { [milestone: number]: string } {
   const example = Object.values(deployment.escrows).find(escrow => escrow.id === id)
   const heard = Object.entries(current?.id === id ? current.progress ?? {} : {})
     .flatMap(([about, { transaction }]) => about !== 'wallet' && transaction ? [[about, transaction]] : [])
-  return { ...example && [example.release, example.refund], ...Object.fromEntries(heard), ...remembered().find(entry => entry.id === id)?.receipts }
+  const { deposit: _, ...kept } = remembered().find(entry => entry.id === id)?.receipts ?? {}
+  return { ...example && [example.release, example.refund], ...Object.fromEntries(heard), ...kept }
 }
 /** What the mailbox is proving now for this escrow. */
 const beingProved = ({ progress = {} }: Page) => Object.keys(progress).find(about => ['queued', 'proving'].includes(progress[about].state))
@@ -149,14 +150,16 @@ function showShare(page: Page, amount: string, anyPaid: boolean) {
   if (self && next) showOwnApproval(page, next)
   showTurn(page, next)
 
-  const arriving = Object.entries(page.progress ?? {}).filter(([about]) => about !== 'wallet').map(([, { state }]) => state)
-  const now = working() === id || arriving.includes('queued') || arriving.includes('proving') ? t('Paying now. It usually takes less than a minute.')
-    : arriving.includes('held') ? t('The money leaves as soon as the wallet of the receiver is ready.')
+  const arriving = Object.entries(page.progress ?? {}).filter(([about]) => about !== 'wallet').map(([, job]) => job)
+  const moving = arriving.find(({ state }) => state === 'proving') ?? arriving.find(({ state }) => state === 'queued')
+  const held = arriving.some(({ state }) => state === 'held')
+  const now = working() === id || moving ? whenPaid(moving)
+    : held ? t('The money leaves as soon as the wallet of the receiver is ready.')
       : next && page.opened === next.index ? t('Waiting for your email. It can take a minute.') : ''
   for (const line of document.querySelectorAll<HTMLElement>('#share .waiting')) {
     line.hidden = !now
     line.textContent = now
-    line.toggleAttribute('data-still', arriving.includes('held'))
+    line.toggleAttribute('data-still', held)
   }
 }
 
@@ -277,7 +280,8 @@ function show(page: Page): [title: string, intro: string] {
   if (proving !== undefined && working() !== id) {
     get('#proof-title').textContent = proving === 'wallet' ? t('Choosing your wallet') : milestones[Number(proving)].subject
     get('#last-step').textContent = proving === 'wallet' ? t('Save your wallet on Stellar') : t('Get paid')
-    get('#proof-note').textContent = t('You can close this page: Postpaid finishes alone.')
+    const { ahead } = page.progress![proving]
+    get('#proof-note').textContent = `${ahead ? `${whenPaid({ ahead })} ` : ''}${t('You can close this page: Postpaid finishes alone.')}`
     get('#files-step').hidden = true
     step(steps, 2)
   }
@@ -384,8 +388,8 @@ async function hear(page: Page, progress: Progress) {
       page.chosen = undefined
       page.changing = page.wrote = false
       refresh(page.id)
-      const approved = Object.values(progress).some(({ state }) => state === 'held' || state === 'queued' || state === 'proving')
-      if (!page.paying) message(result, 'success', t('Wallet confirmed'), approved ? t('Paying now. It usually takes less than a minute.') : t('Now only the approval is missing.'))
+      const approved = Object.values(progress).find(({ state }) => state === 'held' || state === 'queued' || state === 'proving')
+      if (!page.paying) message(result, 'success', t('Wallet confirmed'), approved ? whenPaid(approved) : t('Now only the approval is missing.'))
     } else {
       message(result, 'success', ...sent(page, Number(about)))
       showReceipt(transaction)
@@ -517,7 +521,7 @@ function close({ id, record: { escrow, outcomes }, details }: Page, index: numbe
   const total = escrow.milestones.reduce((sum, { amount }) => sum + amount, 0n)
   remember({
     title: `${details?.name}, ${money(total, escrow)}`, details: details ? pack(details) : '',
-    ...known, id, receipts: { ...receiptsOf(id), [index]: transaction },
+    ...known, id, receipts: { ...known?.receipts, ...receiptsOf(id), [index]: transaction },
   })
 }
 

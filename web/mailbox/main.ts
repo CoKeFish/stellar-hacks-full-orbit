@@ -4,8 +4,12 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { SMTPServer } from 'smtp-server'
-import { ADDRESS, deliveriesOf, originalFor, progressOf, progressOfBook, receive, receiveFor, register, rehearse, remind, resume, sendGroupLinks, sendLinks, status, TryLater } from './desk'
+import { deliveriesOf, originalFor, progressOf, progressOfBook, register, remind, sendGroupLinks } from './books'
+import { receive, receiveFor, resume, status } from './desk'
+import { ADDRESS, TryLater } from './emails'
+import { sendLinks } from './letters'
 import { readNotebook, writeNotebook } from './notebooks'
+import { rehearse } from './proofs'
 import { prepare } from './prover'
 
 // Two doors to the same desk: the mail server, for the emails of people, and a

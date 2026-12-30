@@ -799,7 +799,7 @@ test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever 
   await expect(page.locator('#escrow-past')).toBeVisible()
   await page.locator('#escrow-past summary').click()
   await expect(page.locator('#escrow-past .history')).toContainText('Delivered: The website is online')
-  await expect(page.locator('#escrow-past .history a')).toHaveCount(2)
+  await expect(page.locator('#escrow-past .history a')).toHaveCount(3) // the deposit, the wallet and the delivery
   // Another email corrects it: from the window of the demo, or as an answer in the thread of Postpaid, whatever its subject says.
   const handed = async () => (await (await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/deliveries`, { data: `${id}/${packed}` })).json()).people[0].length
   await page.goto(`${pathname}${hash.replace('deposit', 'escrow')}`)

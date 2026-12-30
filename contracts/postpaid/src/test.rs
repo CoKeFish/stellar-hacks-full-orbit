@@ -4,7 +4,7 @@ use serde_json::Value;
 use soroban_sdk::{
     Address, Bytes, BytesN, Env, U256, Vec, vec,
     crypto::bn254::{Bn254G1Affine, Bn254G2Affine},
-    testutils::{Address as _, Ledger as _},
+    testutils::{Address as _, Ledger as _, storage::Persistent as _},
     token::{StellarAssetClient, TokenClient},
     xdr,
 };
@@ -13,7 +13,7 @@ use std::rc::Rc;
 use signed_email::{Email, FIELD_ORDER, MAX_SIGNERS, Proof, VerifyingKey};
 
 use crate::{
-    CLOCK_SLACK, Error, Escrow, MAX_MILESTONES, Milestone, Outcome, Postpaid, PostpaidClient, Receiver, Status, date,
+    CLOCK_SLACK, DataKey, Error, Escrow, MAX_MILESTONES, Milestone, Outcome, Postpaid, PostpaidClient, Receiver, Status, date,
 };
 
 // Real proofs, made from the emails in circuits/fixtures.
@@ -339,6 +339,27 @@ fn an_expired_milestone_goes_back_to_the_payer() {
     assert_eq!(s.status(&id), Status::Refunded);
     assert_eq!(s.balances(&c.wallet), [FUNDS, 0, 0]);
     assert_eq!(s.client.try_refund(&id, &0), Err(Ok(Error::Closed)));
+}
+
+/// Stellar puts away what nobody paid to keep. Whoever uses it next brings it back.
+#[test]
+fn an_archived_escrow_is_still_paid_and_refunded() {
+    let s = Setup::new();
+    let (escrow, c) = s.load(FLIGHT);
+    s.accept_token(&c.wallet);
+    let paid = s.client.deposit(&escrow);
+    let refunded = s.client.deposit(&with(&escrow, |m| m.refund_from += 1));
+    let ledgers_left = |id: &BytesN<32>| {
+        s.env.as_contract(&s.client.address, || s.env.storage().persistent().get_ttl(&DataKey::Escrow(id.clone())))
+    };
+    s.env.ledger().set_sequence_number(s.env.ledger().sequence() + ledgers_left(&paid) + 1);
+
+    s.release(&paid, &c);
+    assert_eq!(s.status(&paid), Status::Paid);
+    s.at(escrow.milestones.get_unchecked(0).refund_from + 1);
+    s.client.refund(&refunded, &0);
+    assert_eq!(s.status(&refunded), Status::Refunded);
+    assert_eq!(s.balances(&c.wallet), [FUNDS - AMOUNT, 0, AMOUNT]);
 }
 
 #[test]

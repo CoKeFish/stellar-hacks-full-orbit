@@ -6,7 +6,7 @@ import { escrowLink, formatDate, formatPercent, get, shortKey, showAddress } fro
 import { showSubject } from './example'
 import { localize, t, translate } from './i18n'
 import { canSimulate, isSimulated, simulateEmail } from './mail'
-import { approvalEmail, bookOf, follow, handIn, type BookProgress, type Progress } from './mailbox'
+import { approvalEmail, bookOf, follow, handIn, whenPaid, type BookProgress, type Progress } from './mailbox'
 import { currencyOf } from './money'
 import { findEscrow, milestonesOf, money, type Found } from './record'
 import { lastFor, readDeliveries, showDelivery } from './story'
@@ -43,8 +43,8 @@ function showDone(page: Page) {
   const [title, text] = paid ? [t('Approved and paid'), t('The receiver already has {amount}.', { amount: money(received, escrow) })]
     : job === 'held' ? [t('Approved'), t('The money leaves as soon as the wallet of the receiver is ready.')]
       : job === 'failed' ? [t('Not done yet'), translate(problem)]
-        : job ? [t('Your email arrived'), t('Paying now. It usually takes less than a minute.')]
-          : demo ? [t('Approved'), alone ? page.record.work ? t('Postpaid does not answer now. Nothing was spent: try again in a few minutes.') : t('The demo sends no real email. Now get the money as the receiver.') : t('Paying now. It usually takes less than a minute.')]
+        : job ? [t('Your email arrived'), whenPaid(progress[index])]
+          : demo ? [t('Approved'), alone ? page.record.work ? t('Postpaid does not answer now. Nothing was spent: try again in a few minutes.') : t('The demo sends no real email. Now get the money as the receiver.') : whenPaid()]
             : [t('Did you send it?'), t('That is all. The money leaves when your email arrives, and you can close this page.')]
   done.querySelector('h2')!.textContent = title
   done.querySelector('p')!.textContent = text

@@ -1,4 +1,5 @@
-import type { BookProgress, Progress } from '../mailbox/desk'
+import type { BookProgress } from '../mailbox/books'
+import type { Job, Progress } from '../mailbox/store'
 import type { Delivery } from './delivery'
 import type { Details } from './details'
 import { locale, t, translate } from './i18n'
@@ -68,6 +69,11 @@ export const canSendLinks = () => fetch(`${SERVER}/health`, { referrerPolicy: 'n
 
 /** What it did for an escrow, if it knows it. */
 export const progressOf = async (id: string) => (await ask(id))?.progress
+
+/** How long an email takes there. It proves them one at a time, about half a minute each. */
+export const whenPaid = ({ ahead = 0 }: Partial<Job> = {}) => ahead
+  ? t('In line. Emails before this one: {count}. About {minutes} min.', { count: String(ahead), minutes: String(Math.ceil((ahead + 1) / 2)) })
+  : t('Paying now. It usually takes less than a minute.')
 
 /** One payment, as the mailbox reads it where it also takes a whole list. */
 export const bookOf = (id: string, packed: string) => `${id}/${packed}`

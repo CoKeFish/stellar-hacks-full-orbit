@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { detailsOf, idOf, packGroup, split, unpackGroup } from '../src/group'
-import { accessible, fitsIn, group, names, own, PEOPLE, rows, world, written } from './world'
+import { accessible, fitsIn, group, LIVES, names, own, PEOPLE, rows, world, written } from './world'
 
 // Payments to several people without the network: what Stellar and the mailbox
 // say is written in world.ts. live.spec.ts does the whole trip on testnet.
@@ -83,6 +83,19 @@ test('an amount is divided without losing a cent, and the link of a group is who
   expect(new Set(each.flatMap(({ subjects }) => subjects)).size).toBe(all.people.length)
   expect(each.some(({ code }) => code === all.secret)).toBe(false)
   expect(detailsOf({ ...all, milestones: 2 }, 0).subjects).toEqual(['Approved: BK77-1-1', 'Approved: BK77-1-2'])
+})
+
+test('while many emails wait in line, nobody reads that it takes less than a minute', async ({ page }) => {
+  const all = group()
+  const heard = written()
+  heard.people[1].progress = { 0: { state: 'queued', ahead: 3 } }
+  await world(page, all, { heard, lives: LIVES.map(() => ({ wallet: LIVES[0].wallet })) })
+  await own(page, all)
+  await page.goto(`/#/follow-up/${idOf(all)}/${packGroup(all)}`)
+  const bruno = rows(page).filter({ hasText: 'Bruno Díaz' }).locator('.status')
+  await expect(bruno).toHaveText('In line. Emails before this one: 3. About 2 min.')
+  heard.people[1].progress = { 0: { state: 'proving' } }
+  await expect(bruno).toHaveText('Paying now. It usually takes less than a minute.', { timeout: 10_000 })
 })
 
 test('the payer follows everyone in one page, and what needs attention comes first', async ({ page }) => {

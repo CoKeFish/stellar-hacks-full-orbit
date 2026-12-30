@@ -1,4 +1,4 @@
-import { Address, Keypair, Memo, Networks, Operation, scValToNative, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base'
+import { Address, Keypair, Memo, Networks, Operation, scValToNative, SorobanDataBuilder, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base'
 import { AssembledTransaction, Client, type SignTransaction } from '@stellar/stellar-sdk/contract'
 import { Server, type Api } from '@stellar/stellar-sdk/rpc'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
@@ -102,16 +102,18 @@ export async function getEscrow(id: string): Promise<Record | undefined> {
   }
 }
 
+/** The place where a contract keeps something that lasts. */
+export const placeOf = (contract: string, kind: string, value: xdr.ScVal) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+  contract: new Address(contract).toScAddress(), durability: xdr.ContractDataDurability.persistent, key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(kind), value]),
+}))
+export const placeOfEscrow = (id: string) => placeOf(deployment.contract, 'Escrow', xdr.ScVal.scvBytes(fromHex(id)))
+
 /**
  * Many at once, in the same order. Reads what the contract stores instead of
  * calling it, so all the escrows of a group are one question to the network.
  */
 export async function getEscrows(ids: string[]): Promise<(Record | undefined)[]> {
-  const owner = new Address(deployment.contract).toScAddress()
-  const { entries } = await new Server(NETWORK.rpcUrl).getLedgerEntries(...ids.map(id => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
-    contract: owner, durability: xdr.ContractDataDurability.persistent,
-    key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Escrow'), xdr.ScVal.scvBytes(fromHex(id))]),
-  }))))
+  const { entries } = await new Server(NETWORK.rpcUrl).getLedgerEntries(...ids.map(placeOfEscrow))
   const found = new Map(entries.flatMap(({ val }) => {
     if (val.type !== 'contractData') return []
     const [, id] = scValToNative(val.contractData.key) as [string, Uint8Array]
@@ -170,18 +172,30 @@ export const sendEmail = async (id: string, action: Action, shown: Shown, proof:
 export const refundMilestone = async (id: string, milestone: number, wallet: Wallet) =>
   (await send((await postpaid(wallet)).refund({ id: fromHex(id), milestone }), wallet)).hash
 
-/** Leaves a fingerprint on Stellar with its date: a transaction that carries it and does nothing else. */
-export async function writeDown(fingerprint: string, account: Keypair) {
+/** Sends a transaction that calls no contract, and waits until the network accepts it. */
+async function submit(account: Keypair, write: (builder: TransactionBuilder) => TransactionBuilder, prepare = false) {
   const server = new Server(NETWORK.rpcUrl)
-  const transaction = new TransactionBuilder(await server.getAccount(account.publicKey()), { fee: '10000', networkPassphrase: NETWORK.networkPassphrase })
-    .addOperation(Operation.bumpSequence({ bumpTo: '0' })).addMemo(Memo.hash(fingerprint)).setTimeout(60).build()
+  const written = write(new TransactionBuilder(await server.getAccount(account.publicKey()), { fee: '10000', networkPassphrase: NETWORK.networkPassphrase })).setTimeout(60).build()
+  const transaction = prepare ? await server.prepareTransaction(written) : written
   transaction.sign(account)
   const { hash, status } = await server.sendTransaction(transaction)
-  if (status !== 'PENDING' && status !== 'DUPLICATE') throw new Error(`Stellar did not take the fingerprint: ${status}`)
+  if (status !== 'PENDING' && status !== 'DUPLICATE') throw new Error(`Stellar did not take the transaction: ${status}`)
   const { status: ended } = await server.pollTransaction(hash)
-  if (ended !== 'SUCCESS') throw new Error(`Stellar did not keep the fingerprint: ${ended}`)
+  if (ended !== 'SUCCESS') throw new Error(`Stellar did not accept the transaction: ${ended}`)
   return hash
 }
+/** Leaves a fingerprint on Stellar with its date: a transaction that carries it and does nothing else. */
+export const writeDown = (fingerprint: string, account: Keypair) =>
+  submit(account, builder => builder.addOperation(Operation.bumpSequence({ bumpTo: '0' })).addMemo(Memo.hash(fingerprint)))
+
+/** How many ledgers each thing has left before Stellar puts it away: one closes about every five seconds. */
+export async function lifeOf(places: xdr.LedgerKey[]) {
+  const { entries, latestLedger } = await new Server(NETWORK.rpcUrl).getLedgerEntries(...places)
+  return entries.map(({ key, liveUntilLedgerSeq = 0 }) => ({ key, left: liveUntilLedgerSeq - latestLedger }))
+}
+/** Pays to keep them for that many ledgers from now. Anyone can do it, and it changes nothing in them. */
+export const extendLife = (places: xdr.LedgerKey[], ledgers: number, account: Keypair) =>
+  submit(account, builder => builder.addOperation(Operation.extendFootprintTtl({ extendTo: ledgers })).setSorobanData(new SorobanDataBuilder().setReadOnly(places).build()), true)
 
 /** Sends a call that already has its signatures. The fee account only pays for it. */
 export async function sendSigned({ func, auth }: { func: string, auth: string[] }) {
