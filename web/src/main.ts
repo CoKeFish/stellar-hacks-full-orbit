@@ -49,9 +49,10 @@ function showRoles(view: string, id?: string) {
 async function open(view: string, argument = '', details = ''): Promise<[section: string, heading: Heading]> {
   if (view === 'new' || view === 'demo') {
     const demo = view === 'demo'
-    ;(await import('./deposit')).openDeposit(argument === 'milestones', demo, argument === 'me')
+    const asked = !demo && argument === 'for' && details
+    ;(await import('./deposit')).openDeposit(argument === 'milestones', demo, argument === 'me', asked || undefined)
     return ['deposit-form', [t('Deposit in escrow'),
-      demo ? t('You pay. The example is already filled in: follow the steps.') : t('You pay. The money waits until the approver sends an email.'), demo]]
+      asked ? t('You pay. This link already filled in some answers: check them before you continue.') : demo ? t('You pay. The example is already filled in: follow the steps.') : t('You pay. The money waits until the approver sends an email.'), demo]]
   }
   if (view === 'receive') {
     await import('./receive')
@@ -68,6 +69,10 @@ async function open(view: string, argument = '', details = ''): Promise<[section
       : ['', [t('Escrow not found'), t('Check that the link is complete, or ask the payer to copy it again.')]]
   }
   if (view === 'trustless') return ['trustless', await (await import('./work')).openWork(argument)]
+  if (view === 'gmail') {
+    await import('./gmail')
+    return ['gmail', [t('Postpaid inside Gmail'), t('A panel next to your emails, for whoever pays, receives or approves.')]]
+  }
   if (view === 'wallet') return ['my-wallet', await (await import('./wallet')).openWallet()]
   if (view === 'example' && openExample(argument)) {
     return ['detail', [t('Paid example'), t('A made-up email that already released money on testnet.'), true]]

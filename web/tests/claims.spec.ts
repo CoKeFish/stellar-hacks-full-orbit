@@ -671,7 +671,7 @@ test('a payer hears before the deposit that a wallet does not accept USDC', asyn
 test('someone who uses Trustless Work learns what their escrow needs', async ({ page }) => {
   await offline(page)
   await page.goto('/')
-  await page.getByRole('link', { name: 'See how' }).click()
+  await page.locator('.terms a[href="#/trustless"]').click()
   await expect(page.locator('#work-steps [aria-current=step] > h2')).toHaveText('Name Postpaid in your escrow')
   await expect(page.locator('#postpaid-address')).toHaveText(deployment.trustless_work.approver)
   await accessible(page)

@@ -1,0 +1,189 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+import { Account, Address, Contract, nativeToScVal, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
+import { readFileSync } from 'node:fs'
+import { createContext, runInContext } from 'node:vm'
+import { pack } from '../src/details'
+import { TOKENS } from '../src/money'
+import { NETWORK } from '../src/stellar'
+import deployment from '../../deployments/testnet.json' with { type: 'json' }
+
+// The add-on for Gmail runs here as it is, with a pretend Gmail around it.
+
+test.skip(({ viewport }) => viewport!.width < 500, 'It does not depend on the screen.')
+
+const code = readFileSync(new URL('../../gmail/Code.js', import.meta.url), 'utf8')
+const manifest = JSON.parse(readFileSync(new URL('../../gmail/appsscript.json', import.meta.url), 'utf8'))
+const ID = '7'.repeat(64)
+const [ANA, DANA] = ['ana@studio.example', 'dana@studio.example']
+const packed = pack({ name: 'Bakery website', code: 5n, subjects: ['Approved: K7-1', 'Approved: K7-2'], approver: { email: DANA, keys: ['k'] }, receiver: { email: ANA, keys: ['k'] } })
+const approveLink = `https://postpaid-stellar.vercel.app/#/approve/${ID}/${packed}`
+
+/** What the contract answers about an escrow of 100 USDC in two parts. */
+function record({ statuses = [0, 0], wallet = false, due = Date.now() / 1000 + 86400 } = {}) {
+  const symbol = (name: string) => nativeToScVal(name, { type: 'symbol' })
+  const map = (fields: { [name: string]: xdr.ScVal }) => xdr.ScVal.scvMap(Object.keys(fields).sort().map(name => new xdr.ScMapEntry({ key: symbol(name), val: fields[name] })))
+  const list = (items: xdr.ScVal[]) => xdr.ScVal.scvVec(items)
+  const long = (value: number) => nativeToScVal(BigInt(Math.floor(value)), { type: 'u64' })
+  const signer = nativeToScVal(9n, { type: 'u256' })
+  const address = Address.fromString(TOKENS.USDC).toScVal()
+  return map({
+    created_at: long(1), named_at: long(0), wallet: wallet ? address : xdr.ScVal.scvVoid(),
+    outcomes: list(statuses.map(status => map({ status: nativeToScVal(status, { type: 'u32' }), at: long(0) }))),
+    escrow: map({
+      payer: Address.fromString('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF').toScVal(), token: address,
+      receiver: list([symbol('Email'), list([signer])]), approver: list([signer]),
+      milestones: list([400_000_000n, 600_000_000n].map(amount => map({ amount: nativeToScVal(amount, { type: 'i128' }), subject: signer, email_by: long(due), refund_from: long(due + 604800) }))),
+    }),
+  }).toXDR('base64')
+}
+
+type Widget = { kind: string, set: { [name: string]: any }, items: any[] }
+type Mail = { from: string, to?: string, body: string }
+function gmail({ me = DANA, mail, answer = { code: 200, progress: {}, record: record() }, language = 'en' }: { me?: string, mail?: Mail, answer?: { code: number, progress: object, record: string }, language?: string } = {}) {
+  const make = (kind: string): Widget => {
+    const target: Widget = { kind, set: {}, items: [] }
+    const proxy: Widget = new Proxy(target, {
+      get: (_, name: string) => name in target ? target[name as keyof Widget] : name === 'build' ? () => target
+        : (...values: any[]) => { if (name.startsWith('add')) target.items.push(...values); else target.set[name.slice(3)] = values.length > 1 ? values : values[0]; return proxy },
+    })
+    return proxy
+  }
+  const kept = new Map<string, string>()
+  const asked: { url: string, payload: string }[] = []
+  const drafts: any[] = []
+  const bytes = (text: string, kind: BufferEncoding) => [...new Int8Array(Buffer.from(text, kind))]
+  const world: any = createContext({
+    CardService: new Proxy({}, { get: (_, name: string) => name.startsWith('new') ? () => make(name.slice(3)) : new Proxy({}, { get: (_, value) => value }) }),
+    Session: { getActiveUserLocale: () => language, getEffectiveUser: () => ({ getEmail: () => me }) },
+    GmailApp: {
+      setCurrentMessageAccessToken() {},
+      getMessageById: () => {
+        if (!mail) throw new Error('Not allowed')
+        return { getFrom: () => mail.from, getTo: () => mail.to ?? me, getBody: () => mail.body, getPlainBody: () => mail.body, createDraftReply: (_: string, options: object) => (drafts.push(options), options) }
+      },
+      createDraft: (to: string, subject: string, body: string, options: object) => { const draft = { to, subject, body, ...options }; drafts.push(draft); return draft },
+    },
+    UrlFetchApp: { fetchAll: (requests: any[]) => requests.map(request => {
+      asked.push(request)
+      const stellar = request.url.includes('stellar.org')
+      return { getResponseCode: () => stellar ? 200 : answer.code, getContentText: () => JSON.stringify(stellar ? { result: { results: [{ xdr: answer.record }] } } : answer.progress) }
+    }) },
+    Utilities: {
+      base64Decode: (text: string) => bytes(text, 'base64'), base64DecodeWebSafe: (text: string) => bytes(text, 'base64url'),
+      base64Encode: (list: number[]) => Buffer.from(Int8Array.from(list)).toString('base64'),
+      newBlob: (list: number[]) => ({ getDataAsString: () => Buffer.from(Int8Array.from(list)).toString('utf8') }),
+    },
+    PropertiesService: { getUserProperties: () => ({ getProperty: (name: string) => kept.get(name) ?? null, setProperty: (name: string, value: string) => kept.set(name, value) }) },
+  })
+  runInContext(code, world)
+  return { world, asked, drafts, kept }
+}
+const event = { gmail: { accessToken: 'token', messageId: 'message' } }
+/** Everything that a card says, and its buttons. */
+const inside = (part: any): Widget[] => part?.kind ? [part, ...[...Object.values(part.set), ...part.items].flat().flatMap(inside)] : []
+const words = (card: Widget) => inside(card).flatMap(({ set }) => [set.Title, set.Subtitle, set.Header, set.TopLabel, set.Text, set.BottomLabel]).filter(value => typeof value === 'string').join('\n')
+const buttons = (card: Widget) => inside(card).filter(({ kind }) => kind === 'TextButton').map(({ set }) => ({
+  text: set.Text as string, url: set.OpenLink?.set.Url as string | undefined, run: (set.OnClickAction ?? set.ComposeAction?.[0])?.set as { FunctionName: string, Parameters: { [name: string]: string } } | undefined,
+}))
+
+test('the add-on asks the contract of this deployment, and only goes where its manifest says', () => {
+  const { asked, world } = gmail({ mail: { from: 'Postpaid <postpaid@codanda.com>', body: approveLink } })
+  world.onMessage(event)
+  const question = new TransactionBuilder(new Account('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', '0'), { fee: '100', networkPassphrase: NETWORK.networkPassphrase })
+    .addOperation(new Contract(deployment.contract).call('get', xdr.ScVal.scvBytes(Buffer.from(ID, 'hex')))).setTimeout(0).build().toXDR()
+  expect(JSON.parse(asked[1].payload).params.transaction).toBe(question)
+  expect(asked[0]).toMatchObject({ url: `https://postpaid.suchima.com/escrows/${ID}`, payload: packed })
+  for (const { url } of asked) expect(manifest.urlFetchWhitelist.some((prefix: string) => url.startsWith(prefix))).toBe(true)
+  for (const [currency, token] of Object.entries(TOKENS)) expect(code).toContain(`'${Buffer.from(Address.fromString(token).toBuffer()).toString('hex')}': '${currency}'`)
+  // Gmail finds the functions by their names.
+  const { common, gmail: { contextualTriggers, composeTrigger } } = manifest.addOns
+  const named = [common.homepageTrigger.runFunction, contextualTriggers[0].onTriggerFunction, composeTrigger.selectActions[0].runFunction, ...[...code.matchAll(/action\('(\w+)'/g)].map(match => match[1])]
+  expect(named.length).toBeGreaterThan(6)
+  for (const name of named) expect(typeof world[name], name).toBe('function')
+})
+
+test('the approver gets the approval email already written', () => {
+  const { world, drafts } = gmail({ mail: { from: 'Postpaid <postpaid@codanda.com>', body: `<a href="${approveLink}">See it and approve</a>` }, answer: { code: 200, progress: {}, record: record({ statuses: [1, 0] }) } })
+  const card = world.onMessage(event)
+  expect(words(card)).toContain('100 USDC · 1 of 2 paid')
+  const [approve, open] = buttons(card)
+  expect(approve.text).toBe('Approve 60 USDC')
+  expect(open).toMatchObject({ text: 'Open in Postpaid', url: approveLink })
+  world.onApprove({ parameters: approve.run!.Parameters })
+  expect(drafts).toEqual([{ to: 'pay@postpaid.suchima.com', subject: 'Approved: K7-2', body: 'I approve “Bakery website”.', cc: ANA }])
+})
+
+test('nobody else can approve, nor with a link that is not true, late or already in use', () => {
+  const mail = { from: DANA, body: approveLink }
+  const approvals = (options: Parameters<typeof gmail>[0]) => {
+    const card = gmail({ mail, ...options }).world.onMessage(event)
+    return { words: words(card), count: buttons(card).filter(({ text }) => /^Approve/.test(text)).length }
+  }
+  expect(approvals({}).count).toBe(2)
+  expect(approvals({ me: 'other@mail.example' })).toMatchObject({ count: 0, words: expect.stringContaining(`Only an email from ${DANA} approves it.`) })
+  expect(approvals({ me: ANA })).toMatchObject({ count: 0, words: expect.stringContaining('Choose where you want the money.') })
+  expect(approvals({ answer: { code: 422, progress: {}, record: record() } })).toMatchObject({ count: 0, words: expect.stringContaining('This link is not about that escrow.') })
+  expect(approvals({ answer: { code: 503, progress: {}, record: record() } })).toMatchObject({ count: 0, words: expect.stringContaining('could not be reached') })
+  expect(approvals({ answer: { code: 200, progress: {}, record: record({ due: 1000 }) } })).toMatchObject({ count: 0, words: expect.stringContaining('Ready for a refund') })
+  expect(approvals({ answer: { code: 200, progress: { 0: { state: 'proving' } }, record: record() } })).toMatchObject({ count: 1, words: expect.stringContaining('is proving it') })
+})
+
+test('the panel remembers what was opened, in the language of Gmail', () => {
+  const { world } = gmail({ language: 'es', mail: { from: 'x@y.example', body: approveLink } })
+  expect(words(world.onHome())).toContain('Aquí quedan los que abras desde un correo.')
+  world.onMessage(event)
+  const home = world.onHome()
+  expect(words(home)).toContain('Bakery website')
+  expect(words(home)).toContain('100 USDC · Espera el correo')
+})
+
+test('without permission to read, the panel asks for a click', () => {
+  const { world, asked } = gmail()
+  expect(buttons(world.onMessage(event))).toMatchObject([{ text: 'Use this email', run: { FunctionName: 'onRead' } }])
+  expect(asked).toEqual([])
+})
+
+test('an email opens a deposit with its sender, who can never choose who approves', async ({ page }) => {
+  const { world, asked } = gmail({ me: 'client@bakery.example', mail: { from: 'Ana Ruiz <Ana+web@studio.example>', body: 'Hello' } })
+  const [deposit] = buttons(world.onMessage(event))
+  expect(asked).toEqual([])
+  expect(deposit.url).toBe('https://postpaid-stellar.vercel.app/#/new/for/receiver=ana%2Bweb%40studio.example')
+  await page.route(/soroban-testnet\.stellar\.org|\/escrows\/|\/health$/, route => route.abort())
+  await page.goto(`/${new URL(deposit.url!).hash}`)
+  await expect(page.locator('#receiver')).toHaveValue('ana+web@studio.example')
+  await page.goto('/#/new/for/receiver=ana%40studio.example&amount=12.5&name=Menu&approver=thief%40mail.example')
+  await expect(page.locator('#receiver')).toHaveValue('ana@studio.example')
+  await expect(page.locator('#amount, [name=amount]').first()).toHaveValue('12.5')
+  await expect(page.locator('#name')).toHaveValue('Menu')
+  await expect(page.locator('#approver')).toHaveValue('')
+  await expect(page.locator('#intro')).toContainText('check them before you continue')
+  // Going away and back keeps what the payer changed.
+  await page.locator('#receiver').fill('other@studio.example')
+  await page.goto('/#/receive')
+  await page.goBack()
+  await expect(page.locator('#receiver')).toHaveValue('other@studio.example')
+})
+
+test('the receiver asks for a deposit from the email they are writing', () => {
+  const { world, drafts } = gmail({ me: ANA, mail: { from: 'client@bakery.example', body: 'Hi' } })
+  const formInput = { job: 'Menu <b>', amount: '12,5' }
+  expect(buttons(world.onCompose()[0])).toMatchObject([{ text: 'Put it in the email', run: { FunctionName: 'onInsert' } }])
+  const [html] = inside(world.onInsert({ formInput }).set.UpdateDraftBodyAction)[0].items
+  expect(html).toContain('12.5 USDC for “Menu &#60;b&#62;”')
+  expect(html).toContain('#/new/for/receiver=ana%40studio.example&#38;name=Menu%20%3Cb%3E&#38;amount=12.5"')
+  world.onAnswer({ ...event, formInput: {} })
+  expect(drafts[0].htmlBody).toContain('Can you put the payment in escrow?')
+})
+
+test('whoever wants to try it copies the two files from the page', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/#/gmail')
+  await expect(page.locator('#title')).toHaveText('Postpaid inside Gmail')
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)])).toEqual([])
+  for (const [name, content] of [['Copy Code.gs', code], ['Copy appsscript.json', JSON.stringify(manifest, null, 2)]]) {
+    await page.getByRole('button', { name }).click()
+    const copied = await page.evaluate(() => navigator.clipboard.readText())
+    expect(name.endsWith('json') ? JSON.stringify(JSON.parse(copied), null, 2) : copied).toBe(content)
+  }
+})

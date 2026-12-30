@@ -1,0 +1,32 @@
+{
+  "timeZone": "Etc/UTC",
+  "runtimeVersion": "V8",
+  "exceptionLogging": "STACKDRIVER",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/gmail.addons.execute",
+    "https://www.googleapis.com/auth/gmail.addons.current.message.action",
+    "https://www.googleapis.com/auth/gmail.addons.current.action.compose",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/script.external_request"
+  ],
+  "urlFetchWhitelist": [
+    "https://postpaid.suchima.com/",
+    "https://soroban-testnet.stellar.org/"
+  ],
+  "addOns": {
+    "common": {
+      "name": "Postpaid",
+      "logoUrl": "https://raw.githubusercontent.com/CoKeFish/stellar-hacks-full-orbit/main/gmail/logo.png",
+      "layoutProperties": { "primaryColor": "#174ebf", "secondaryColor": "#174ebf" },
+      "homepageTrigger": { "runFunction": "onHome" },
+      "openLinkUrlPrefixes": ["https://postpaid-stellar.vercel.app/"]
+    },
+    "gmail": {
+      "contextualTriggers": [{ "unconditional": {}, "onTriggerFunction": "onMessage" }],
+      "composeTrigger": {
+        "selectActions": [{ "text": "Ask for a deposit with Postpaid", "runFunction": "onCompose" }],
+        "draftAccess": "NONE"
+      }
+    }
+  }
+}

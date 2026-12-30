@@ -72,6 +72,12 @@ The contract takes any Stellar token. The app offers USDC and XLM, and shows any
 
 **Its limits.** It works with multi-release escrows of Trustless Work V2, which is in beta, and only with the version that their testnet factory creates today; the app rejects the others. On mainnet that function takes other arguments, so `approver` would need a change. It was tested against their contracts on testnet, not with their app or their API. The subject of these emails is public, because it only names the escrow and the milestone. Trustless Work keeps 0.3% of each payment.
 
+### Inside Gmail
+
+[`gmail/`](gmail/) is an add-on for Gmail, a panel next to the emails. The payer deposits for the person who wrote the open email. The receiver puts a request for a deposit in the email they are writing. The approver sees the money and gets the approval email already written.
+
+It is a prototype that anyone can install as their own copy, in five steps: [how to install it](gmail/README.md#install-your-own-copy). It is not in the Google store, and it has not been tried yet inside a real Gmail account: its tests use a simulated one.
+
 ### What is public and what is private
 
 | Public on Stellar | Only in the link |

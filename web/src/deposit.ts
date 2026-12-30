@@ -202,12 +202,30 @@ function start() {
   go(0)
 }
 
-export function openDeposit(milestones: boolean, simulated: boolean, self: boolean) {
-  if (demo !== simulated || alone !== self) {
+/** The link that filled in the form, to do it only once. */
+let filled: string | undefined
+/**
+ * Writes the answers of a link, as if the payer had typed them. Never who
+ * approves: whoever wrote the link could put themselves there and take the money.
+ */
+function fillIn(answers: string) {
+  const asked = new URLSearchParams(answers)
+  const given = (field: string) => (asked.get(field) ?? '').trim()
+  receiver.set(given('receiver'))
+  name.value = given('name').slice(0, name.maxLength)
+  if (parseAmount(given('amount'))) rows()[0].amount.value = given('amount')
+  edited = true
+}
+
+export function openDeposit(milestones: boolean, simulated: boolean, self: boolean, answers?: string) {
+  const fresh = answers !== undefined && answers !== filled
+  if (demo !== simulated || alone !== self || fresh) {
     demo = simulated
     alone = self
     start()
   }
+  if (fresh) fillIn(answers)
+  filled = answers ?? filled
   if (!edited && !sample) reset(milestones ? 3 : 1)
   result.hidden = true
   showSigner()
