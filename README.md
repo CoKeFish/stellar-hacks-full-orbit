@@ -4,9 +4,18 @@
 
 A payer deposits in escrow in a Stellar contract and chooses the email that releases the money: who sends it and its exact subject, such as “Approved: milestone 2”. Once that email is sent, the receiver gets paid. A long job can have several milestones: one deposit, one signature and one email for each. The money can be USDC or XLM. Whoever approves needs no wallet and no account: a link opens the email already written. The payer and the receiver can use a wallet that opens with a fingerprint or a face, with nothing to install.
 
-**No email ends up on the blockchain.** The addresses, the subjects and the messages never reach Stellar, only fingerprints and a zero-knowledge proof. A mailbox makes the proof from the email that it gets, so nobody downloads or installs anything.
+**No email ends up on the blockchain.** The addresses, the subjects of the approvals and the messages never reach Stellar, only fingerprints and a zero-knowledge proof. A mailbox makes the proof from the email that it gets, so nobody downloads or installs anything.
 
 **Who it is for:** anyone who pays when somebody else confirms something by email, such as a client who approves work, a supplier who confirms a delivery or a company that announces a cancellation. The payer chooses any approver and any subject, without a new circuit or contract. People who already use [Trustless Work](https://www.trustlesswork.com) can keep their escrow there and [approve it by email](#approve-a-trustless-work-escrow-by-email).
+
+**What is new here:**
+
+| On Stellar | What releases the money | Who can approve |
+|---|---|---|
+| **Postpaid** | An email that the person sends | Any address, with any subject, chosen by the payer |
+| [Trustless Work](https://github.com/Trustless-Work) | A signature with a wallet | Whoever has a wallet. Postpaid adds the email |
+| [Veya](https://github.com/kaleababayneh/veya), [No Fake Alert](https://github.com/Gbangbolaoluwagbemiga/no-fake-alert) | The email of a bank about a transfer | The banks that they support |
+| [Sorostamp](https://github.com/ffarinas/sorostamp), [Solvent](https://github.com/karagozemin/Solvent) | Nothing: they prove what an email says | Does not apply |
 
 > **Testnet demo.** Everything below works on Stellar Testnet with test USDC and test XLM. Not audited and not for real funds. See [What is not done](#what-is-not-done).
 
@@ -34,7 +43,7 @@ A payer deposits in escrow in a Stellar contract and chooses the email that rele
 
 It proves an example before it opens, so a server that cannot make proofs never takes an email.
 
-**What it can do.** The proof is tied to the wallet that the receiver chose, and the contract checks it. A dishonest mailbox could read the headers of the emails or ignore them, but not take the money, send it to another wallet or approve anything.
+**What it can do.** The proof is tied to the wallet that the receiver chose, and the contract checks it. A dishonest mailbox could read the headers of the emails or ignore them, but not take the money, send it to another wallet or approve anything. That holds while nobody forges proofs, which the person who made the [proving key](#what-is-not-done) could do.
 
 **What it keeps.** The link of each escrow, until nothing is left to pay, and the headers of an email, until it is used. It never stores the message or the attachments. The headers of one email stay: the last one with which someone chose a wallet. The contract accepts it in any later escrow for that address, so the mailbox proves it again and that person does nothing. A newer email changes the wallet.
 
@@ -206,7 +215,7 @@ Two independent payers on the same contract, [`CCFRRAVS…`](https://stellar.exp
 - **The link is the key to the private data.** Whoever has it can read the addresses and subjects of that escrow. Without it nobody can collect, although the payer can still get a refund when the time ends. The browser of the payer keeps a copy.
 - **The fingerprint wallet is only for testnet.** The kit [has not had an independent audit](https://github.com/stellar/smart-account-kit#readme). There is no recovery: if the passkey is lost, so is the wallet. The passkey belongs to the address of the site, so a wallet made on `localhost` does not open on another domain. It was tested with a real fingerprint on one computer, in Brave, and with Chrome's simulated reader, also on a second device, but not on real phones. The same is true of signing in.
 - **The mailbox writes to few people.** Deposits on testnet are free, so it sends at most 80 emails a day, and 5 to the same address. After that, the payer sends the links. Its emails reached the inbox of two real Gmail accounts; other services were not tried.
-- **There is one mailbox, and it reads the headers.** If it is down, mail services try again for some days, and the receiver can use the file of the email. Its operator can see who approves what. Only the way with the file, in a browser with the prover files, keeps that from everyone.
+- **There is one mailbox, and it reads the headers.** If it is down, mail services try again for some days. The receiver can also use the file of the email, but only in a copy of the app that has the [prover files](#prover-files): the public site does not have them. Its operator can see who approves what. Only the way with the file, in a browser with the prover files, keeps that from everyone.
 - **An approval has to be written to the mailbox.** A notice that a company sends to the receiver does not arrive there. The receiver has to download it and drop it on the page: forwarding it breaks its signature.
 - **Wallets are public.** Stellar shows which wallet paid which, as in any payment. Two escrows that pay the same wallet can be related.
 - **An email address is as safe as its mailbox.** Whoever can send from it, or runs its mail service, can choose its wallet or approve.
@@ -218,6 +227,7 @@ Two independent payers on the same contract, [`CCFRRAVS…`](https://stellar.exp
 - **If a mail service changes its keys** between the deposit and the email, that email does not work and the payer gets a refund when the time ends.
 - **Only the sender, the subject and the date are proved**, not the message. Subjects with accents or symbols must match a past email exactly.
 - **In Trustless Work, who approves cannot change.** If that person loses their address, only a dispute there can move the money. Whoever made the link has the only copy of its secret code, in their browser.
+- **Stellar archives what nobody pays to keep.** A new escrow lasts about a week there. After that it is not lost: whoever uses it next pays to bring it back. `docker compose run --rm tools node circuits/scripts/extend.mjs` keeps the contracts and the examples for 90 days more. It ran on December 29, 2026 ([transaction](https://stellar.expert/explorer/testnet/tx/0dad773684e3e317376e04c5d9ffde2b838123556d96f4996aec19441e74162a)).
 - **Someone pays the network fee.** On testnet it is a throwaway account that the mailbox creates. Mainnet would need a sponsor or the receiver's own wallet.
 - **Without the mailbox, proving needs a computer.** The browser uses hundreds of megabytes of memory.
 - **Varial has no automated tests.** They pay with the fingerprint wallet and with the test wallet of the demo. By hand, a person deposited 5 XLM with the extension in Brave, and [an email released them](https://stellar.expert/explorer/testnet/tx/024a77b50f11411884684a192744d2ac0ddf426b96a005753e31af977490da3c). Paying in USDC with it was not tried.
@@ -236,7 +246,7 @@ Two independent payers on the same contract, [`CCFRRAVS…`](https://stellar.exp
 
 ## Related work
 
-[Sorostamp](https://github.com/ffarinas/sorostamp) and [Solvent](https://github.com/karagozemin/Solvent) proved DKIM emails on Stellar before this project. [Veya](https://github.com/kaleababayneh/veya) and [No Fake Alert](https://github.com/Gbangbolaoluwagbemiga/no-fake-alert) release money with the emails of specific banks. Here the payer chooses any approver and subject, no address is published, and the proof is made in the receiver's browser. [Trustless Work](https://github.com/Trustless-Work) offers escrows with milestones on Stellar, where whoever approves signs with a wallet. Postpaid works on its own or on top of it, and in both cases they only send an email. [Federation](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0002.md) and [Soroban Domains](https://sorobandomains.org) already give names to Stellar wallets, through a trusted server or a name that people register. On Ethereum, [Email Wallet](https://docs.zk.email/email-wallet/) sends tokens to email addresses with zkEmail. No code was taken from them.
+The projects in the table at the top came before this one or were made at the same time. [OpenZeppelin](https://github.com/OpenZeppelin/stellar-contracts/tree/main/packages/zk-email) is building a registry of the keys that sign emails. With one, the contract could check whose key it is, which today only the page does. [Federation](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0002.md) and [Soroban Domains](https://sorobandomains.org) already give names to Stellar wallets, through a trusted server or a name that people register. On Ethereum, [Email Wallet](https://docs.zk.email/email-wallet/) sends tokens to email addresses with zkEmail. No code was taken from them.
 
 ## License
 
