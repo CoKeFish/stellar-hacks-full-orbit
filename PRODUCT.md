@@ -20,7 +20,7 @@ The approver releases a milestone with an email. Their link opens it already wri
 
 ## Product Purpose
 
-Postpaid is escrow on Stellar that an email releases. It is a general-purpose engine: an escrow has an approver, a receiver and one or more milestones, each with its amount and the exact subject of the email that releases it. No email address, subject or message reaches the ledger.
+Postpaid is for following up on work and paying for it by email, one person or many. Underneath, it is escrow on Stellar that an email releases, a general-purpose engine: an escrow has an approver, a receiver and one or more milestones, each with its amount and the exact subject of the email that releases it. No email address, subject or message reaches the ledger.
 
 ## Positioning
 
