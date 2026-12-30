@@ -47,8 +47,11 @@ export function jobOf(email: SignedEmail, raw: Uint8Array, entries: Iterable<Ent
   if (!theirs.length || /^auto-/i.test(headerIn(raw, 'auto-submitted')) || headerIn(raw, 'x-autoreply') || /bulk|auto_reply/i.test(headerIn(raw, 'precedence'))) return undefined
   if (![headerIn(raw, 'to'), headerIn(raw, 'cc')].some(people => people.toLowerCase().includes(ADDRESS))) throw new Error(say('Write this email to {mailbox}. Someone else sent it here.', { mailbox: ADDRESS }))
   const [thread, subject] = [headerIn(raw, 'references') + headerIn(raw, 'in-reply-to'), simple(decodeWords(email.subject))]
-  const named = ({ packed }: Entry) => { const name = simple(unpack(packed!)!.name); return !!name && subject.includes(name) }
-  const found = [theirs.filter(({ id }) => thread.includes(`${id}.receiver`)), theirs.filter(named), theirs].find(some => some.length)!
+  // “Logo” is also in “Logo design”: the longest name is the one that they wrote.
+  const nameOf = ({ packed }: Entry) => simple(unpack(packed!)!.name)
+  const named = theirs.filter(entry => nameOf(entry) && subject.includes(nameOf(entry)))
+  const longest = Math.max(...named.map(entry => nameOf(entry).length))
+  const found = [theirs.filter(({ id }) => thread.includes(`${id}.receiver`)), named.filter(entry => nameOf(entry).length === longest), theirs].find(some => some.length)!
   if (found.length > 1) throw new Error(say('You have several payments, and this email does not say which one it is about. Answer the email that Postpaid sent you about it.'))
   return found[0]
 }

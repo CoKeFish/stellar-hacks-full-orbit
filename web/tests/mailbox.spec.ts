@@ -14,16 +14,17 @@ import { group } from './world'
 /** Ana does two jobs, and Bruno one. */
 const all = group()
 const entry = (index: number, name: string, id = String(index + 1).repeat(64)): Entry => ({ id, progress: {}, emails: {}, packed: pack({ ...detailsOf(all, index), name }) })
-const [logo, cards, menu] = [entry(0, 'Logo design'), entry(0, 'Tarjetas de presentación', 'a'.repeat(64)), entry(1, 'Menu translation')]
+const [short, logo, cards, menu] = [entry(0, 'Logo', 'b'.repeat(64)), entry(0, 'Logo design'), entry(0, 'Tarjetas de presentación', 'a'.repeat(64)), entry(1, 'Menu translation')]
 const whose = (from: string, subject: string, headers: string[] = [`To: Postpaid <${ADDRESS}>`]) => {
   const raw = new TextEncoder().encode([`From: <${from}>`, `Subject: ${subject}`, ...headers, '', 'Done!'].join('\r\n'))
-  return jobOf({ sender: from, subject } as SignedEmail, raw, [logo, cards, menu])
+  return jobOf({ sender: from, subject } as SignedEmail, raw, [short, logo, cards, menu])
 }
 
 test('the mailbox finds the job that an email delivers', () => {
   const [ana, bruno] = all.people.map(({ email }) => email)
   expect(whose(bruno, 'I am done')).toBe(menu) // the only one that he has
   expect(whose(ana, 'Re: the logo design!')).toBe(logo)
+  expect(whose(ana, 'The logo is ready')).toBe(short)
   expect(whose(ana, 'RE: TARJETAS DE PRESENTACION')).toBe(cards)
   // The thread says more than the subject.
   expect(whose(ana, 'Re: Logo design', [`To: ${ADDRESS}`, 'In-Reply-To:', ` <${cards.id}.receiver@mail.example>`])).toBe(cards)
