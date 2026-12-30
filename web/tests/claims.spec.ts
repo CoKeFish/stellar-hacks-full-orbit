@@ -239,6 +239,11 @@ test('a payer answers one question at a time, and can change any answer', async 
   await page.locator('#receiver').fill('GABC')
   await next.click()
   await expect(page.locator('#receiver-error')).toContainText('Write an email address, a Stellar address or a name')
+  // Nobody could take the money out of the contract itself.
+  await page.locator('#receiver').fill(deployment.contract)
+  await next.click()
+  await expect(page.locator('#receiver-error')).toContainText('is not a wallet: nobody could take the money out of it')
+  await expect(page.locator('#approver')).toBeHidden()
   await accessible(page)
   await page.locator('#receiver').fill(WALLET)
   // One click is enough, even if it is also what ends the writing.
@@ -264,14 +269,13 @@ test('a payer answers one question at a time, and can change any answer', async 
   await expect(amount).toBeFocused()
   await expect(subject).toBeHidden() // the app wrote it
   await expect(next).toHaveText('Deposit')
-  await amount.fill('0')
-  await next.click()
-  await expect(page.locator('#milestones .error')).toContainText('above zero')
-  await amount.fill('1,000')
-  await expect(page.locator('#milestones .error')).toBeEmpty() // it is being corrected
-  await expect(amount).toHaveAttribute('aria-invalid', 'false')
-  await next.click()
-  await expect(page.locator('#milestones .error')).toContainText('without a sign for the thousands')
+  for (const [wrong, reason] of [['0', 'above zero'], ['-5', 'above zero'], ['1,000', 'without a sign for the thousands'], ['12,5', 'only the number'], ['1.12345678', 'seven decimals'], ['1234567890123', 'a smaller amount']]) {
+    await amount.fill(wrong)
+    await expect(page.locator('#milestones .error')).toBeEmpty() // it is being corrected
+    await expect(amount).toHaveAttribute('aria-invalid', 'false')
+    await next.click()
+    await expect(page.locator('#milestones .error')).toContainText(reason)
+  }
   await page.locator('#edit-subjects').click()
   await subject.fill('Approved: diseño 1')
   await next.click()
@@ -707,6 +711,12 @@ test('a broken link says what to do', async ({ page }) => {
   await page.getByRole('button', { name: 'Open' }).click()
   await expect(page.locator('#title')).toHaveText('No answer from Stellar')
   await expect(page.locator('#nothing')).toBeVisible()
+  // A link that lost its end: the connection has nothing to do with it.
+  for (const view of ['escrow', 'deposit', 'approve']) {
+    await page.goto(`/#/${view}/${deployment.escrows.flight.id.slice(0, 32)}`)
+    await expect(page.locator('#title')).toHaveText('Escrow not found')
+    await expect(page.locator('#intro')).toContainText('Check that the link is complete')
+  }
   await page.goto('/#/receive')
   await expect(page.locator('#nothing')).toBeHidden()
 })

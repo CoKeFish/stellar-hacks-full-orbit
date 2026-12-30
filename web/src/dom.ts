@@ -33,8 +33,14 @@ export function parseAmount(text: string) {
   return match ? BigInt(match[1]) * 10_000_000n + BigInt((match[2] ?? '').padEnd(7, '0')) : 0n
 }
 /** Why it is not an amount. Empty if it is. */
-export const amountProblem = (text: string) => parseAmount(text) ? '' : /[1-9]/.test(text)
-  ? t('Write the amount without a sign for the thousands, such as 1000 or 12.5.') : t('Write an amount above zero, such as 12.5.')
+export function amountProblem(text: string) {
+  if (parseAmount(text)) return ''
+  const [amount, whole = ''] = text.trim().replace(decimalSign(), '_').match(/^(\d+)(?:_\d+)?$/) ?? []
+  if (/^-|^[0.,]*$/.test(text.trim())) return t('Write an amount above zero, such as 12.5.')
+  if (/^\d{1,3}([.,' ]\d{3})+([.,]\d+)?$/.test(text.trim())) return t('Write the amount without a sign for the thousands, such as 1000 or 12.5.')
+  if (!amount) return t('Write only the number, such as 1000 or 12.5.')
+  return whole.length > 12 ? t('Write a smaller amount.') : t('Write seven decimals or fewer.')
+}
 export function formatAmount(units: bigint) {
   const decimals = (units % 10_000_000n).toString().padStart(7, '0').replace(/0+$/, '')
   return (units / 10_000_000n).toLocaleString(locale()) + (decimals && decimalSign() + decimals)

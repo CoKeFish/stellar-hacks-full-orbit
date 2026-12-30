@@ -833,6 +833,17 @@ test('whoever chose a wallet once does nothing in the next escrow', async ({ pag
   await expect(page.locator('#send-links')).toHaveText('See it as the approver')
 })
 
+test('the demo says how much test money there is', async ({ page }) => {
+  await page.goto('/#/demo')
+  for (const next of ['Continue', 'Continue']) await page.getByRole('button', { name: next, exact: true }).click()
+  await page.locator('[name=amount]').fill('20000')
+  await page.getByRole('button', { name: 'Deposit 20,000 USDC' }).click()
+  await expect(page.locator('#deposit-result')).toContainText('There was no test USDC for an amount so large. Write 1000 or less.', { timeout: 60_000 })
+  await page.locator('[name=amount]').fill('1000')
+  await page.getByRole('button', { name: 'Deposit 1,000 USDC' }).click()
+  await deposited(page)
+})
+
 test('the contract decides when the money can go back, not the clock of the browser', async ({ page }) => {
   await deposit(page, 'Approved: BK5520-1', ['3', '4'])
   await page.clock.setFixedTime(Date.now() + 60 * 86_400_000)

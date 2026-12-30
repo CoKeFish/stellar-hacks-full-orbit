@@ -93,7 +93,9 @@ export async function send<Result>(call: Promise<AssembledTransaction<Result>>, 
   return { hash: txHash, ledger }
 }
 
+/** Undefined if there is none, also when the id is not whole. */
 export async function getEscrow(id: string): Promise<Record | undefined> {
+  if (!/^[0-9a-f]{64}$/.test(id)) return undefined
   try {
     return (await simulated((await contract()).get({ id: fromHex(id) }))).result.unwrap()
   } catch (reason) {

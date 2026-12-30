@@ -1,6 +1,6 @@
 import { t, translate } from './i18n'
 import { isSimulated, keysOf, MAX_ADDRESS, type Key } from './mail'
-import { obstacle } from './money'
+import { deadEnd, obstacle } from './money'
 import { isAddress } from './stellar'
 
 /** An email address and the keys that sign for it today. */
@@ -23,12 +23,17 @@ export async function findApprover(text: string): Promise<Mailbox> {
   return { email, keys }
 }
 
+function usable(wallet: string) {
+  const problem = deadEnd(wallet)
+  if (problem) throw new Error(problem)
+  return wallet
+}
 /** Reads an email address, a name such as ana*lobstr.co or a Stellar address. */
 export async function findReceiver(text: string): Promise<Receiver> {
-  if (isAddress(text)) return { wallet: text }
+  if (isAddress(text)) return { wallet: usable(text) }
   if (text.includes('*')) {
     const source = text.slice(text.lastIndexOf('*') + 1).toLowerCase()
-    return { wallet: await federated(text, source), source }
+    return { wallet: usable(await federated(text, source)), source }
   }
   const email = text.toLowerCase()
   if (!isEmail(email)) throw new Error(t('Write an email address, a Stellar address or a name such as ana*lobstr.co.'))
