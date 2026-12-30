@@ -617,7 +617,6 @@ export const es = {
   Remove: 'Quitar',
   'In the demo, the files can take 3 MB.': 'En la demo, los archivos pueden pesar 3 MB.',
   'Hi! The website is online, with the menu and the map.': '¡Hola! La web ya está publicada, con el menú y el mapa.',
-  'Milestone {number}: {subject}': 'Hito {number}: {subject}',
   'milestone {number}': 'hito {number}',
   Delivered: 'Entregado',
   '{person} can already see it, and has to approve it.': '{person} ya puede verlo y tiene que aprobarlo.',

@@ -48,7 +48,7 @@ The receiver writes a normal email, from any mail app: what they did, and their 
 
 **Anyone with the link can check it without trusting the mailbox.** The page checks the signature of the email and that it is from the receiver that the contract knows, computes the fingerprint, and looks for the memo on Stellar. Then it gets the email itself, checks that its text and its files are the ones that were signed, and lets people download them. If something does not match, it says so.
 
-Another email corrects the one before, and both stay. An automatic answer, such as the one of someone on vacation, delivers nothing. The files can take 14 MB in each email and 60 MB in each escrow; for more, a link in the text is enough.
+Another email corrects the one before, and both stay. An automatic answer, such as the one of someone on vacation, delivers nothing. The files can take 14 MB in each email and 60 MB in each escrow, which takes 20 emails; for more, a link in the text is enough.
 
 A delivery moves no money: only the email of whoever approves does.
 

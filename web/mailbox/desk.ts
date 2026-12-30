@@ -316,7 +316,7 @@ export async function originalFor(request: string) {
   return isTheirs && existsSync(originalOf(fingerprint)) ? readFileSync(originalOf(fingerprint)) : undefined
 }
 const sizeOf = (names: string[]) => names.reduce((all, name) => all + (existsSync(originalOf(name)) ? statSync(originalOf(name)).size : 0), 0)
-const ROOM = { escrow: 60e6, all: 3e9 }
+const ROOM = { emails: 20, escrow: 60e6, all: 3e9 }
 
 /** The milestone that the subject names, or the first one that waits. */
 function milestoneOf(subject: string, { outcomes }: Escrow) {
@@ -341,7 +341,7 @@ const takeDelivery = (entry: Entry, email: SignedEmail, raw: Uint8Array) => inDe
   if (!(await hasSignedBody(email.header, raw))) throw new Error(say('The signature of this email does not cover its text. Send it again, without a program that changes it on the way.'))
   const content = await readContent(raw)
   if (!content.note && !content.files.length) throw new Error(say('This email is empty. Write what you did, or attach your files.'))
-  if (sizeOf(handed.map(other => other.fingerprint)) + raw.length > ROOM.escrow || sizeOf(readdirSync(ORIGINALS)) + raw.length > ROOM.all) {
+  if (handed.length >= ROOM.emails || sizeOf(handed.map(other => other.fingerprint)) + raw.length > ROOM.escrow || sizeOf(readdirSync(ORIGINALS)) + raw.length > ROOM.all) {
     throw new Error(say('There is no more room for the files of this job. Send a link to them instead.'))
   }
   writeFileSync(originalOf(fingerprint), await lock(details.code, raw), { mode: 0o600 })
