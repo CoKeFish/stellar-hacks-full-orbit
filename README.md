@@ -8,8 +8,8 @@ Whoever hires several people spends the week in threads: who finished, who has t
 
 1. **Pay one person or many.** Paste a list and sign once. The money, in USDC or XLM, waits in a Stellar contract.
 2. **Follow up on one page.** For each person: what was agreed, who has to act now, until when and what was paid. Reminders go in the same thread.
-3. **The job is delivered with a normal email.** The receiver answers Postpaid, says what they did and attaches the files. That email is already signed, and its fingerprint is written on Stellar: who delivered what, and when.
-4. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: milestone 2”, and the receiver gets paid, usually in less than a minute. **They need no wallet, no account and no app.**
+3. **The job is delivered with a normal email.** The receiver answers Postpaid, says what they did and attaches the files. That email is already signed, and its fingerprint is written on Stellar with the date. Whoever has the link can check who delivered what.
+4. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: milestone 2”, and the receiver gets paid, in less than a minute if no other email is in line. **They need no wallet, no account and no app.**
 
 [![The home of Postpaid: follow up and pay by email](docs/images/home.jpg)](https://postpaid-stellar.vercel.app)
 
@@ -23,13 +23,14 @@ Whoever hires several people spends the week in threads: who finished, who has t
 
 **Where it could start:** platforms that already use Trustless Work, which [reports](https://partners.circle.com/partner/trustless-work) more than 1,200 escrows on Stellar mainnet. Whoever approves there needs a wallet, and with Postpaid an email is enough. No platform uses it yet.
 
-**No email ends up on the blockchain.** The addresses, the subjects of the approvals and the messages never reach Stellar, only fingerprints and a zero-knowledge proof.
+**No email ends up on the blockchain.** The addresses, the subjects of the approvals and the messages never reach Stellar, only fingerprints and a zero-knowledge proof. In Trustless Work the subject is public, and has no personal data.
 
 | On Stellar | What releases the money | Who can approve |
 |---|---|---|
 | **Postpaid** | An email that the person sends | Any address, with any subject, chosen by the payer |
 | [Trustless Work](https://github.com/Trustless-Work) | A signature with a wallet | Whoever has a wallet. Postpaid adds the email |
 | [Veya](https://github.com/kaleababayneh/veya), [No Fake Alert](https://github.com/Gbangbolaoluwagbemiga/no-fake-alert) | The email of a bank about a transfer | The banks that they support |
+| [Zarf](https://developers.stellar.org/meetings/2026/07/02) | Signing in with Google, which proves that an email address is yours | Nobody: whoever has the address claims the tokens |
 | [Sorostamp](https://github.com/ffarinas/sorostamp), [Solvent](https://github.com/karagozemin/Solvent) | Nothing: they prove what an email says | Does not apply |
 
 > **Testnet only.** Not audited and not for real funds. See [What is not done](#what-is-not-done).
@@ -40,11 +41,11 @@ Whoever hires several people spends the week in threads: who finished, who has t
 2. **The receiver** opens theirs, creates a wallet with a fingerprint or brings one, and confirms it with an email that is already written.
 3. **The approver** opens theirs, taps *Approve* and sends the email that appears.
 4. **The mailbox** gets both emails. Mail servers already sign what they send (DKIM), and it turns that signature into a Groth16 proof: *the holder of this key signed an email from this address, with this subject, on this date*.
-5. **The contract** checks the proof with Stellar's native BN254 pairing and pays. What nobody collects in time goes back to the payer.
+5. **The contract** checks the proof with Stellar's native BN254 pairing and pays. If the time ends without a payment, the payer gets a refund with one click.
 
 **With several people,** a small contract opens one escrow for each in the same transaction, up to 30. Each one ends on its own, and whoever approves gets a single notice with the whole list.
 
-There is no admin: nobody can change an escrow or move its money elsewhere. The mailbox cannot either, because each proof is tied to the wallet that the receiver chose. If the mailbox is down, the browser of the receiver makes the proof.
+There is no admin, and nobody can change an escrow. The mailbox cannot send the money elsewhere, because each proof is tied to the wallet that the receiver chose. One exception, for now: whoever made the test proving key [could forge proofs](#what-is-not-done). If the mailbox is down, the browser of the receiver makes the proof.
 
 **It also works:**
 
@@ -76,7 +77,7 @@ Open the local URL that Vite prints, with `localhost` and not `127.0.0.1`, where
 ```sh
 cd web && npx playwright install chromium && npm test                 # the screens
 docker compose run --rm tools bash -c 'cd contracts && cargo test'    # the contracts, with real proofs
-cd web && LIVE_TESTNET=1 npm test                                     # whole payments on testnet
+cd web && npm run prover && LIVE_TESTNET=1 npm test                   # whole payments on testnet; downloads 244 MB once
 ```
 
 To run your own mailbox, create your own proving key or deploy the contracts, see [Development](docs/development.md).
@@ -114,7 +115,7 @@ The author made these tests with their own accounts, so no outside user has trie
 - **An approval is all or nothing.** There are no disputes, except in Trustless Work, which has its own.
 - **A delivery proves who said what and when**, not that the work is good. Its mailbox keeps the only copy of the files, encrypted, for 90 days.
 - **The approver has to write to the mailbox.** A notice that a company sends on its own does not arrive there: the receiver has to download it and drop it on the page.
-- **There is one mailbox, and its operator can see who approves what.** Anyone can run another.
+- **There is one mailbox, and its operator can see who approves what.** It proves one email at a time, about half a minute each, so many at once wait in line. Anyone can run another.
 - **Only Gmail and Microsoft 365 were tested with real accounts.** The fingerprint wallet was not tried on real phones.
 - **The keys of mail services are a list updated by hand**, because DNS does not list them.
 
