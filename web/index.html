@@ -359,7 +359,7 @@
                 </li>
                 <li>
                   <h2>Wait until it is paid</h2>
-                  <div class="now"><p>There is nothing else to do.</p><p class="waiting" role="status" hidden></p></div>
+                  <div class="now"><p id="whose-turn"></p><div class="buttons"><button type="button" class="secondary" id="remind" hidden>Remind them</button></div><p class="waiting" role="status" hidden></p></div>
                 </li>
               </ol>
               <ol class="path" id="collect" hidden>
@@ -398,7 +398,24 @@
                 <li id="claim">
                   <h2>Get the money</h2>
                   <div class="now">
-                    <p>There is nothing else to do. The money arrives when <b id="claim-from"></b> approves by email.</p>
+                    <p>The money arrives when <b id="claim-from"></b> approves by email.</p>
+                    <div id="delivery" hidden>
+                      <div class="buttons"><button type="button" class="primary" id="start-delivery">I finished</button></div>
+                      <form id="deliver" novalidate hidden>
+                        <div class="order">
+                          <label class="cell"><span>Milestone</span><select id="delivery-milestone"></select></label>
+                          <label class="cell"><span>What did you deliver?</span><textarea id="delivery-note" rows="3" aria-describedby="delivery-error"></textarea></label>
+                          <label class="cell"><span>Link, if there is one</span><input id="delivery-link" type="url" autocomplete="off" spellcheck="false" aria-describedby="delivery-error"></label>
+                        </div>
+                        <ul id="delivery-names"></ul>
+                        <p class="hint"><button type="button" class="text-link" id="add-file">Add a file</button> It stays on your computer. Only its fingerprint is saved, so anyone can check that a copy is the same.</p>
+                        <input type="file" id="delivery-files" multiple aria-label="Files that you deliver" hidden>
+                        <p role="alert" class="error" id="delivery-error"></p>
+                        <div class="buttons"><a class="primary" id="write-delivery">Write the email</a></div>
+                        <p class="hint">Your email signs it. Do not change its subject.</p>
+                      </form>
+                      <p class="waiting" id="delivery-wait" role="status" hidden>Waiting for your email. It can take a minute.</p>
+                    </div>
                     <p class="note" data-state="warning" id="claim-note"></p>
                     <p class="hint"><a class="text-link" id="ask-approval">Is it late? Remind them</a> <button type="button" class="text-link" id="change-wallet">Use another wallet</button></p>
                     <details class="with-file">
@@ -431,6 +448,11 @@
               <div id="parts">
                 <h2>Milestones</h2>
                 <ol class="order" id="ledger"></ol>
+              </div>
+              <div id="story">
+                <div class="handed" id="escrow-handed"></div>
+                <div id="escrow-news" hidden></div>
+                <details id="escrow-past"><summary>History</summary><ol class="history"></ol></details>
               </div>
             </div>
           </section>
@@ -518,6 +540,7 @@
                 </picture>
                 <img class="opened" src="./src/assets/art/box-open.webp" alt="" width="130" height="187" loading="lazy">
               </div>
+              <div class="handed" id="approval-handed"></div>
               <div id="approval-help">
                 <h2>Send one email</h2>
                 <p>It opens already written. Send it from <b id="approval-from"></b> without changing the subject.</p>
@@ -555,6 +578,7 @@
               </div>
               <fieldset class="chips" id="group-filter"><legend>Show</legend><div></div></fieldset>
               <ol class="order" id="group-rows"></ol>
+              <div id="group-news" hidden></div>
             </div>
           </section>
 
@@ -723,12 +747,36 @@
         <p><strong></strong><span class="job"></span></p>
         <b></b>
         <div class="turn"><p><span class="status"></span> <span class="due"></span></p><div class="act"></div></div>
+        <div class="handed"></div>
         <details>
           <summary>History</summary>
           <ol class="history"></ol>
           <div class="more"><a class="text-link write"></a><button type="button" class="text-link copy">Copy the link of the receiver</button></div>
         </details>
       </li>
+    </template>
+    <template id="delivery-card">
+      <article class="delivery-card">
+        <h3></h3>
+        <p class="said" translate="no"></p>
+        <a class="place-of" translate="no"></a>
+        <ul translate="no"></ul>
+        <p class="checks"><span class="signer"></span><a class="fingerprint"></a><button type="button" class="text-link check-file">Check a file</button></p>
+        <input type="file" aria-label="File to check" hidden>
+        <p class="answer-file" role="status"></p>
+      </article>
+    </template>
+    <template id="news-box">
+      <details>
+        <summary>Get the news by email</summary>
+        <p>When someone delivers, when a payment is made and when a date is close. You ask for it with an email that is already written.</p>
+        <div class="share">
+          <label><span>Your email</span><input autocomplete="email" autocapitalize="none" spellcheck="false"></label>
+          <a class="secondary write-news">Write the email</a>
+        </div>
+        <p class="waiting" role="status" hidden>Waiting for your email. It can take a minute.</p>
+      </details>
+      <p class="hint news-on" hidden>The news of this follow-up already go out by email.</p>
     </template>
     <template id="ledger-row">
       <li class="row">

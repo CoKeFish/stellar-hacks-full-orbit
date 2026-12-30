@@ -2,15 +2,17 @@ import { createTransport } from 'nodemailer'
 import type { Details, Person } from '../src/details'
 import { es } from '../src/es'
 import type { Group } from '../src/group'
-import { letterToApprover, letterToGroupApprover, letterToReceiver, reminderToApprover, reminderToReceiver, type Tell } from '../src/letters'
+import { deliveredToApprover, letterToApprover, letterToGroupApprover, letterToReceiver, newsLetter, newsLine, reminderToApprover, reminderToReceiver, type Tell } from '../src/letters'
 import { currencyOf } from '../src/money'
+import type { Fact } from '../src/news'
 import type { Record } from '../src/stellar'
 import { fill } from '../src/words'
 
 // Sends each person of an escrow their link, so the payer does not have to. It
 // needs an account in a mail service: without one, the app offers the payer an
 // email that is already written.
-const { MAIL_RELAY, MAIL_FROM = '', APP_URL = 'https://postpaid-stellar.vercel.app' } = process.env
+const { MAIL_RELAY, MAIL_FROM = '' } = process.env
+export const APP_URL = process.env.APP_URL ?? 'https://postpaid-stellar.vercel.app'
 const relay = MAIL_RELAY && MAIL_FROM ? createTransport(MAIL_RELAY) : undefined
 export const canPost = relay !== undefined
 
@@ -32,12 +34,17 @@ const escape = (text: string) => text.replace(/[&<>"]/g, char => `&#${char.charC
 const isPlain = (name: string) => name.length <= 60 && !/[\r\n<>]|:\/\/|\w\.\w{2,}|@/.test(name)
 
 const tellIn = (language: string): Tell => (text, ...[values]) => fill(language === 'es' ? es[text] : text, values)
-const amountOf = ({ escrow }: Record, language: string) => {
-  const total = Number(escrow.milestones.reduce((sum, { amount }) => sum + amount, 0n)) / 1e7
+const amountOf = ({ escrow }: Record, language: string, only?: number) => {
+  const total = Number(escrow.milestones.reduce((sum, { amount }, index) => only === undefined || only === index ? sum + amount : sum, 0n)) / 1e7
   return `${total.toLocaleString(language, { maximumFractionDigits: 7 })} ${currencyOf(escrow.token) ?? tellIn(language)('of an unknown token')}`
 }
 
-type Notice = { subject: string, title: string, text: string, button: string, link: string }
+type Notice = {
+  subject: string, title: string, text: string, button: string, link: string
+  lines?: string[]
+  /** The email that stops these ones, for whoever asked for them. */
+  stop?: string
+}
 export function noticeFor(who: 'receiver' | 'approver', { id, packed, details, record, language, again }: { id: string, packed: string, details: Details, record: Record, language: string, again: boolean }): Notice {
   const tell = tellIn(language)
   const amount = amountOf(record, language)
@@ -56,6 +63,29 @@ export function noticeForGroup({ name: written, people }: Group, id: string, pac
   return { subject, title: name, text: again ? reminderToApprover(tell, { name }) : text, button: tell('See them and approve'), link: `${APP_URL}/#/approvals/${id}/${packed}` }
 }
 
+/** The same letters for whoever approves, when there is something to look at. */
+export function noticeOfDelivery(notice: Notice, details: Details, language: string): Notice {
+  const tell = tellIn(language)
+  return { ...notice, text: deliveredToApprover(tell, { name: isPlain(details.name) ? details.name : notice.title, person: details.receiver!.email }), button: tell('See what they delivered') }
+}
+
+/** The payer chose the last second of a day, wherever they live. */
+const dayOf = (seconds: bigint, language: string) => new Date((Number(seconds) - 43_200) * 1000).toLocaleDateString(language, { timeZone: 'UTC', month: 'long', day: 'numeric' })
+export type News = { fact: Fact, record: Record, person: string, job: string }
+/** @param news empty in the first one, which only says what comes next */
+export function noticeOfNews(written: string, news: News[], link: string, stop: string, language: string): Notice {
+  const tell = tellIn(language)
+  const { subject, first, text } = newsLetter(tell, { name: isPlain(written) ? written : 'Postpaid' })
+  return {
+    subject, title: subject, text: news.length ? text : first, link, button: tell('See the follow-up'), stop,
+    lines: news.map(({ fact: { kind, milestone }, record, person, job }) => newsLine(tell, kind, {
+      person: isPlain(person) || isAddress(person) ? person : tell('the receiver'), job: isPlain(job) ? job : tell('Milestone {number}', { number: String(milestone + 1) }),
+      amount: amountOf(record, language, milestone), date: dayOf(record.escrow.milestones[milestone].email_by, language),
+    })),
+  }
+}
+const isAddress = (text: string) => /^[^\s@<>]+@[^\s@<>]+$/.test(text)
+
 /**
  * The emails to one person about the same escrow go in one thread. Every one
  * names the same root, which no email has: some mail services change the
@@ -72,13 +102,14 @@ function headersOf({ root, again, replyTo }: Thread) {
 }
 
 /** @returns if it left. Fails if the mail service does not take it. */
-export async function post(person: Person, { subject, title, text, button, link }: Notice, thread: Thread, language: string) {
+export async function post(person: Pick<Person, 'email'>, { subject, title, text, button, link, lines = [], stop }: Notice, thread: Thread, language: string) {
   if (!relay || !countsFor(person.email)) return false
-  const footer = tellIn(language)('Someone wrote your address in Postpaid, which holds payments until an email approves them. If you do not expect this, ignore it. It runs on Stellar Testnet: its money has no value.')
+  const tell = tellIn(language)
+  const footer = stop ? tell('You asked for these emails. Postpaid runs on Stellar Testnet: its money has no value.') : tell('Someone wrote your address in Postpaid, which holds payments until an email approves them. If you do not expect this, ignore it. It runs on Stellar Testnet: its money has no value.')
   await relay.sendMail({
-    from: MAIL_FROM, to: person.email, subject: thread.again ? `Re: ${subject}` : subject, headers: { 'Auto-Submitted': 'auto-generated' }, ...headersOf(thread),
-    text: `${text}\n\n${link}\n\n${footer}`,
-    html: `<div style="max-width:520px;margin:0 auto;padding:24px;font:17px/1.5 system-ui,sans-serif;color:#14294a"><p style="font-size:26px;font-weight:700;margin:0 0 12px">${escape(title)}</p><p style="margin:0 0 22px">${escape(text)}</p><p style="margin:0 0 30px"><a href="${escape(link)}" style="display:inline-block;padding:13px 26px;border-radius:6px;background:#174ebf;color:#fff;font-weight:600;text-decoration:none">${escape(button)}</a></p><p style="margin:0;font-size:14px;color:#51617a">${escape(footer)}</p></div>`,
+    from: MAIL_FROM, to: person.email, subject: thread.again ? `Re: ${subject}` : subject, headers: { 'Auto-Submitted': 'auto-generated', ...stop && { 'List-Unsubscribe': `<${stop}>` } }, ...headersOf(thread),
+    text: [text, ...lines.map(line => `- ${line}`), link, footer, ...stop ? [`${tell('Stop these emails')}: ${stop}`] : []].join('\n\n'),
+    html: `<div style="max-width:520px;margin:0 auto;padding:24px;font:17px/1.5 system-ui,sans-serif;color:#14294a"><p style="font-size:26px;font-weight:700;margin:0 0 12px">${escape(title)}</p><p style="margin:0 0 22px">${escape(text)}</p>${lines.length ? `<ul style="margin:0 0 22px;padding-left:20px">${lines.map(line => `<li style="margin:0 0 8px">${escape(line)}</li>`).join('')}</ul>` : ''}<p style="margin:0 0 30px"><a href="${escape(link)}" style="display:inline-block;padding:13px 26px;border-radius:6px;background:#174ebf;color:#fff;font-weight:600;text-decoration:none">${escape(button)}</a></p><p style="margin:0;font-size:14px;color:#51617a">${escape(footer)}${stop ? ` <a href="${escape(stop)}" style="color:#174ebf">${escape(tell('Stop these emails'))}</a>` : ''}</p></div>`,
   })
   return true
 }

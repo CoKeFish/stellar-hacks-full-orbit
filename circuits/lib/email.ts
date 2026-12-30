@@ -238,6 +238,21 @@ export async function readEmail(raw: Uint8Array, lookup: Lookup): Promise<Signed
   throw problem
 }
 
+/**
+ * Checks again an email of which only the signed headers were kept, with the
+ * key that signed it. Undefined if the signature is not of those headers.
+ */
+export async function readSigned({ header, signature, modulus }: Pick<SignedEmail, 'header' | 'signature' | 'modulus'>) {
+  const base64Url = (value: bigint) => toBase64(toBytes((value.toString(16).padStart(512, '0').match(/../g) ?? [])
+    .map(pair => String.fromCharCode(parseInt(pair, 16))).join('')).buffer).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const key = await crypto.subtle.importKey('jwk', { kty: 'RSA', n: base64Url(modulus), e: 'AQAB' }, RSA, false, ['verify'])
+  const bytes = fromBase64(base64Url(signature).replace(/-/g, '+').replace(/_/g, '/'))
+  if (!(await crypto.subtle.verify(RSA, key, bytes, toBytes(header)))) return undefined
+  const [sender, subject, date] = ['from', 'subject', 'date'].map(name => locate(header, name)?.value)
+  const sentAt = date && parseDate(date)
+  return sender && subject && sentAt ? { sender: splitFrom(sender).address, subject, sentAt } : undefined
+}
+
 /** Decodes accents and symbols (RFC 2047) for display. */
 export function decodeWords(text: string) {
   const decode = (bytes: Uint8Array, charset = 'utf-8') => {

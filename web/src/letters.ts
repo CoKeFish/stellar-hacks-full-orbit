@@ -1,4 +1,5 @@
 import type { Text } from './es'
+import type { Fact } from './news'
 import type { Values } from './words'
 
 // The emails that carry the link of each person. The payer sends one for
@@ -26,6 +27,24 @@ export const reminderToReceiver = (tell: Tell, { name, amount }: About) =>
   tell('{amount} for “{name}” still wait for you. Choose the wallet where you want them:', { amount, name })
 export const reminderToApprover = (tell: Tell, { name }: Pick<About, 'name'>) =>
   tell('“{name}” still waits for your approval. If the job is done, approve it here:', { name })
+
+/** What whoever approves reads when the receiver delivers. What they wrote stays in the page: this email has no words of theirs. */
+export const deliveredToApprover = (tell: Tell, { name, person }: { name: string, person: string }) =>
+  tell('{person} says that “{name}” is done. See what they delivered and, if it is right, approve it:', { person, name })
+
+/** The emails for whoever asked for the news: the first one says what comes next, and the others what happened. */
+export const newsLetter = (tell: Tell, { name }: Pick<About, 'name'>) => ({
+  subject: tell('News of “{name}”', { name }),
+  first: tell('You get an email here when someone delivers, when a payment is made and when a date is close.'),
+  text: tell('This is new:'),
+})
+export type Told = { person: string, job: string, amount: string, date: string }
+export const newsLine = (tell: Tell, kind: Fact['kind'], { person, job, amount, date }: Told) => ({
+  delivered: () => tell('{person} delivered “{job}”. It waits for the approval.', { person, job }),
+  paid: () => tell('{amount} paid to {person} for “{job}”.', { amount, person, job }),
+  soon: () => tell('The last day to approve “{job}”, of {person}, is {date}.', { job, person, date }),
+  refund: () => tell('Nobody approved “{job}”, of {person}, in time. You can ask for {amount} back.', { job, person, amount }),
+})[kind]()
 
 /** One email for whoever is in the escrow. Only the emails of each person count, so nobody can use the link of another. */
 export function letterToAll(tell: Tell, { name, amount }: About, links: { receiver?: string, approver?: string }) {

@@ -1,5 +1,5 @@
-import { explorer } from './claims'
 import { showCompose } from './compose'
+import type { Handed } from './delivery'
 import { offer } from './demo'
 import { pack, type Details } from './details'
 import { approvalsLink, copyButton, escrowLink, formatDate, get, message, remember, remembered, shortKey, showAddress } from './dom'
@@ -7,11 +7,13 @@ import { detailsOf, idOf, packGroup, unpackGroup, type Group, type Member } from
 import { localize, t, translate } from './i18n'
 import { letterToGroupApprover, letterToReceiver, reminderToApprover, reminderToReceiver } from './letters'
 import { isSimulated, simulateEmail, WALLET_SUBJECT } from './mail'
-import { approvalEmail, canSendLinks, handIn, progressOfGroup, remindInGroup, sendGroupLinks, watch, type GroupProgress, type Progress } from './mailbox'
+import { approvalEmail, canSendLinks, handIn, canRemind, progressOfBook, remind, sendGroupLinks, watch, type BookProgress, type Progress } from './mailbox'
 import { fits, reasonOf } from './match'
 import { currencyOf, receiverWallet } from './money'
 import { milestonesOf, money, type State } from './record'
+import { SOON } from './news'
 import { failureOf, feeAccount, getEscrows, refundMilestone, type Record } from './stellar'
+import { eventsOf, isDelivered, lastFor, newsBox, readDeliveries, showDelivery, showHistory, type Event } from './story'
 
 // Several payments in one page: what was agreed with each person, what comes
 // next, who has to do it and what already happened. Whoever pays follows them
@@ -25,6 +27,8 @@ type Row = {
   progress: Progress
   /** When Postpaid wrote to them. */
   letters: number[]
+  /** What they delivered. */
+  handed: Handed[]
 }
 type Page = {
   id: string
@@ -37,7 +41,7 @@ type Page = {
   approving: boolean
   demo: boolean
   /** What the mailbox said last, and whether it already had time to say something. */
-  heard?: GroupProgress
+  heard?: BookProgress
   asked?: boolean
   /** Whether the mailbox can write to people. */
   posts?: boolean
@@ -51,7 +55,7 @@ type Page = {
 let current: Page | undefined
 
 /** What comes next for someone, in the order in which it needs attention. */
-const TURNS = ['refund', 'link', 'wallet', 'approve', 'late', 'busy', 'paid', 'refunded'] as const
+const TURNS = ['refund', 'delivered', 'link', 'wallet', 'approve', 'late', 'busy', 'paid', 'refunded'] as const
 type Turn = typeof TURNS[number]
 type Milestone = ReturnType<typeof milestonesOf>[number]
 type Next = {
@@ -76,24 +80,24 @@ function nextOf(page: Page, row: Row): Next {
   if (expired) return { turn: 'refund', about: expired, toApprove }
   if (moving) return { turn: 'busy', about: moving, toApprove }
   if (!open) return { turn: milestones.every(({ state }) => state === 'paid') ? 'paid' : 'refunded' }
-  if (toApprove && !page.paying) return { turn: 'approve', about: toApprove, toApprove }
+  const turn = toApprove && isDelivered(row.handed, toApprove.index) ? 'delivered' : 'approve'
+  if (toApprove && !page.paying) return { turn, about: toApprove, toApprove }
   // Too late to approve it, a wallet only matters if the approval already waits for it.
   if (!row.record.wallet && (open.state === 'open' || isHeld(row))) return { turn: hasLink(page, row) ? 'wallet' : 'link', about: toApprove ?? open, toApprove }
-  return toApprove ? { turn: 'approve', about: toApprove, toApprove } : { turn: 'late', about: open }
+  return toApprove ? { turn, about: toApprove, toApprove } : { turn: 'late', about: open }
 }
 /** Postpaid sends the links. If it cannot, the payer does. */
 const hasLink = ({ id, heard, asked, demo }: Page, { index, letters }: Row) =>
   demo || !asked || !!heard?.sending || letters.length > 0 || entryOf(id)?.receipts[`${index}:link`] !== undefined
 
-const SOON = 3 * 86_400
-const isSoon = ({ turn, about }: Next) => (turn === 'wallet' || turn === 'approve' || turn === 'link') && about?.state === 'open' && Number(about.email_by) - Date.now() / 1000 < SOON
+const isSoon = ({ turn, about }: Next) => ['wallet', 'approve', 'delivered', 'link'].includes(turn) && about?.state === 'open' && Number(about.email_by) - Date.now() / 1000 < SOON
 
 // The parts of the list that someone can look at alone.
-const FILTERS = ['all', 'soon', 'wallet', 'approve', 'refund', 'paid'] as const
+const FILTERS = ['all', 'soon', 'delivered', 'wallet', 'approve', 'refund', 'paid'] as const
 type Filter = typeof FILTERS[number]
-const passes = (filter: Filter, next: Next) => filter === 'all' || (filter === 'soon' ? isSoon(next) : filter === 'wallet' ? next.turn === 'wallet' || next.turn === 'link' : next.turn === filter)
+const passes = (filter: Filter, next: Next) => filter === 'all' || (filter === 'soon' ? isSoon(next) : filter === 'wallet' ? next.turn === 'wallet' || next.turn === 'link' : filter === 'approve' ? next.turn === 'approve' || next.turn === 'delivered' : next.turn === filter)
 const nameOf = (filter: Filter) => ({
-  all: () => t('Everyone'), soon: () => t('Due soon'), wallet: () => t('No wallet yet'), approve: () => t('To approve'), refund: () => t('To refund'), paid: () => t('Paid'),
+  all: () => t('Everyone'), soon: () => t('Due soon'), delivered: () => t('Delivered'), wallet: () => t('No wallet yet'), approve: () => t('To approve'), refund: () => t('To refund'), paid: () => t('Paid'),
 })[filter]()
 
 const entryOf = (id: string) => remembered().find(entry => entry.id === id && entry.group)
@@ -117,6 +121,8 @@ function wordsFor(page: Page, row: Row, { turn, about }: Next): string {
       : isHeld(row) ? t('Already approved. {person} has to choose a wallet.', { person }) : t('{person} has to choose a wallet.', { person }),
     approve: () => !page.approving ? t('{person} has to approve it.', { person: page.group.approver.email })
       : page.written.has(about!.signed!) ? t('Waiting for your email. It can take a minute.') : t('You approve it when the job is done.'),
+    delivered: () => !page.approving ? t('Delivered. {person} has to approve it.', { person: page.group.approver.email })
+      : page.written.has(about!.signed!) ? t('Waiting for your email. It can take a minute.') : t('Delivered. Approve it if it is right.'),
     late: () => t('The day to approve it has passed'),
     busy: () => t('Paying now. It usually takes less than a minute.'),
     paid: () => t('Paid {date}', { date: formatDate(milestonesOf(row).at(-1)!.at) }),
@@ -146,14 +152,14 @@ function actionsFor(page: Page, row: Row, { turn, about, toApprove }: Next): Act
   const link = urlOf(escrowLink(row.member.id, pack(row.details)))
   const { subject, text } = letterToReceiver(t, { name: row.details.name, amount })
   if (turn === 'link') actions.push({ label: t('Write the email'), draft: { to: email, subject, body: `${text}\n\n${link}` }, act: () => note(id, { [`${row.index}:link`]: String(Date.now()) }) })
-  const toApprover = turn === 'approve' && !approving
+  const toApprover = (turn === 'approve' || turn === 'delivered') && !approving
   if (turn === 'wallet' && jobOf(row, 'wallet') === 'failed' || toApprover) {
     const letters = toApprover ? page.heard?.approver ?? [] : row.letters
     if (!page.posts || !letters.length) actions.push({ label: t('Remind them'), draft: toApprover
       ? { to: group.approver.email, subject: `Re: ${letterToGroupApprover(t, { name: group.name, count: page.rows.length }).subject}`, body: `${reminderToApprover(t, { name: what })}\n\n${urlOf(approvalsLink(id, page.packed))}` }
       : { to: email, subject: `Re: ${subject}`, body: `${reminderToReceiver(t, { name: row.details.name, amount })}\n\n${link}` } })
     // Postpaid does it in the thread of its first email, once a day.
-    else if (letters.length === 1 || Date.now() - letters.at(-1)! > 86_400_000) actions.push({ label: t('Remind them'), act: () => remind(page, toApprover ? 'approver' : row.index) })
+    else if (canRemind(letters)) actions.push({ label: t('Remind them'), act: () => askAgain(page, toApprover ? 'approver' : row.index) })
   }
   return actions
 }
@@ -175,20 +181,11 @@ function showAction(page: Page, { label, draft, act }: Action, main: boolean) {
 }
 
 /** What already happened, with its moment and its transaction. */
-function historyOf(page: Page, row: Row) {
-  const { record: { created_at, named_at, wallet }, progress, index, letters } = row
+function historyOf(page: Page, { record, progress, index, letters, handed }: Row) {
   const receipts = entryOf(page.id)?.receipts ?? {}
-  const transaction = (about: string | number) => progress[about]?.transaction ?? receipts[`${index}:${about}`]
-  const events: [at: number, words: string, transaction?: string][] = [[Number(created_at), t('Deposit made'), receipts.deposit]]
   const byHand = receipts[`${index}:link`]
-  if (byHand) events.push([Number(byHand) / 1000, t('You wrote to them with their link')])
-  for (const [number, moment] of letters.entries()) events.push([moment / 1000, number ? t('Postpaid reminded them') : t('Postpaid sent them their link')])
-  if (wallet) events.push([Number(named_at), t('They chose the wallet {wallet}', { wallet: shortKey(wallet) }), transaction('wallet')])
-  for (const { index: part, state, amount, at } of milestonesOf(row)) {
-    if (state === 'paid') events.push([Number(at), t('{amount} paid', { amount: priced(page, amount) }), transaction(part)])
-    if (state === 'refunded') events.push([Number(at), t('{amount} refunded', { amount: priced(page, amount) }), transaction(part)])
-  }
-  return events.sort(([a], [b]) => a - b)
+  const more: Event[] = byHand ? [{ at: Number(byHand) / 1000, words: t('You wrote to them with their link') }] : []
+  return eventsOf({ record, handed, letters, more, transactionOf: about => about === 'deposit' ? receipts.deposit : progress[about]?.transaction ?? receipts[`${index}:${about}`] })
 }
 
 function showRow(page: Page, row: Row, next: Next) {
@@ -216,21 +213,9 @@ function showRow(page: Page, row: Row, next: Next) {
   const history = find<HTMLDetailsElement>('details')
   history.open = page.open.has(index)
   history.addEventListener('toggle', () => page.open[history.open ? 'add' : 'delete'](index))
-  find('.history').replaceChildren(...historyOf(page, row).map(([at, words, transaction]) => {
-    const item = document.createElement('li')
-    const time = document.createElement('time')
-    time.textContent = formatDate(at)
-    item.append(time, words)
-    if (transaction) {
-      const link = document.createElement('a')
-      link.href = `${explorer}/tx/${transaction}`
-      link.target = '_blank'
-      link.rel = 'noopener noreferrer'
-      link.textContent = t('View transaction')
-      item.append(' ', link)
-    }
-    return item
-  }))
+  showHistory(find('.history'), historyOf(page, row))
+  const delivery = next.toApprove && lastFor(row.handed, next.toApprove.index)
+  if (delivery) find('.handed').append(showDelivery(delivery, details))
   const more = find('.more')
   more.hidden = !page.paying || page.demo
   more.prepend(...others.map(action => showAction(page, action, false)))
@@ -254,6 +239,7 @@ function showApproverLetter({ group, heard, asked, demo, paying, approving, id, 
   showCompose(get<HTMLAnchorElement>('#write-group-approver'), { to: group.approver.email, subject, body: `${text}\n\n${urlOf(approvalsLink(id, packed))}` })
 }
 
+const news = newsBox(get('#group-news'))
 /** Shows everything, and returns the introduction of the page. */
 function show(page: Page): string {
   const { group, rows, approving, paying } = page
@@ -287,6 +273,9 @@ function show(page: Page): string {
   get('#group-done').hidden = waiting > 0n || !paid
   showApproverLetter(page)
   offerNext(page)
+  // Before it answers, the mailbox may not know these escrows, and it would refuse the email.
+  news.show(paying && page.posts && page.heard && !page.demo && waiting > 0n
+    ? { book: page.packed, name: group.name, on: page.heard.news, from: approving ? group.approver.email : undefined } : undefined)
   return waiting === 0n ? refunded ? t('Every payment has ended.') : t('Everything was paid.')
     : approving && !paying ? toApprove ? t('You approve these payments. Each one needs an email of yours.') : t('There is nothing left to approve.')
       : approving ? t('You pay and approve. What needs attention comes first.') : t('You pay. What needs attention comes first.')
@@ -312,11 +301,12 @@ async function readAgain(page: Page) {
   for (const [index, record] of records.entries()) if (record) page.rows[index].record = record
 }
 
-async function hear(page: Page, heard: GroupProgress) {
-  const done = ({ people }: GroupProgress) => people.map(({ progress }) => Object.keys(progress).filter(about => progress[about].state === 'done').length).join()
+async function hear(page: Page, heard: BookProgress) {
+  const done = ({ people }: BookProgress) => people.map(({ progress }) => Object.keys(progress).filter(about => progress[about].state === 'done').length).join()
   const news = !page.heard || done(page.heard) !== done(heard)
   page.heard = heard
-  for (const [index, { progress, letters }] of heard.people.entries()) Object.assign(page.rows[index], { progress, letters })
+  const handed = await readDeliveries(page.packed, page.rows.map(({ member: { id }, details, record }, index) => ({ id, details, record, notices: heard.people[index].handed })))
+  for (const [index, { progress, letters }] of heard.people.entries()) Object.assign(page.rows[index], { progress, letters, handed: handed[index] })
   note(page.id, Object.fromEntries(heard.people.flatMap(({ progress }, index) => Object.entries(progress).flatMap(([about, { transaction }]) => transaction ? [[`${index}:${about}`, transaction]] : []))))
   if (news) await readAgain(page)
   refresh(page)
@@ -354,9 +344,9 @@ function offerNext(page: Page) {
 const choose = async (page: Page, { member: { email }, record }: Row) =>
   simulateEmail(WALLET_SUBJECT + (await receiverWallet(currencyOf(record.escrow.token) ?? 'XLM', email)).address, 0n, email)
 
-async function remind(page: Page, who: 'approver' | number) {
-  const sent = await remindInGroup(page.packed, who)
-  const heard = sent ? await progressOfGroup(page.packed) : undefined
+async function askAgain(page: Page, who: 'approver' | number) {
+  const sent = await remind(page.packed, who)
+  const heard = sent ? await progressOfBook(page.packed) : undefined
   if (heard) await hear(page, heard)
   else page.posts = false // the next tap opens an email of the payer
   if (current !== page) return
@@ -395,7 +385,7 @@ export async function openGroup(id: string, link: string | undefined, paying: bo
   const records = await getEscrows(group.people.map(({ id }) => id))
   const rows = group.people.flatMap((member, index): Row[] => {
     const [details, record] = [detailsOf(group, index), records[index]]
-    return record && fits(details, record) ? [{ index, member, details, record, progress: {}, letters: [] }] : []
+    return record && fits(details, record) ? [{ index, member, details, record, progress: {}, letters: [], handed: [] }] : []
   })
   // Anyone can write a link: this one has to say what Stellar says about every escrow.
   if (rows.length < group.people.length) return undefined
@@ -410,7 +400,7 @@ export async function openGroup(id: string, link: string | undefined, paying: bo
 
 async function listen(page: Page) {
   const { packed, paying, demo, rows } = page
-  const ask = () => progressOfGroup(packed)
+  const ask = () => progressOfBook(packed)
   if (paying && !demo) canSendLinks().then(posts => {
     page.posts = posts
     refresh(page)

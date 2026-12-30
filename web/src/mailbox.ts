@@ -1,4 +1,5 @@
-import type { GroupProgress, Progress } from '../mailbox/desk'
+import type { BookProgress, Progress } from '../mailbox/desk'
+import type { Content, Delivery } from './delivery'
 import type { Details } from './details'
 import { locale, t, translate } from './i18n'
 import { letterToApprover } from './letters'
@@ -69,22 +70,31 @@ export const canSendLinks = () => fetch(`${SERVER}/health`, { referrerPolicy: 'n
 /** What it did for an escrow, if it knows it. */
 export const progressOf = async (id: string) => (await ask(id))?.progress
 
-/** What it did for each person of a group. The first time, it also learns their escrows. */
-export const progressOfGroup = async (packed: string) => (await ask<GroupProgress>('', packed, 'groups'))?.progress
+/** One payment, as the mailbox reads it where it also takes a whole list. */
+export const bookOf = (id: string, packed: string) => `${id}/${packed}`
+/** What it did for each person of a list, or for the one of a payment. The first time, it also learns their escrows. */
+export const progressOfBook = async (book: string) => (await ask<BookProgress>('', book, 'groups'))?.progress
+/** What each of them delivered, still sealed. */
+export const deliveriesOf = async (book: string) => (await ask<{ people: Delivery[][] }>('/deliveries', book, 'groups'))?.progress?.people
+/** Keeps what the receiver wants to deliver, until their email signs it. */
+export const keepDraft = async (id: string, packed: string, content: Content) =>
+  (await ask(`${id}/drafts`, `${packed}\n${JSON.stringify(content)}`))?.progress !== undefined
 /**
  * Asks it to send their links to everyone who does not have one. It goes on alone.
  * @param only the ones to write to, if the payer approves
  */
 export const sendGroupLinks = async (packed: string, only?: 'receiver') =>
   (await ask('/links', `${only ? `${locale()} ${only}` : locale()}\n${packed}`, 'groups'))?.progress !== undefined
-/** Asks it to write again to someone, in the same thread. Once a day. */
-export const remindInGroup = async (packed: string, who: 'approver' | number) =>
-  (await ask('/reminders', `${who}\n${packed}`, 'groups'))?.progress !== undefined
+/** Asks it to write again to someone, in the same thread. */
+export const remind = async (book: string, who: 'approver' | number) =>
+  (await ask('/reminders', `${who}\n${book}`, 'groups'))?.progress !== undefined
+/** Once a day, and never before they got their link from it. */
+export const canRemind = (letters: number[]) => letters.length === 1 || letters.length > 1 && Date.now() - letters.at(-1)! > 86_400_000
 
 let turn = 0
 /**
  * Asks again and again while this page is open, and tells it what changed.
- * @param first the first question, if it is another one
+ * @param first the first question, if it does something more
  */
 export async function watch<Result>(question: () => Promise<Result | undefined>, tell: (answer: Result) => unknown, first = question) {
   const mine = ++turn
@@ -100,6 +110,5 @@ export async function watch<Result>(question: () => Promise<Result | undefined>,
   }
 }
 /** Tells the mailbox about an escrow, and tells the page how its emails are going while it is open. */
-export const follow = (id: string, packed: string, tell: (progress: Progress) => unknown) =>
-  watch(() => progressOf(id), tell, async () => (await ask(id, packed))?.progress)
-export type { GroupProgress, Progress }
+export const follow = (id: string, packed: string, tell: (heard: BookProgress) => unknown) => watch(() => progressOfBook(bookOf(id, packed)), tell)
+export type { BookProgress, Progress }

@@ -3,7 +3,7 @@ import { poseidon9 } from 'poseidon-lite/poseidon9'
 import exampleRecords from '../../circuits/fixtures/dns.json' with { type: 'json' }
 import { domainOf, hashInput, publishedModuli, readEmail as read, signEmail, type Lookup } from '../../circuits/lib/email.ts'
 
-export { circuitInput, decodeWords, domainOf, MAX_ADDRESS, MAX_SUBJECT, WALLET_SUBJECT, walletIn, type SignedEmail } from '../../circuits/lib/email.ts'
+export { circuitInput, decodeWords, domainOf, MAX_ADDRESS, MAX_SUBJECT, readSigned, WALLET_SUBJECT, walletIn, type SignedEmail } from '../../circuits/lib/email.ts'
 
 export const keyHash = (modulus: bigint) => poseidon9(hashInput(modulus))
 /** Identifies an email without revealing it. The contract accepts each once. */

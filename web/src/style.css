@@ -464,6 +464,36 @@ summary { min-height: 44px; line-height: 44px; color: var(--blue); font-weight: 
 .history a { grid-column: 2; color: var(--blue); font-weight: 600; text-decoration: underline; }
 .more { display: flex; flex-wrap: wrap; gap: 0 22px; }
 
+/* What the receiver delivered, and how anyone checks it */
+.handed { display: grid; gap: 14px; }
+.handed:empty { display: none; }
+#group-rows .handed { grid-column: 2 / -1; margin-top: 12px; }
+#approval-handed:not(:empty) { margin-bottom: 26px; }
+.delivery-card { padding: 16px 18px 12px; border: 1.5px solid var(--rule); border-radius: 8px; background: white; overflow-wrap: anywhere; }
+.delivery-card h3 { font: 600 1.42rem/1.15 var(--display); }
+.delivery-card .said { margin-top: 8px; font-size: 1.1rem; white-space: pre-line; text-wrap: pretty; }
+.delivery-card .place-of { display: inline-block; margin-top: 6px; color: var(--blue); font-weight: 600; text-decoration: underline; }
+.delivery-card ul { margin-top: 6px; color: var(--body); }
+.checks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; min-height: 44px; margin-top: 6px; font-size: .96rem; }
+.checks > a { color: var(--blue); font-weight: 600; text-decoration: underline; }
+.checks > a:not([href]) { display: none; }
+.signer[data-state='success'] { color: var(--green); font-weight: 600; }
+.signer[data-state='warning'], .checks > a[data-state='warning'] { color: var(--amber); font-weight: 600; }
+.answer-file { font-size: .96rem; font-weight: 600; }
+.answer-file[data-state='success'] { color: var(--green); }
+.answer-file[data-state='warning'] { color: var(--amber); }
+#delivery { margin-top: 16px; }
+#deliver .cell :is(textarea, select) { width: 100%; }
+#deliver textarea { white-space: pre-wrap; }
+#deliver .cell + .cell { border-left: 0; border-top: 1px solid var(--rule); }
+#deliver .buttons { margin-top: 16px; }
+#delivery-names li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 14px; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+#story > * { margin-top: 26px; }
+#story > :is(details, #escrow-news) { margin-top: 14px; }
+#story > :is(details, #escrow-news) + * { margin-top: 0; }
+:is(#escrow-news, #group-news) details > * + * { margin-bottom: 14px; color: var(--body); }
+#group-news { margin-top: 18px; }
+
 .share label { display: block; margin-bottom: 7px; font-weight: 600; }
 .share > div { display: flex; flex-wrap: wrap; gap: 10px; }
 

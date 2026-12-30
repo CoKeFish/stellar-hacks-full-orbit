@@ -1,4 +1,4 @@
-import { Address, Keypair, Networks, Operation, scValToNative, StrKey, xdr } from '@stellar/stellar-sdk/base'
+import { Address, Keypair, Memo, Networks, Operation, scValToNative, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base'
 import { AssembledTransaction, Client, type SignTransaction } from '@stellar/stellar-sdk/contract'
 import { Server, type Api } from '@stellar/stellar-sdk/rpc'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
@@ -169,6 +169,19 @@ export const sendEmail = async (id: string, action: Action, shown: Shown, proof:
 
 export const refundMilestone = async (id: string, milestone: number, wallet: Wallet) =>
   (await send((await postpaid(wallet)).refund({ id: fromHex(id), milestone }), wallet)).hash
+
+/** Leaves a fingerprint on Stellar with its date: a transaction that carries it and does nothing else. */
+export async function writeDown(fingerprint: string, account: Keypair) {
+  const server = new Server(NETWORK.rpcUrl)
+  const transaction = new TransactionBuilder(await server.getAccount(account.publicKey()), { fee: '10000', networkPassphrase: NETWORK.networkPassphrase })
+    .addOperation(Operation.bumpSequence({ bumpTo: '0' })).addMemo(Memo.hash(fingerprint)).setTimeout(60).build()
+  transaction.sign(account)
+  const { hash, status } = await server.sendTransaction(transaction)
+  if (status !== 'PENDING' && status !== 'DUPLICATE') throw new Error(`Stellar did not take the fingerprint: ${status}`)
+  const { status: ended } = await server.pollTransaction(hash)
+  if (ended !== 'SUCCESS') throw new Error(`Stellar did not keep the fingerprint: ${ended}`)
+  return hash
+}
 
 /** Sends a call that already has its signatures. The fee account only pays for it. */
 export async function sendSigned({ func, auth }: { func: string, auth: string[] }) {

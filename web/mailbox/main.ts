@@ -4,14 +4,13 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { SMTPServer } from 'smtp-server'
-import { progressOf, progressOfGroup, receive, receiveFor, register, rehearse, remind, resume, sendGroupLinks, sendLinks, status, TryLater } from './desk'
+import { ADDRESS, deliveriesOf, draft, progressOf, progressOfBook, receive, receiveFor, register, rehearse, remind, resume, sendGroupLinks, sendLinks, status, TryLater } from './desk'
 import { readNotebook, writeNotebook } from './notebooks'
 import { prepare } from './prover'
 
 // Two doors to the same desk: the mail server, for the emails of people, and a
 // small web server, for the pages of the app.
 const HOST = process.env.MAIL_HOST ?? 'localhost'
-const ADDRESS = `pay@${HOST}`
 
 const MAX_HEADERS = 128 * 1024
 /** Only the headers are signed for us, so the rest of the email is not even kept in memory. */
@@ -83,15 +82,16 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
   if (notebook && request.method === 'POST') {
     return await writeNotebook(notebook, JSON.parse((await bodyOf(request)).toString('utf8'))) ? [200, {}] : [409, {}]
   }
-  const [, group] = pathname.match(/^\/groups(|\/links|\/reminders)$/) ?? []
-  if (group !== undefined) {
+  // About one payment or a whole list: the body says it as a link does.
+  const [, asked] = pathname.match(/^\/groups(|\/links|\/reminders|\/deliveries)$/) ?? []
+  if (asked !== undefined) {
     if (request.method !== 'POST') return [405, {}]
     const body = (await bodyOf(request)).toString('utf8')
-    if (group) return await (group === '/links' ? sendGroupLinks : remind)(body) ? [202, {}] : [503, {}]
-    const progress = await progressOfGroup(body)
-    return progress ? [200, progress] : [422, { problem: 'This link is not about this escrow.' }]
+    if (asked === '/links' || asked === '/reminders') return await (asked === '/links' ? sendGroupLinks : remind)(body) ? [202, {}] : [503, {}]
+    const found = await (asked ? deliveriesOf : progressOfBook)(body)
+    return found ? [200, found] : [422, { problem: 'This link is not about this escrow.' }]
   }
-  const [, id, part] = pathname.match(/^\/escrows\/([0-9a-f]{64}|C[A-Z2-7]{55})(?:\/(emails|links))?$/) ?? []
+  const [, id, part] = pathname.match(/^\/escrows\/([0-9a-f]{64}|C[A-Z2-7]{55})(?:\/(emails|links|drafts))?$/) ?? []
   if (!id) return [404, {}]
   if (request.method === 'GET' && !part) {
     const progress = progressOf(id)
@@ -99,6 +99,7 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
   }
   if (request.method !== 'POST') return [405, {}]
   const body = await bodyOf(request)
+  if (part === 'drafts') return await draft(id, body.toString('utf8')) ? [202, {}] : [422, { problem: 'This link is not about this escrow.' }]
   if (part === 'links') return await sendLinks(id, body.toString('utf8')) ? [200, {}] : [503, {}]
   if (!part) {
     const progress = await register(id, body.toString('utf8'))

@@ -1,13 +1,15 @@
 import { explorer } from './claims'
 import { showCompose } from './compose'
+import type { Handed } from './delivery'
 import { pack } from './details'
 import { escrowLink, formatDate, formatPercent, get, shortKey, showAddress } from './dom'
 import { showSubject } from './example'
 import { localize, t, translate } from './i18n'
 import { canSimulate, isSimulated, simulateEmail } from './mail'
-import { approvalEmail, follow, handIn, type Progress } from './mailbox'
+import { approvalEmail, bookOf, follow, handIn, type BookProgress, type Progress } from './mailbox'
 import { currencyOf } from './money'
 import { findEscrow, milestonesOf, money, type Found } from './record'
+import { lastFor, readDeliveries, showDelivery } from './story'
 import { readEscrow, WORK_FEE } from './trustless'
 
 // The approver's page: one button per milestone, which opens the email that
@@ -15,6 +17,8 @@ import { readEscrow, WORK_FEE } from './trustless'
 type Page = Found & {
   demo: boolean
   progress: Progress
+  /** What the receiver delivered. */
+  handed: Handed[]
   /** The milestone whose email was opened last. */
   last?: number
   /** The mailbox does not answer, so the receiver has to use the email. */
@@ -76,6 +80,8 @@ function show(page: Page): [title: string, intro: string] {
   get('#approval-help').hidden = !open.length || single && (last !== undefined || waiting(0))
   get<HTMLAnchorElement>('#approval-next').href = escrowLink(id, pack(details(page)))
   showDone(page)
+  const toLookAt = open.filter(({ index }) => !waiting(index)).flatMap(({ index }) => lastFor(page.handed, index) ?? [])
+  get('#approval-handed').replaceChildren(...toLookAt.map(delivery => showDelivery(delivery, details(page))))
 
   const list = get('#approvals')
   list.hidden = single && (!open.length || waiting(0) || demo && last !== undefined)
@@ -113,7 +119,7 @@ function show(page: Page): [title: string, intro: string] {
     return row
   }))
   return [open.length ? t('Do you approve this payment?') : name,
-    open.length ? t('You approve “{name}”. One email of yours releases the money.', { name }) : t('There is nothing left to approve.')]
+    toLookAt.length ? t('You approve “{name}”. Look at what was delivered: one email of yours releases the money.', { name }) : open.length ? t('You approve “{name}”. One email of yours releases the money.', { name }) : t('There is nothing left to approve.')]
 }
 
 /** Changes something in the page, if it is still open. */
@@ -130,13 +136,19 @@ async function hear(page: Page, progress: Progress) {
   update(page, { progress, ...paid && { record: await readEscrow(page.id).catch(() => undefined) ?? page.record } })
 }
 
+async function hearAll(page: Page, { people: [{ progress, handed }] }: BookProgress) {
+  const { id, record } = page
+  ;[page.handed] = await readDeliveries(bookOf(id, pack(details(page))), [{ id, details: details(page), record, notices: handed }])
+  await hear(page, progress)
+}
+
 /** Returns the heading of the page, or undefined if the link is not whole. */
 export async function openApproval(id: string, packed?: string): Promise<[title: string, intro: string, demo: boolean] | undefined> {
   const found = await findEscrow(id, packed)
   if (!found?.details) return undefined
-  const page: Page = { ...found, demo: found.details.approver.keys.some(isSimulated), progress: {} }
+  const page: Page = { ...found, demo: found.details.approver.keys.some(isSimulated), progress: {}, handed: [] }
   current = page
   const heading = show(page)
-  if (milestonesOf(page).some(({ state }) => state === 'open')) follow(id, pack(found.details), progress => hear(page, progress))
+  if (milestonesOf(page).some(({ state }) => state === 'open')) follow(id, pack(found.details), heard => hearAll(page, heard))
   return [...heading, page.demo]
 }

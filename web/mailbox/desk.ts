@@ -1,19 +1,21 @@
 import { Keypair } from '@stellar/stellar-sdk/base'
 import { Server } from '@stellar/stellar-sdk/rpc'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import flight from '../../circuits/fixtures/flight.claim.json' with { type: 'json' }
 import flightEmail from '../../circuits/fixtures/flight.eml?raw'
 import { encodeProof } from '../../circuits/lib/proof.ts'
-import { pack, unpack, type Details } from '../src/details'
-import { detailsOf, idOf, unpackGroup, type Group } from '../src/group'
-import { circuitInput, isSimulated, nullifierOf, readEmail, type SignedEmail } from '../src/mail'
+import { fingerprintOf, newsToken, readContent, sealDelivery, shortOf, subjectWith, tokenIn, unseal, type Content, type Delivery, type Notice } from '../src/delivery'
+import { pack, signerOf, unpack, type Details } from '../src/details'
+import { detailsOf, idOf, packGroup, unpackGroup, type Group } from '../src/group'
+import { circuitInput, isSimulated, keyHash, nullifierOf, readEmail, type SignedEmail } from '../src/mail'
 import { aboutOf, concerns, fits, keysIn, purposeOf, reasonOf, signersOf } from '../src/match'
+import { factsOf } from '../src/news'
 import { say } from '../src/words'
-import { checkEmail, claimantSignal, Failure, failureOf, getEscrows, NETWORK, sendEmail, Status, type EncodedProof, type Record as Escrow, type Wallet } from '../src/stellar'
+import { checkEmail, claimantSignal, Failure, failureOf, getEscrows, NETWORK, sendEmail, Status, writeDown, type EncodedProof, type Record as Escrow, type Wallet } from '../src/stellar'
 import { approveWork, isWork, readEscrow } from '../src/trustless'
-import { canPost, noticeFor, noticeForGroup, post } from './post'
+import { APP_URL, canPost, noticeFor, noticeForGroup, noticeOfDelivery, noticeOfNews, post } from './post'
 import { prove } from './prover'
 
 // The work of the mailbox: it knows the escrows whose people wrote to it, finds
@@ -21,9 +23,12 @@ import { prove } from './prover'
 // cannot send money anywhere else, because the contract decides who gets paid.
 
 const DATA = process.env.DATA_DIR ?? './data'
+/** Where people write. */
+export const ADDRESS = `pay@${process.env.MAIL_HOST ?? 'localhost'}`
 const ESCROWS = join(DATA, 'escrows')
 const CHOICES = join(DATA, 'choices')
-for (const folder of [ESCROWS, CHOICES]) mkdirSync(folder, { recursive: true })
+const LISTS = join(DATA, 'lists')
+for (const folder of [ESCROWS, CHOICES, LISTS]) mkdirSync(folder, { recursive: true })
 
 export type Job = {
   /** Held: an approval that arrived before the receiver had a wallet for the money. */
@@ -34,13 +39,17 @@ export type Job = {
 }
 /** The last email about the wallet, and the last one about each milestone. */
 export type Progress = { [about: string]: Job }
-/** For whoever has the link of several payments. The moments are when each letter left. */
-export type GroupProgress = {
-  people: { progress: Progress, letters: number[] }[]
+/** For whoever has the link of one payment or of several. The moments are when each letter left. */
+export type BookProgress = {
+  people: { progress: Progress, letters: number[], handed: Notice[] }[]
   approver: number[]
   /** It is writing to them now. */
   sending: boolean
+  /** Someone gets the news of these payments by email. */
+  news: boolean
 }
+/** A person who asked for the news with an email of their own, and what they already know. */
+type Reader = { to: string, language: string, told: string[], letters: number[] }
 type Who = 'receiver' | 'approver'
 type Entry = {
   id: string
@@ -54,39 +63,42 @@ type Entry = {
   language?: string
   /** The headers of the emails that still wait. */
   emails: { [about: string]: string }
+  /** The list that it belongs to, when several people get paid. */
+  list?: string
+  /** What the receiver wrote in their page, until their email signs it. By the fingerprint in its subject. */
+  drafts?: { [token: string]: Content }
+  /** What they delivered. Without the link nobody can read it, and here it is forgotten with the rest. */
+  handed?: Delivery[]
+  news?: Reader[]
 }
+/** Several payments with one approver. Kept while there is something left to pay. */
+type List = { id: string, packed: string, news?: Reader[] }
 
 /** The problem is of the moment and not of the email: it can be sent again. */
 export class TryLater extends Error {}
 /** The contract said no, and it would say it again. */
 class Refused extends Error {}
 
-const entries = new Map<string, Entry>()
-for (const file of readdirSync(ESCROWS)) {
-  if (!file.endsWith('.json')) continue
-  const entry: Entry = JSON.parse(readFileSync(join(ESCROWS, file), 'utf8'))
-  entries.set(entry.id, entry)
-}
-function save(entry: Entry) {
-  const path = join(ESCROWS, `${entry.id}.json`)
-  writeFileSync(path + '.new', JSON.stringify(entry), { mode: 0o600 })
+const readAll = <Kept extends { id: string }>(folder: string) => new Map(readdirSync(folder).filter(file => file.endsWith('.json')).map(file => {
+  const kept: Kept = JSON.parse(readFileSync(join(folder, file), 'utf8'))
+  return [kept.id, kept]
+}))
+const entries = readAll<Entry>(ESCROWS)
+const lists = readAll<List>(LISTS)
+const isList = (kept: Entry | List): kept is List => !('progress' in kept)
+function save(kept: Entry | List) {
+  const path = join(isList(kept) ? LISTS : ESCROWS, `${kept.id}.json`)
+  writeFileSync(path + '.new', JSON.stringify(kept), { mode: 0o600 })
   renameSync(path + '.new', path)
 }
 const withoutAddresses = (reason: unknown) => (reason instanceof Error ? reason.message : JSON.stringify(reason) ?? '').replace(/\S+@\S+/g, '(address)').slice(0, 200)
-const log = (entry: Entry, about: string, words: string) => console.log(`${entry.id.slice(0, 8)} ${about}: ${words}`)
+const log = (entry: Entry | List, about: string, words: string) => console.log(`${entry.id.slice(0, 8)} ${about}: ${words}`)
 
 export const progressOf = (id: string) => entries.get(id)?.progress
 
 /** Learns the private part of an escrow, if it is true. */
-export async function register(id: string, packed: string): Promise<Progress | undefined> {
-  const known = entries.get(id)
-  if (known) return known.progress
-  const details = unpack(packed)
-  const record = details && await readEscrow(id)
-  if (!record || !fits(details, record)) return undefined
-  if (learn(id, packed, record)) await recall(id, details, record)
-  return entries.get(id)?.progress ?? {}
-}
+export const register = async (id: string, packed: string): Promise<Progress | undefined> =>
+  (await openBook(`${id}/${packed}`)) && (entries.get(id)?.progress ?? {})
 /** @returns if it is new. Two pages can ask at once, and an escrow that ended waits for nothing. */
 function learn(id: string, packed: string, { outcomes }: Escrow) {
   if (entries.has(id) || outcomes.every(({ status }) => status !== Status.Open)) return false
@@ -173,31 +185,66 @@ async function sendLetter(who: Who, { id, packed = '', language = 'en' }: Entry,
     && post(details[who]!, noticeFor(who, { id, packed, details, record, language, again }), { root: `${id}.${who}`, again, replyTo: other(who, details) }, language)
 }
 
-/** The escrows of several payments, if the link is about them. Learns the ones that it does not know. */
-async function openGroup(packed: string): Promise<{ group: Group, known: (Entry | undefined)[] } | undefined> {
-  const group = unpackGroup(packed)
-  if (!group) return undefined
-  const all = group.people.map(({ id }, index) => ({ id, details: detailsOf(group, index) }))
-  const links = all.map(({ details }) => pack(details))
+/** What a link is about: one payment, or the ones of a list. */
+type Book = {
+  /** As the links have it after the name of the page. */
+  text: string
+  people: { id: string, details: Details, entry?: Entry }[]
+  group?: Group
+  /** Where the people who want its news are written down, while there is something left to pay. */
+  kept?: Entry | List
+}
+/** Undefined if the link is not about them. Learns the ones that it does not know. */
+async function openBook(text: string): Promise<Book | undefined> {
+  const [, one, packed] = text.match(/^([0-9a-f]{64}|C[A-Z2-7]{55})\/([\w-]+)$/) ?? []
+  const group = one ? undefined : unpackGroup(text)
+  const alone = one ? unpack(packed) : undefined
+  const all = group ? group.people.map(({ id }, index) => ({ id, details: detailsOf(group, index) })) : alone ? [{ id: one, details: alone }] : []
+  if (!all.length) return undefined
   const unknown = all.filter(({ id }) => !entries.has(id))
   if (unknown.length) {
-    const records = await getEscrows(unknown.map(({ id }) => id))
+    const records = group ? await getEscrows(unknown.map(({ id }) => id)) : [await readEscrow(one)]
     if (!unknown.every(({ details }, index) => records[index] && fits(details, records[index]))) return undefined
     const news = unknown.flatMap(({ id, details }, index) => learn(id, pack(details), records[index]!) ? [{ id, details, record: records[index]! }] : [])
-    // Whoever asks does not wait for this, and the network gets one question at a time.
-    void (async () => { for (const { id, details, record } of news) await recall(id, details, record) })()
+    const recalled = (async () => { for (const { id, details, record } of news) await recall(id, details, record) })()
+    // The network gets one question at a time, and nobody waits for the ones of a whole list.
+    if (!group) await recalled
   }
-  const known = group.people.map(({ id }) => entries.get(id))
-  return known.every((entry, index) => !entry?.packed || entry.packed === links[index]) ? { group, known } : undefined
+  const people = all.map(person => ({ ...person, entry: entries.get(person.id) }))
+  if (!people.every(({ entry, details }) => !entry?.packed || entry.packed === pack(details))) return undefined
+  return { text, people, group, kept: group ? listOf(group, people) : people[0].entry }
 }
+/** Writes down which payments go together: whoever approves them reads about all of them in one place. */
+function listOf(group: Group, people: Book['people']) {
+  const [id, packed] = [idOf(group), packGroup(group)]
+  const open = people.flatMap(({ entry }) => entry?.packed ? [entry] : [])
+  if (!lists.has(id) && open.length) {
+    lists.set(id, { id, packed })
+    save(lists.get(id)!)
+  }
+  const list = lists.get(id)
+  if (list?.packed !== packed) return undefined
+  for (const entry of open.filter(({ list }) => list !== id)) {
+    entry.list = id
+    save(entry)
+  }
+  return list
+}
+const keptFor = (entry: Entry) => entry.list ? lists.get(entry.list) : entry
+const textOf = (kept: Entry | List) => isList(kept) ? kept.packed : `${kept.id}/${kept.packed}`
 
-/** The groups whose people are getting their letters now. */
+/** The lists whose people are getting their letters now. */
 const sending = new Set<string>()
-export async function progressOfGroup(packed: string): Promise<GroupProgress | undefined> {
-  const opened = await openGroup(packed)
-  return opened && {
-    people: opened.known.map(entry => ({ progress: entry?.progress ?? {}, letters: entry?.letters?.receiver ?? [] })),
-    approver: opened.known.find(entry => entry?.letters?.approver)?.letters!.approver ?? [], sending: sending.has(idOf(opened.group)),
+export async function progressOfBook(text: string): Promise<BookProgress | undefined> {
+  const book = await openBook(text)
+  return book && {
+    people: book.people.map(({ entry }) => ({
+      progress: entry?.progress ?? {}, letters: entry?.letters?.receiver ?? [],
+      handed: (entry?.handed ?? []).map(({ sealed: _, ...notice }) => notice),
+    })),
+    // What was written about one payment is also in the thread of the list.
+    approver: [...new Set(book.people.flatMap(({ entry }) => entry?.letters?.approver ?? []))].sort((a, b) => a - b),
+    sending: !!book.group && sending.has(idOf(book.group)), news: !!book.kept?.news?.length,
   }
 }
 
@@ -216,34 +263,180 @@ async function sendToApprover(group: Group, packed: string, about: Entry[], agai
 export async function sendGroupLinks(request: string) {
   const [first, packed = ''] = request.split('\n')
   const [language, only] = first.split(' ')
-  const opened = canPost ? await openGroup(packed) : undefined
-  const about = opened?.known.filter(entry => entry?.packed !== undefined) as Entry[] | undefined
-  if (!opened || !about?.length) return false
-  const id = idOf(opened.group)
+  const { group, people } = (canPost ? await openBook(packed) : undefined) ?? {}
+  const about = people?.flatMap(({ entry }) => entry?.packed ? [entry] : []) ?? []
+  if (!group || !about.length) return false
+  const id = idOf(group)
   if (sending.has(id)) return true
   sending.add(id)
   void (async () => {
     // First whoever approves: they are the one who moves the money of everyone.
     for (const entry of about) entry.language ??= languageOf(language)
-    if (only !== 'receiver' && !about.some(({ told }) => told?.includes('approver'))) await writeTo('approver', about, () => sendToApprover(opened.group, packed, about, false))
+    if (only !== 'receiver' && !about.some(({ told }) => told?.includes('approver'))) await writeTo('approver', about, () => sendToApprover(group, packed, about, false))
     for (const entry of about) await sendLinks(entry.id, `${language} receiver`)
   })().catch(reason => log(about[0], 'letters', withoutAddresses(reason))).finally(() => sending.delete(id))
   return true
 }
-/** @param request whoever approves or the number of a person, and the private part of the link on the second line */
+/** @param request whoever approves or the number of a person, and what comes after the name of the page in the link on the second line */
 export async function remind(request: string) {
-  const [who, packed = ''] = request.split('\n')
-  const opened = canPost ? await openGroup(packed) : undefined
-  if (!opened) return false
+  const [who, text = ''] = request.split('\n')
+  const { group, people = [] } = (canPost ? await openBook(text) : undefined) ?? {}
   if (who === 'approver') {
-    const about = opened.known.filter(entry => entry?.packed !== undefined) as Entry[]
-    return about.length > 0 && about.every(entry => canRemind('approver', entry)) && writeTo('approver', about, () => sendToApprover(opened.group, packed, about, true))
+    const about = people.flatMap(({ entry }) => entry?.packed ? [entry] : [])
+    return about.length > 0 && about.every(entry => canRemind('approver', entry))
+      && writeTo('approver', about, () => group ? sendToApprover(group, text, about, true) : remindAlone('approver', people[0]))
   }
-  const entry = /^\d+$/.test(who) ? opened.known[Number(who)] : undefined
-  if (!entry?.packed || !canRemind('receiver', entry)) return false
-  const record = await readEscrow(entry.id)
+  const person = /^\d+$/.test(who) ? people[Number(who)] : undefined
+  if (!person?.entry?.packed || !canRemind('receiver', person.entry)) return false
+  return writeTo('receiver', [person.entry], () => remindAlone('receiver', person))
+}
+async function remindAlone(who: Who, { id, details, entry }: Book['people'][number]) {
+  const record = await readEscrow(id)
   // Whoever has a wallet only waits.
-  return !!record && !record.wallet && writeTo('receiver', [entry], () => sendLetter('receiver', entry, unpack(entry.packed!)!, record, true))
+  return !!record && !(who === 'receiver' && record.wallet) && sendLetter(who, entry!, details, record, true)
+}
+
+const MAX_DRAFTS = 5
+/** Keeps what the receiver wants to deliver until their email signs it. */
+export async function draft(id: string, request: string) {
+  const [packed, written = ''] = request.split('\n')
+  const book = await openBook(`${id}/${packed}`)
+  const [{ details, entry }] = book?.people ?? [{}]
+  const content = readContent(JSON.parse(written))
+  if (!entry?.packed || !details?.receiver || !content || content.milestone >= details.subjects.length) return false
+  const token = shortOf(await fingerprintOf(id, details.code, content))
+  entry.drafts = Object.fromEntries([...Object.entries(entry.drafts ?? {}).filter(([other]) => other !== token), [token, content]].slice(-MAX_DRAFTS))
+  save(entry)
+  return true
+}
+/** Everything that was delivered, for whoever has the link: open for a reader without the keys of a browser, and sealed for one who wants to check it. */
+export async function deliveriesOf(text: string) {
+  const book = await openBook(text)
+  return book && {
+    people: await Promise.all(book.people.map(async ({ entry, details }) =>
+      (await Promise.all((entry?.handed ?? []).map(async delivery => ({ ...delivery, content: (await unseal(details.code, delivery.sealed))?.content })))).filter(({ content }) => content))),
+  }
+}
+
+const MAX_HANDED = 20
+/** @returns false if the email does not deliver anything here */
+async function takeDelivery(entry: Entry, email: SignedEmail) {
+  const token = tokenIn(email.subject)
+  const isHere = () => entry.handed?.some(({ fingerprint }) => shortOf(fingerprint) === token)
+  if (!token || !entry.packed) return false
+  if (isHere()) return true // the same email came twice
+  const content = entry.drafts?.[token]
+  if (!content) return false
+  const details = unpack(entry.packed)!
+  const record = await readEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
+  if (!record || email.sender.toLowerCase() !== details.receiver?.email || !signersOf(record).receiver.includes(signerOf(email.sender, keyHash(email.modulus), details.code))) {
+    throw new Error(say('Only an email of the receiver can deliver this job.'))
+  }
+  if (record.outcomes[content.milestone].status !== Status.Open) throw new Error(say('This milestone was already paid or refunded.'))
+  const delivery = await sealDelivery(entry.id, details.code, content, email)
+  if (isHere()) return true
+  entry.handed = [...entry.handed ?? [], delivery].slice(-MAX_HANDED)
+  delete entry.drafts?.[token]
+  save(entry)
+  log(entry, String(content.milestone), 'delivered')
+  // Whoever sent the email does not wait for the rest.
+  void recordDeliveries(entry)
+  void tellApprover(entry, details, record)
+  void tellNews(keptFor(entry))
+  return true
+}
+
+const recording = new Set<string>()
+/** Leaves on Stellar the fingerprints that are not there yet. */
+async function recordDeliveries(entry: Entry) {
+  if (recording.has(entry.id)) return
+  recording.add(entry.id)
+  try {
+    for (const delivery of entry.handed ?? []) {
+      if (delivery.transaction) continue
+      delivery.transaction = await inTurn(async () => writeDown(delivery.fingerprint, await feeKeys()))
+      save(entry)
+    }
+  } catch (reason) {
+    log(entry, 'delivery', `not on Stellar yet: ${withoutAddresses(reason)}`)
+  }
+  recording.delete(entry.id)
+}
+
+/** In the thread that they already have, because it is about the same payment. */
+async function tellApprover(entry: Entry, details: Details, record: Escrow) {
+  if (!canPost) return
+  const list = entry.list ? lists.get(entry.list) : undefined
+  const group = list && unpackGroup(list.packed)
+  const { language = 'en' } = entry
+  const again = group ? group.people.some(({ id }) => entries.get(id)?.letters?.approver) : !!entry.letters?.approver
+  const notice = group ? noticeForGroup(group, list.id, list.packed, language, again) : noticeFor('approver', { id: entry.id, packed: entry.packed!, details, record, language, again })
+  await writeTo('approver', [entry], async () => await isReal('approver', details, record)
+    && post(details.approver, noticeOfDelivery(notice, details, language), { root: `${list?.id ?? entry.id}.approver`, again, replyTo: details.receiver!.email }, language))
+}
+
+/** The payments with something to tell. What happens close together goes in one email. */
+const toTell = new Set<Entry | List>()
+const BETWEEN = 15 * 60_000
+async function tellNews(kept?: Entry | List) {
+  if (!canPost || !kept?.news?.length || !kept.packed) return
+  toTell.add(kept) // until everyone knows
+  const text = textOf(kept)
+  const group = isList(kept) ? unpackGroup(kept.packed) : undefined
+  const people = group ? group.people.map((member, index) => ({ id: member.id, details: detailsOf(group, index), person: member.name, job: member.job || group.name }))
+    : [{ id: kept.id, details: unpack(kept.packed)! }].map(({ id, details }) => ({ id, details, person: details.receiver?.email ?? '', job: details.name }))
+  try {
+    const records = group ? await getEscrows(people.map(({ id }) => id)) : [await readEscrow(kept.id)]
+    const news = people.flatMap(({ id, person, job }, index) => records[index] ? factsOf(id, records[index], entries.get(id)?.handed ?? []).map(fact => ({ fact, record: records[index]!, person, job })) : [])
+    let waiting = false
+    for (const reader of kept.news ?? []) {
+      // Whoever approves reads about what was delivered in their own thread.
+      const fresh = news.filter(({ fact: { key, kind } }) => !reader.told.includes(key) && !(kind === 'delivered' && reader.to === people[0].details.approver.email))
+      const last = reader.letters.at(-1)
+      if (last && !fresh.length) continue
+      if (last && reader.letters.length > 1 && Date.now() - last < BETWEEN) {
+        waiting = true
+        continue
+      }
+      // The first letter only says what comes next: the page already says the rest.
+      const known = [...reader.told, ...(last ? fresh : news).map(({ fact }) => fact.key)]
+      const before = { ...reader }
+      Object.assign(reader, { told: known, letters: [...reader.letters, Date.now()] }) // before it leaves, as any other letter
+      const name = group?.name ?? people[0].details.name
+      const link = `${APP_URL}/#/${group ? 'follow-up' : 'deposit'}/${group ? `${kept.id}/${text}` : text}`
+      const stop = `mailto:${ADDRESS}?subject=${encodeURIComponent(subjectWith('Stop', name, await newsToken(text, false)))}`
+      const left = await post({ email: reader.to }, noticeOfNews(name, last ? fresh : [], link, stop, reader.language), { root: `${kept.id.slice(0, 16)}.news.${createHash('sha256').update(reader.to).digest('hex').slice(0, 8)}`, again: !!last }, reader.language)
+        .catch(reason => { log(kept, 'news', `the letter did not leave: ${withoutAddresses(reason)}`); return false })
+      if (left) continue
+      Object.assign(reader, before)
+      waiting = true
+    }
+    save(kept)
+    if (!waiting) toTell.delete(kept)
+  } catch (reason) {
+    log(kept, 'news', withoutAddresses(reason))
+  }
+}
+const MAX_READERS = 3
+/** An email that asks for the news of some payments, or that stops them. @returns false if it is not one */
+async function takeReader({ sender, subject, keyName }: SignedEmail) {
+  const token = tokenIn(subject)
+  if (!token) return false
+  for (const kept of [...lists.values(), ...entries.values()]) {
+    if (!kept.packed) continue
+    const [start, stop] = await Promise.all([true, false].map(wanted => newsToken(textOf(kept), wanted)))
+    if (token !== start && token !== stop) continue
+    const to = sender.toLowerCase()
+    const others = (kept.news ?? []).filter(reader => reader.to !== to)
+    if (token === start && others.length === kept.news?.length) return true // they already get them
+    if (token === start && others.length >= MAX_READERS) throw new Error(say('Too many people get these news.'))
+    kept.news = token === stop || isSimulated(keyName) && !process.env.KEEP_SIMULATED ? others : [...others, { to, language: /^Avisos/.test(subject) ? 'es' : 'en', told: [], letters: [] }]
+    save(kept)
+    log(kept, 'news', token === start ? 'someone wants them' : 'someone stopped them')
+    if (token === start) void tellNews(kept)
+    return true
+  }
+  return false
 }
 
 const signedHeaders = (raw: Uint8Array) => {
@@ -267,6 +460,8 @@ export async function receive(raw: Uint8Array) {
   const email = await read(raw)
   const matches = [...entries.values()].filter(({ packed }) => packed && concerns(email, unpack(packed)!)).slice(0, 20)
   if (!matches.length) {
+    for (const entry of entries.values()) if (await takeDelivery(entry, email)) return
+    if (await takeReader(email)) return
     throw new Error('No escrow of Postpaid waits for this email. Send it from the address that the payer wrote, and do not change its subject.')
   }
   const answers = await Promise.allSettled(matches.map(entry => accept(entry, email, raw)))
@@ -293,7 +488,8 @@ function reject(entry: Entry, email: SignedEmail, problem: string) {
 export async function receiveFor(id: string, raw: Uint8Array) {
   const entry = entries.get(id)
   if (!entry?.packed) throw new TryLater('This escrow is not known here.')
-  await accept(entry, await read(raw), raw)
+  const email = await read(raw)
+  if (!(await takeDelivery(entry, email))) await accept(entry, email, raw)
   return entry.progress
 }
 
@@ -325,7 +521,7 @@ async function check(entry: Entry, email: SignedEmail) {
   const shown = { signer, nullifier: nullifierOf(email.signature), date: email.date }
   const job = { about: choosing ? 'wallet' : String(action.milestone), claimant, code: details.code }
   if (isWork(entry.id) && !choosing) {
-    return { ...job, send: async (proof: EncodedProof) => approveWork(entry.id, action.milestone, shown, proof, await feeAccount()) }
+    return { ...job, send: async (proof: EncodedProof) => inTurn(async () => approveWork(entry.id, action.milestone, shown, proof, await feeAccount())) }
   }
   const refuse = (failure?: Failure) => { throw new Refused(reasonOf(failure, choosing) ?? say('The contract did not accept this email.')) }
   try {
@@ -338,7 +534,7 @@ async function check(entry: Entry, email: SignedEmail) {
     if ('milestone' in action && email.sentAt < Number(record.created_at)) refuse(Failure.EmailTooEarly)
     if ('milestone' in action && email.sentAt >= Number(record.escrow.milestones[action.milestone].email_by)) refuse(Failure.EmailTooLate)
   }
-  return { ...job, send: async (proof: EncodedProof) => sendEmail(entry.id, action, shown, proof, await feeAccount()) }
+  return { ...job, send: async (proof: EncodedProof) => inTurn(async () => sendEmail(entry.id, action, shown, proof, await feeAccount())) }
 }
 
 /** Proves an example. A mailbox that cannot do it must not take emails. */
@@ -399,6 +595,7 @@ async function work() {
 /** What follows from an email that did its work. */
 async function settle(entry: Entry, about: string) {
   if (about === 'wallet') return releaseHeld(entry)
+  void tellNews(keptFor(entry))
   await forget(entry)
 }
 
@@ -409,16 +606,29 @@ async function forget(entry: Entry) {
   const now = BigInt(Math.floor(Date.now() / 1000))
   const { milestones } = record.escrow
   if (record.outcomes.some(({ status }, index) => status === Status.Open && now < milestones[index].refund_from)) return
+  // Whoever wants the news reads the last ones before this is forgotten, unless their mail service does not take them.
+  if (toTell.has(entry) && record.outcomes.some(({ at }) => now - at < 2n * 86_400n)) return
   delete entry.packed
+  delete entry.drafts
+  delete entry.news
   entry.emails = {}
+}
+/** The list of several payments, when nothing is left to pay in any of them. */
+function forgetList(list: List) {
+  if (toTell.has(list) || [...entries.values()].some(entry => entry.list === list.id && entry.packed)) return
+  lists.delete(list.id)
+  unlinkSync(join(LISTS, `${list.id}.json`))
 }
 /** Many escrows end without this mailbox: with a refund, or paid from a browser. */
 async function sweep() {
+  // A date can come close without anyone doing anything.
+  for (const kept of [...lists.values(), ...entries.values()]) await tellNews(kept)
   for (const entry of entries.values()) {
     if (!entry.packed || Object.values(entry.progress).some(({ state }) => state === 'queued' || state === 'proving')) continue
     await forget(entry)
     if (!entry.packed) save(entry)
   }
+  for (const list of lists.values()) forgetList(list)
 }
 setInterval(sweep, 3_600_000).unref()
 
@@ -436,19 +646,32 @@ setInterval(async () => {
       // An email that is no longer good goes too, to say so.
       if (await isReady(entry, about).catch(reason => reason instanceof Refused) && entry.progress[about].state === 'held') enqueue(entry, about)
     }
+    await recordDeliveries(entry)
   }
+  for (const kept of toTell) await tellNews(kept)
 }, 60_000).unref()
 
 /** A testnet account that only pays the network fees. Made here, and never leaves this disk. */
-let fees: Promise<Wallet> | undefined
-const feeAccount = () => (fees ??= (async () => {
+let fees: Promise<Keypair> | undefined
+const feeKeys = () => (fees ??= (async () => {
   const path = join(DATA, 'fee-account')
   if (!existsSync(path)) writeFileSync(path, Keypair.random().secret(), { mode: 0o600 })
   const keypair = Keypair.fromSecret(readFileSync(path, 'utf8'))
   const server = new Server(NETWORK.rpcUrl)
   await server.getAccount(keypair.publicKey()).catch(() => server.fundAddress(keypair.publicKey()))
-  return { address: keypair.publicKey(), signTransaction: keypair }
+  return keypair
 })().catch(reason => { fees = undefined; throw reason }))
+const feeAccount = async (): Promise<Wallet> => {
+  const keypair = await feeKeys()
+  return { address: keypair.publicKey(), signTransaction: keypair }
+}
+let last: Promise<unknown> = Promise.resolve()
+/** The transactions of an account have an order, so each one waits for the one before. */
+function inTurn<Result>(send: () => Promise<Result>): Promise<Result> {
+  const mine = last.then(send)
+  last = mine.catch(() => {})
+  return mine
+}
 
 /** Goes on with what was waiting when it stopped. */
 export function resume() {
