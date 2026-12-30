@@ -481,6 +481,7 @@ summary { min-height: 44px; line-height: 44px; color: var(--blue); font-weight: 
 .signer[data-state='success'] { color: var(--green); font-weight: 600; }
 .signer[data-state='warning'], .checks > a[data-state='warning'] { color: var(--amber); font-weight: 600; }
 #delivery { margin-top: 16px; }
+#how-to-deliver { margin-bottom: 16px; color: var(--body); font-size: 1.1rem; text-wrap: pretty; }
 /* One thing at a time: what is for waiting comes back when the email is sent. */
 #delivery:has(#mail-app:not([hidden])) ~ * { display: none; }
 #mail-app textarea { width: 100%; white-space: pre-wrap; }

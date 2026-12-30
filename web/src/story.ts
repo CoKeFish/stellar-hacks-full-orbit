@@ -32,6 +32,7 @@ const opened = new Map<string, Handed | undefined>()
 export async function readDeliveries(book: string, payments: Payment[]): Promise<Handed[][]> {
   if (payments.some(({ notices }) => notices.some(({ fingerprint }) => !opened.has(fingerprint)))) {
     const people = await deliveriesOf(book)
+    let room = 1e7
     for (const [index, { id, details, record }] of payments.entries()) {
       const signers = signersOf(record).receiver
       for (const delivery of people?.[index] ?? []) {
@@ -39,8 +40,8 @@ export async function readDeliveries(book: string, payments: Payment[]): Promise
         opened.set(delivery.fingerprint, handed)
         if (!handed) continue
         books.set(delivery.fingerprint, { book, code: details.code })
-        // A big one waits until someone wants its files.
-        if (handed.genuine && handed.size < SMALL) await openWhole(handed)
+        // Past this, each one waits until someone wants its files.
+        if (handed.genuine && (room -= handed.size) >= 0) await openWhole(handed)
       }
     }
   }
@@ -49,7 +50,6 @@ export async function readDeliveries(book: string, payments: Payment[]): Promise
     return handed ? [{ ...handed, transaction: notice.transaction }] : []
   }))
 }
-const SMALL = 2e6
 const books = new Map<string, { book: string, code: bigint }>()
 const originals = new Map<string, Original>()
 /** Gets the email itself, and checks that its text and its files are the ones that its sender signed. */

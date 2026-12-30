@@ -607,7 +607,7 @@ export const es = {
   // What the receiver delivers
   'When you finish, send a normal email: say what you did and attach your files.': 'Cuando termines, envía un correo normal: cuenta qué hiciste y adjunta tus archivos.',
   'Is something missing? Send another email.': '¿Falta algo? Envía otro correo.',
-  '. You can also answer the last email of Postpaid.': '. También puedes responder el último correo de Postpaid.',
+  'You can also answer the last email of Postpaid.': 'También puedes responder el último correo de Postpaid.',
   to: 'a',
   'In the demo, this window takes the place of your mail app.': 'En la demo, esta ventana hace de tu programa de correo.',
   Message: 'Mensaje',
