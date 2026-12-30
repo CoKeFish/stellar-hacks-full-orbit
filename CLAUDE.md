@@ -48,7 +48,7 @@ El detalle (ideas del organizador, recursos con enlaces, reglas) está en [docs/
 - **Personas simuladas (2026-12-29):** tres agentes, cada uno en su navegador limpio, pagaron, recibieron y aprobaron en la web pública. Por ellos, la página de quien aprueba dice que no paga nada, el correo que nombra la billetera lleva una explicación, y en la demo el botón «Escribir el correo» envía el correo simulado. El README no las menciona. Si algún texto habla de ellas, dice que eran simuladas: nunca se presentan como personas reales.
 - **Falta:** que lo use gente ajena, probar otros servicios de correo y anotar qué se probó en un celular real.
 - **Remoto:** `CoKeFish/stellar-hacks-full-orbit` en GitHub, público, con licencia GPL-3.0. Antes de cada push se pregunta.
-- **Inscripción en DoraHacks:** hecha el 2026-12-14. La ficha quedó llena, con los dos contactos, el 2026-12-29. Falta aceptar los términos para crearla y entregarla ("Submit for Review"), que son dos pasos distintos.
+- **Inscripción en DoraHacks:** hecha el 2026-12-14. La ficha se creó el 2026-12-29: https://dorahacks.io/build/57607. Falta entregarla al hackatón ("Submit for Review", con otra casilla de términos).
 
 Actualiza esta sección cuando cambie algo de lo anterior.
 
