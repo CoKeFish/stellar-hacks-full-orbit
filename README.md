@@ -2,7 +2,7 @@
 
 *Follow up on work and pay for it by email, on Stellar.*
 
-**[Try the demo](https://postpaid-stellar.vercel.app)** · **[Watch the video (2 min)](https://youtu.be/3irkOzoMRVQ)** · [DoraHacks](https://dorahacks.io/build/57607)
+**[Try the demo](https://postpaid-stellar.vercel.app)** · **[Watch the video (2:31)](https://youtu.be/nX46cp5quPI)** · [DoraHacks](https://dorahacks.io/build/57607)
 
 Whoever hires several people spends the week in threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
 
@@ -93,7 +93,7 @@ To run your own mailbox, create your own proving key or deploy the contracts, se
 | An approval sent from the panel in Gmail | [`f53a3465…`](https://stellar.expert/explorer/testnet/tx/f53a3465dfc56e68df08ded399fb331abbbd2c28c17102ea2869791a50b61177) |
 | One signature deposited for four people, and an email paid the first one. The people are simulated | [`a3fe4d80…`](https://stellar.expert/explorer/testnet/tx/a3fe4d80e4c2d0157ae8298f01e0dfd899db363c87e05844b88cbe7513164e3f), [`65ce25fd…`](https://stellar.expert/explorer/testnet/tx/65ce25fd7bbeabe978b6d919444f8d15f2755059ee0aba775e9214746993b944) |
 | An email released a milestone of Trustless Work | [`cdc3b260…`](https://stellar.expert/explorer/testnet/tx/cdc3b260657f591066015270074fbbec7cb7e62684a7589d9701658d45a27cc3) |
-| A delivery left its fingerprint on Stellar, and then an email paid it. The people are simulated | [`421915d8…`](https://stellar.expert/explorer/testnet/tx/421915d8502dea5dc35c6b3011175acf5cd770c0972de6c6e8ef215b00744b7b), [`4ac817b4…`](https://stellar.expert/explorer/testnet/tx/4ac817b4c8f5855913f3b10cd90ece63613b44b9b6dda3d373b1e0c40e74b288) |
+| A delivery left its fingerprint on Stellar, and then an email paid it. The people are simulated | [`6568b4a1…`](https://stellar.expert/explorer/testnet/tx/6568b4a1bb5a0d72813780e87a23bb24c2580194fb6a690b4374138b6d7398a0), [`455914d6…`](https://stellar.expert/explorer/testnet/tx/455914d6167876528c1cdc8deaf3ffb3f1eafe692242d3504d1ce11b233f45df) |
 | An expired milestone went back to the payer | [`0ef4a982…`](https://stellar.expert/explorer/testnet/tx/0ef4a982a87d41d8ac4b27e7c572b6975962b9bf0830b8fbbf4223844e8a8941) |
 
 To check that the contracts are this code, build them and compare the hashes with the ones that the explorer shows:
