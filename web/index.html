@@ -189,6 +189,7 @@
             <div><dt>By milestones</dt><dd>One deposit. Each part is released with its own email.</dd></div>
             <div><dt>Private emails</dt><dd>No address and no subject ends up on the blockchain.</dd></div>
             <div><dt>With a refund</dt><dd>If nobody approves in time, the payer can ask for a refund.</dd></div>
+            <div><dt>For several people</dt><dd>Paste a list and sign once. Then follow up on everyone from one page. <a href="#/several">Pay several people</a></dd></div>
             <div><dt>Inside Gmail</dt><dd>Deposit, ask for a deposit and approve next to your emails. <a href="#/gmail">See how</a></dd></div>
             <div><dt>With Trustless Work</dt><dd>Its escrows can also be approved by email. <a href="#/trustless">See how</a></dd></div>
           </dl>
@@ -208,11 +209,22 @@
                 <li>
                   <h2>Who receives the money?</h2>
                   <div class="now">
-                    <div class="known" id="receiver-known"></div>
-                    <div class="order"><label class="cell"><span>Their email or Stellar address</span><input id="receiver" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ana@mailbox.example" aria-describedby="receiver-note receiver-error"></label></div>
-                    <div class="answer">
-                      <p role="alert" class="error" id="receiver-error"></p>
-                      <p class="note" id="receiver-note" role="status"></p>
+                    <div id="by-person">
+                      <div class="known" id="receiver-known"></div>
+                      <div class="order"><label class="cell"><span>Their email or Stellar address</span><input id="receiver" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ana@mailbox.example" aria-describedby="receiver-note receiver-error"></label></div>
+                      <div class="answer">
+                        <p role="alert" class="error" id="receiver-error"></p>
+                        <p class="note" id="receiver-note" role="status"></p>
+                      </div>
+                      <a class="text-link" id="pay-many" href="#/several">Pay several people</a>
+                    </div>
+                    <div id="by-list" hidden>
+                      <div class="order"><label class="cell"><span>One per line: name, email, amount, job</span><textarea id="people" rows="6" autocomplete="off" autocapitalize="none" spellcheck="false" wrap="off" aria-describedby="people-note people-error"></textarea></label></div>
+                      <div class="answer">
+                        <p role="alert" class="error" id="people-error"></p>
+                        <p class="note" id="people-note" role="status"></p>
+                      </div>
+                      <p class="hint">You can paste it from a spreadsheet. The job is optional.</p>
                     </div>
                   </div>
                   <p class="then"><span class="typed" id="receiver-answer"></span><button type="button" class="text-link" aria-label="Change who receives">Change</button></p>
@@ -247,12 +259,12 @@
                   <p class="then"><span class="typed" id="approver-answer"></span><button type="button" class="text-link" aria-label="Change who approves">Change</button></p>
                 </li>
                 <li>
-                  <h2>How much?</h2>
+                  <h2 id="last-question"></h2>
                   <div class="now">
                     <div class="order">
                       <ol id="milestones"></ol>
                       <div class="cells wide">
-                        <label class="cell"><span>Name of the job (optional)</span><input id="name" autocomplete="off" maxlength="60" placeholder="Bakery website"></label>
+                        <label class="cell"><span id="name-label"></span><input id="name" autocomplete="off" maxlength="60" placeholder="Bakery website"></label>
                         <label class="cell"><span>Currency</span><select id="currency"><option>USDC</option><option>XLM</option></select></label>
                       </div>
                       <div class="total">
@@ -497,6 +509,38 @@
             </div>
           </section>
 
+          <section id="group" class="sheet" hidden>
+            <div class="who">
+              <p class="worth" id="group-worth"></p>
+              <p id="group-parts"></p>
+              <p class="hint" id="group-dollars">USDC are digital US dollars.</p>
+              <dl class="facts">
+                <div><dt>People</dt><dd id="group-people"></dd></div>
+                <div><dt>Approver</dt><dd id="group-approver"></dd></div>
+              </dl>
+              <img class="opened" id="group-done" hidden src="./src/assets/art/box-open.webp" alt="" width="130" height="187" loading="lazy">
+            </div>
+            <div class="work">
+              <div role="status">
+                <div class="result" id="group-result" hidden>
+                  <svg aria-hidden="true"><use href="#check"/></svg>
+                  <div><strong></strong><p></p></div>
+                </div>
+              </div>
+              <div class="notice" id="to-group-approver" role="status" hidden>
+                <h2></h2>
+                <p></p>
+                <div class="buttons"><a class="primary" id="write-group-approver">Write the email</a><button type="button" class="text-link" id="copy-group-approver">Copy link</button></div>
+              </div>
+              <div class="notice" id="group-help" hidden>
+                <h2>Send one email for each person</h2>
+                <p>It opens already written. Send it from <b id="group-from"></b> without changing the subject.</p>
+              </div>
+              <fieldset class="chips" id="group-filter"><legend>Show</legend><div></div></fieldset>
+              <ol class="order" id="group-rows"></ol>
+            </div>
+          </section>
+
           <section id="trustless" class="sheet" hidden>
             <div class="who">
               <p class="worth" id="work-amount"></p>
@@ -643,7 +687,7 @@
       <li class="row">
         <span class="place" aria-hidden="true"></span>
         <label class="cell subject"><span>Exact subject of the email</span><input name="subject" autocomplete="off" spellcheck="false" aria-describedby="subject-hint"></label>
-        <label class="cell"><span class="currency">USDC</span><input name="amount" inputmode="decimal" autocomplete="off" placeholder="100"></label>
+        <label class="cell money"><span class="currency">USDC</span><input name="amount" inputmode="decimal" autocomplete="off" placeholder="100"></label>
         <label class="cell"><span>Approve by</span><input name="due" type="date" required></label>
         <button type="button" class="remove" aria-label="Remove this milestone"><svg aria-hidden="true"><use href="#close"/></svg></button>
         <p role="alert" class="error"></p>
@@ -654,6 +698,19 @@
         <span class="place" aria-hidden="true"></span>
         <p><strong></strong><span class="status"></span></p>
         <a></a>
+      </li>
+    </template>
+    <template id="follow-row">
+      <li class="row">
+        <span class="place" aria-hidden="true"></span>
+        <p><strong></strong><span class="job"></span></p>
+        <b></b>
+        <div class="turn"><p><span class="status"></span> <span class="due"></span></p><div class="act"></div></div>
+        <details>
+          <summary>History</summary>
+          <ol class="history"></ol>
+          <div class="more"><a class="text-link write"></a><button type="button" class="text-link copy">Copy the link of the receiver</button></div>
+        </details>
       </li>
     </template>
     <template id="ledger-row">

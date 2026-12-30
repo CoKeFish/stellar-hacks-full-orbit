@@ -271,7 +271,7 @@ export async function openEscrow(id: string, packed?: string, paying = false): P
   current = {
     ...found, paying, demo, blocked: await obstacleOf(record), self: !!entry?.self,
     // In the browser of the payer, the wallet is the payer's.
-    chosen: entry?.mine ? undefined : myWallet(),
+    chosen: entry?.mine || remembered().some(other => other.group && other.mine && id.startsWith(other.id)) ? undefined : myWallet(),
     plays: { approver: await canPlay(details?.approver, signers.approver), receiver: await canPlay(details?.receiver, signers.receiver) },
   }
   result.hidden = true
@@ -539,12 +539,12 @@ copyButton(get<HTMLButtonElement>('#copy-subject'), walletSubject)
 async function writeChoice() {
   const page = current!
   try {
-    page.chosen ??= (await receiverWallet(currencyOf(page.record.escrow.token) ?? 'XLM')).address
+    page.chosen ??= (await receiverWallet(currencyOf(page.record.escrow.token) ?? 'XLM', page.details!.receiver!.email)).address
   } catch (reason) {
     message(result, 'warning', t('Not done yet'), t('Stellar Testnet did not answer. Try again.'))
     throw reason
   }
-  return simulateEmail(WALLET_SUBJECT + page.chosen, 0n, SIMULATED.receiver)
+  return simulateEmail(WALLET_SUBJECT + page.chosen, 0n, page.details!.receiver!.email)
 }
 
 refund.addEventListener('click', async () => {

@@ -1,4 +1,4 @@
-import type { Progress } from '../mailbox/desk'
+import type { GroupProgress, Progress } from '../mailbox/desk'
 import type { Details } from './details'
 import { locale, t, translate } from './i18n'
 import { letterToApprover } from './letters'
@@ -23,12 +23,12 @@ export function approvalDraft({ name }: Details, link: string) {
   return { subject, body: `${text}\n\n${link}` }
 }
 
-type Answer = { progress?: Progress, problem?: string }
+type Answer<Result> = { progress?: Result, problem?: string }
 /** Undefined when it does not answer. */
-async function ask(path: string, body?: BodyInit): Promise<Answer | undefined> {
+async function ask<Result = Progress>(path: string, body?: BodyInit, about = 'escrows/'): Promise<Answer<Result> | undefined> {
   if (!SERVER) return undefined
   try {
-    const response = await fetch(`${SERVER}/escrows/${path}`, {
+    const response = await fetch(`${SERVER}/${about}${path}`, {
       ...body !== undefined && { method: 'POST', body, headers: { 'content-type': 'text/plain' } },
       referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20_000),
     })
@@ -69,19 +69,37 @@ export const canSendLinks = () => fetch(`${SERVER}/health`, { referrerPolicy: 'n
 /** What it did for an escrow, if it knows it. */
 export const progressOf = async (id: string) => (await ask(id))?.progress
 
+/** What it did for each person of a group. The first time, it also learns their escrows. */
+export const progressOfGroup = async (packed: string) => (await ask<GroupProgress>('', packed, 'groups'))?.progress
+/**
+ * Asks it to send their links to everyone who does not have one. It goes on alone.
+ * @param only the ones to write to, if the payer approves
+ */
+export const sendGroupLinks = async (packed: string, only?: 'receiver') =>
+  (await ask('/links', `${only ? `${locale()} ${only}` : locale()}\n${packed}`, 'groups'))?.progress !== undefined
+/** Asks it to write again to someone, in the same thread. Once a day. */
+export const remindInGroup = async (packed: string, who: 'approver' | number) =>
+  (await ask('/reminders', `${who}\n${packed}`, 'groups'))?.progress !== undefined
+
 let turn = 0
-/** Tells the mailbox about an escrow, and tells the page how its emails are going while it is open. */
-export async function follow(id: string, packed: string, tell: (progress: Progress) => unknown) {
+/**
+ * Asks again and again while this page is open, and tells it what changed.
+ * @param first the first question, if it is another one
+ */
+export async function watch<Result>(question: () => Promise<Result | undefined>, tell: (answer: Result) => unknown, first = question) {
   const mine = ++turn
   const page = location.hash
-  let answer = await ask(id, packed)
+  let answer = await first()
   let last = ''
   while (mine === turn && location.hash === page) {
-    const now = JSON.stringify(answer?.progress ?? {})
-    if (answer?.progress && now !== last) await tell(answer.progress)
+    const now = JSON.stringify(answer ?? {})
+    if (answer && now !== last) await tell(answer)
     last = now
     await new Promise(resolve => setTimeout(resolve, 3000))
-    if (!document.hidden) answer = await ask(id) ?? answer
+    if (!document.hidden) answer = await question() ?? answer
   }
 }
-export type { Progress }
+/** Tells the mailbox about an escrow, and tells the page how its emails are going while it is open. */
+export const follow = (id: string, packed: string, tell: (progress: Progress) => unknown) =>
+  watch(() => progressOf(id), tell, async () => (await ask(id, packed))?.progress)
+export type { GroupProgress, Progress }

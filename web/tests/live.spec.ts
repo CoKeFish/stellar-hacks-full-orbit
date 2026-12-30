@@ -446,14 +446,53 @@ test('in the demo, the payer can also approve without leaving their page', async
   await page.locator('#write-address').click()
   await page.locator('#wallet').fill(WALLET)
   await page.locator('#use-wallet').click()
+  const taken = page.waitForResponse(/\/emails$/)
   await page.locator('#write').click()
   await expect(page.locator('#proof')).toBeVisible({ timeout: 20_000 })
+  await taken // one email at a time
   await as(page, 'Payer and approver')
   await expect(step(page, '#share')).toHaveText('Approve when the job is done')
   await page.getByRole('link', { name: 'Approve 100 USDC' }).click()
   await expect(step(page, '#share')).toHaveText('Wait until it is paid', { timeout: 20_000 })
   await expect(page.locator('#escrow-result')).toContainText('100 USDC sent', { timeout: 180_000 })
   await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\/[0-9a-f]{64}$/)
+})
+
+test('one deposit pays several simulated people, and each one ends alone', async ({ page }) => {
+  await page.goto('/#/demo/several')
+  await expect(page.locator('#people')).toHaveValue(/ana@studio\.example/)
+  await page.locator('#deposit').click()
+  await expect(page.locator('#approver')).toBeVisible()
+  await page.locator('#deposit').click()
+  await page.locator('#add').click() // two milestones for everyone
+  await page.getByRole('button', { name: 'Deposit 160 USDC' }).click()
+  await expect(page.locator('#title')).toHaveText('Bakery opening', { timeout: 60_000 })
+  const rows = page.locator('#group-rows > .row')
+  await expect(rows).toHaveCount(4)
+  await expect(page.locator('#group-parts')).toHaveText('160 USDC in escrow')
+  await page.getByRole('button', { name: 'Simulate the email of Ana' }).click()
+  const ana = rows.filter({ hasText: 'Ana Ruiz' })
+  await expect(ana.locator('.status')).toHaveText('Milestone 1: dana@studio.example has to approve it.', { timeout: 120_000 })
+
+  await as(page, 'The approver')
+  await expect(page.locator('#simulate')).toBeHidden()
+  await ana.getByRole('button', { name: 'Approve 30 USDC' }).click()
+  await expect(page.locator('#group-parts')).toHaveText('30 USDC paid, 130 USDC in escrow', { timeout: 120_000 })
+  await expect(ana.locator('.status')).toHaveText('Milestone 2: You approve it when the job is done.')
+  await ana.getByRole('button', { name: 'Approve 30 USDC' }).click()
+  await expect(ana.locator('.status')).toHaveText(/^Paid /, { timeout: 120_000 })
+  await expect(page.locator('#group-parts')).toHaveText('60 USDC paid, 100 USDC in escrow')
+
+  // Whoever pays has every transaction, and the other people still wait.
+  await as(page, 'The payer')
+  await expect(rows.last().locator('strong')).toHaveText('Ana Ruiz')
+  await ana.locator('summary').click()
+  const links = await ana.locator('.history a').evaluateAll(all => all.map(link => (link as HTMLAnchorElement).href))
+  expect(new Set(links).size).toBe(4)
+  for (const link of links) expect(link).toMatch(/\/tx\/[0-9a-f]{64}$/)
+  await as(page, 'The receiver')
+  await expect(page.locator('#title')).toHaveText('Logo design')
+  await expect(page.locator('#worth-of')).toHaveText('Paid')
 })
 
 test('an email approves in a real escrow of Trustless Work', async ({ page }) => {
@@ -553,37 +592,56 @@ test('the mail server takes the emails of an escrow and refuses the rest with th
   await expect(page.locator('#escrow-result')).toContainText('6 USDC sent', { timeout: 120_000 })
 })
 
+/** The mail service of the mailbox under test. Nothing leaves this computer. */
+async function mailService() {
+  const letters: { to: string, raw: string, text: string }[] = []
+  while (true) {
+    const relay = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, { envelope }, done) {
+      const chunks: Buffer[] = []
+      stream.on('data', chunk => chunks.push(chunk)).on('end', () => {
+        const raw = Buffer.concat(chunks).toString()
+        letters.push({ to: envelope.rcptTo.map(({ address }) => address).join(), raw, text: raw.replace(/=\r?\n/g, '').replace(/=3D/g, '=') })
+        done()
+      })
+    } })
+    const open = await new Promise<boolean>(done => {
+      relay.once('error', () => done(false))
+      relay.listen(Number(process.env.MAILBOX_RELAY), () => done(true))
+    })
+    if (open) return { letters, relay }
+    await new Promise(resolve => setTimeout(resolve, 1000)) // another test has the port
+  }
+}
+/** The mailbox writes five times a day to each address, and a test can run more often. */
+const freshAddresses = (...names: string[]) => names.map(name => `postpaid.${name}.${Date.now().toString(36)}@gmail.com`)
+/** A header of an email, in one line. */
+const header = (raw: string, name: string) => raw.replace(/\r?\n[ \t]+/g, ' ').match(new RegExp(`^${name}: (.*)$`, 'im'))?.[1].trim()
+
 test('the mailbox sends each person their link, once', async ({ browser }, testInfo) => {
   test.skip(!process.env.MAILBOX_RELAY, 'Set MAILBOX_RELAY=port, where the mailbox under test delivers what it writes')
-  // Nothing leaves this computer: this is the mail service of the mailbox.
-  const letters: { to: string, raw: string }[] = []
-  const relay = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, { envelope }, done) {
-    const chunks: Buffer[] = []
-    stream.on('data', chunk => chunks.push(chunk)).on('end', () => {
-      letters.push({ to: envelope.rcptTo.map(({ address }) => address).join(), raw: Buffer.concat(chunks).toString() })
-      done()
-    })
-  } })
-  await new Promise<void>(ready => relay.listen(Number(process.env.MAILBOX_RELAY), ready))
+  const { letters, relay } = await mailService()
+  const [receiver, theApprover, payer] = freshAddresses('receiver', 'approver', 'payer')
   const { page } = await device(browser)
   await page.context().unroute(/\/links$/)
   await page.goto(`${testInfo.project.use.baseURL}/#/new`)
-  await page.locator('#receiver').fill('postpaid.receiver@gmail.com')
+  await page.locator('#receiver').fill(receiver)
   await page.locator('#receiver').press('Enter')
   await page.getByRole('radio', { name: 'Someone else' }).check()
-  await page.locator('#approver').fill('postpaid.approver@gmail.com')
+  await page.locator('#approver').fill(theApprover)
   await page.locator('#approver').press('Enter')
   await expect(page.locator('#links-note')).toHaveText('Postpaid will send each person their link by email.')
   await page.locator('#name').fill('Bakery website')
   await page.locator('[name=amount]').fill('5')
   await page.locator('#deposit').click()
   await deposited(page)
-  await expect(page.locator('#told')).toHaveText('Postpaid wrote to postpaid.receiver@gmail.com, postpaid.approver@gmail.com.', { timeout: 30_000 })
+  await expect(page.locator('#told')).toHaveText(`Postpaid wrote to ${receiver}, ${theApprover}.`, { timeout: 30_000 })
   await expect(step(page, '#share')).toHaveText('Wait until it is paid')
   await page.reload()
   await expect(page.locator('#told')).toContainText('Postpaid wrote to', { timeout: 20_000 })
-  expect(letters.map(({ to }) => to)).toEqual(['postpaid.receiver@gmail.com', 'postpaid.approver@gmail.com'])
-  const links = letters.map(({ raw }) => raw.replace(/=\r?\n/g, '').replace(/=3D/g, '=').match(/http\S+#\/\S+/)![0])
+  expect(letters.map(({ to }) => to)).toEqual([receiver, theApprover])
+  // An answer goes to the other person, not to Postpaid.
+  expect(letters.map(({ raw }) => header(raw, 'Reply-To'))).toEqual([theApprover, receiver])
+  const links = letters.map(({ text }) => text.match(/http\S+#\/\S+/)![0])
   expect(links.map(link => link.split('/#/')[1].split('/')[0])).toEqual(['escrow', 'approve'])
   const approver = await (await browser.newContext()).newPage()
   await approver.goto(links[1])
@@ -592,17 +650,60 @@ test('the mailbox sends each person their link, once', async ({ browser }, testI
   // Whoever pays and approves has nothing to read about it.
   letters.length = 0
   await page.goto(`${testInfo.project.use.baseURL}/#/new`)
-  await page.locator('#receiver').fill('postpaid.receiver@gmail.com')
+  await page.locator('#receiver').fill(receiver)
   await page.locator('#receiver').press('Enter')
   await page.getByRole('radio', { name: 'Me', exact: true }).check()
-  await page.locator('#approver').fill('postpaid.payer@gmail.com')
+  await page.locator('#approver').fill(payer)
   await page.locator('#approver').press('Enter')
   await page.locator('#name').fill('Bakery website')
   await page.locator('[name=amount]').fill('5')
   await page.locator('#deposit').click()
   await deposited(page)
-  await expect(page.locator('#told')).toHaveText('Postpaid wrote to postpaid.receiver@gmail.com.', { timeout: 30_000 })
-  expect(letters.map(({ to }) => to)).toEqual(['postpaid.receiver@gmail.com'])
+  await expect(page.locator('#told')).toHaveText(`Postpaid wrote to ${receiver}.`, { timeout: 30_000 })
+  expect(letters.map(({ to }) => to)).toEqual([receiver])
+  await new Promise<void>(closed => relay.close(closed))
+})
+
+test('whoever approves many payments gets one email, and reminders stay in the thread', async ({ browser }, testInfo) => {
+  test.skip(!process.env.MAILBOX_RELAY, 'Set MAILBOX_RELAY=port, where the mailbox under test delivers what it writes')
+  const { letters, relay } = await mailService()
+  const { page } = await device(browser)
+  await page.context().unroute(/\/links$/)
+  await page.goto(`${testInfo.project.use.baseURL}/#/several`)
+  const [ana, bruno, dana] = freshAddresses('ana', 'bruno', 'dana')
+  await page.locator('#people').fill(`Ana Ruiz, ${ana}, 6, Logo design\nBruno Díaz, ${bruno}, 4, Menu translation`)
+  await page.locator('#deposit').click()
+  await page.getByRole('radio', { name: 'Someone else' }).check()
+  await page.locator('#approver').fill(dana)
+  await page.locator('#approver').press('Enter')
+  await page.locator('#name').fill('Bakery opening')
+  await page.locator('#deposit').click()
+  await expect(page.locator('#title')).toHaveText('Bakery opening', { timeout: 60_000 })
+  await expect.poll(() => letters.map(({ to }) => to), { timeout: 60_000 }).toEqual([dana, ana, bruno])
+  await expect(page.locator('#to-group-approver')).toBeHidden({ timeout: 20_000 })
+  const links = letters.map(({ text }) => text.match(/http\S+#\/\S+/)![0])
+  expect(links.map(link => link.split('/#/')[1].split('/')[0])).toEqual(['approvals', 'escrow', 'escrow'])
+  expect(letters.slice(1).map(({ raw }) => header(raw, 'Reply-To'))).toEqual([dana, dana])
+
+  // The link of the approver opens the whole list in a clean browser.
+  const approver = await (await browser.newContext()).newPage()
+  await approver.goto(links[0])
+  await expect(approver.getByRole('link', { name: /^Approve \d+ USDC$/ })).toHaveText(['Approve 6 USDC', 'Approve 4 USDC'], { timeout: 20_000 })
+
+  const anaRow = page.locator('#group-rows > .row').filter({ hasText: 'Ana Ruiz' })
+  await anaRow.getByRole('button', { name: 'Remind them' }).click()
+  await expect(page.locator('#group-result')).toContainText('Reminder sent', { timeout: 20_000 })
+  const [first, again] = letters.filter(({ to }) => to === ana)
+  expect(header(again.raw, 'Subject')).toBe(`Re: ${header(first.raw, 'Subject')}`)
+  expect(header(again.raw, 'In-Reply-To')).toBe(header(first.raw, 'Message-ID'))
+  expect(header(again.raw, 'References')).toContain(header(first.raw, 'References')!)
+  expect(again.text).toContain('still wait for you')
+  await expect(anaRow.getByText('Remind them')).toHaveCount(0)
+
+  // Nobody can use it to insist: one reminder a day, also for whoever approves.
+  const remind = async () => (await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/reminders`, { data: `approver\n${links[0].split('/').pop()}` })).status()
+  expect([await remind(), await remind()]).toEqual([202, 503])
+  expect(letters.filter(({ to }) => to === dana)).toHaveLength(2)
   await new Promise<void>(closed => relay.close(closed))
 })
 

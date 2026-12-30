@@ -104,7 +104,11 @@ export function walk(list: HTMLElement, done: (boolean | undefined)[]) {
  * transaction that closed each milestone, and what its payer did here.
  */
 export type Remembered = {
-  id: string, title: string, details: string, receipts: { [milestone: number]: string }
+  id: string, title: string, details: string
+  /** By milestone. In a group, `deposit` or the number of the person and what it closed: `3:wallet`, `3:0`. */
+  receipts: { [about: string]: string }
+  /** It pays several people: `details` has all of them. */
+  group?: boolean
   /** It is an escrow of Trustless Work. */
   work?: boolean
   /** The deposit was made here. */
@@ -143,6 +147,10 @@ export const depositLink = (id: string, details: string) => `#/deposit/${id}/${d
 export const escrowLink = (id: string, details: string) => `#/escrow/${id}/${details}`
 /** The page where the approver releases the milestones with an email. */
 export const approvalLink = (id: string, details: string) => `#/approve/${id}/${details}`
+
+/** The page of several payments for whoever makes them, and the one for whoever approves them. */
+export const followUpLink = (id: string, details: string) => `#/follow-up/${id}/${details}`
+export const approvalsLink = (id: string, details: string) => `#/approvals/${id}/${details}`
 
 /** The page that says who approves an escrow of Trustless Work. */
 export const workLink = (id: string) => `#/trustless/${id}`

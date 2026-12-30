@@ -47,7 +47,7 @@ export async function createWork(payer: Wallet, admin: string, receiver: string,
 /** @returns the address of the escrow, and the private part of the link of its approver */
 export async function createExample(tell: (step: string) => void) {
   tell(t('Getting test money…'))
-  const [payer, receiver, resolver] = await Promise.all([testWallet('USDC', 2n * AMOUNT), receiverWallet('USDC'), feeAccount()])
+  const [payer, receiver, resolver] = await Promise.all([testWallet('USDC', 2n * AMOUNT), receiverWallet('USDC', 'ana@studio.example'), feeAccount()])
   tell(t('Creating the escrow in Trustless Work…'))
   const id = await createWork(payer, payer.address, receiver.address, resolver.address)
 

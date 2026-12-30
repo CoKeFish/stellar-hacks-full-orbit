@@ -9,16 +9,16 @@ import { isAddress } from './stellar'
 
 /**
  * Runs one of the ways to get a wallet and says how it goes.
- * @param money the test money that it starts with
+ * @param money the test money that it starts with, and what it is going to pay
  * @returns its address, or undefined if the person did not finish
  */
-export async function getWallet(button: HTMLButtonElement, status: HTMLElement, way: 'create' | 'find', money?: Currency) {
+export async function getWallet(button: HTMLButtonElement, status: HTMLElement, way: 'create' | 'find', money?: [Currency, bigint]) {
   if (!hasPasskeys()) return void (status.textContent = t('This browser cannot use fingerprints or faces.'))
   button.disabled = true
   status.textContent = way === 'create' ? t('Creating your wallet. Follow your device and wait a few seconds…') : t('Follow your device…')
   try {
     const address = await (way === 'create' ? createWallet(t('My wallet')) : findWallet())
-    if (money) await addTestMoney(address, money).catch(() => {}) // the wallet is ready, and its page offers it again
+    if (money) await addTestMoney(address, ...money).catch(() => {}) // the wallet is ready, and its page offers it again
     status.textContent = ''
     return address
   } catch {

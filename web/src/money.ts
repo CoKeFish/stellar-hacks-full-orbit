@@ -79,10 +79,12 @@ export async function stock(wallet: Wallet, currency: Currency, units: bigint) {
 
 /** What a wallet gets to try the app, from the account that pays the fees. */
 const TEST_MONEY = 1_000n * UNIT
-export async function addTestMoney(address: string, currency: Currency) {
+/** @param units what it is going to pay, if that can be more */
+export async function addTestMoney(address: string, currency: Currency, units = 0n) {
   const fees = await feeAccount()
-  await stock(fees, currency, TEST_MONEY)
-  return sendMoney(fees, address, TEST_MONEY, TOKENS[currency])
+  const amount = units > TEST_MONEY ? units : TEST_MONEY
+  await stock(fees, currency, amount)
+  return sendMoney(fees, address, amount, TOKENS[currency])
 }
 
 /** The payer of the demo. */
@@ -91,9 +93,9 @@ export async function testWallet(currency: Currency, units: bigint) {
   await stock(wallet, currency, units)
   return wallet
 }
-/** The receiver of the demo. */
-export async function receiverWallet(currency: Currency) {
-  const wallet = await browserAccount('postpaid:receiver-wallet')
+/** A receiver of the demo. Each one has their own wallet. */
+export async function receiverWallet(currency: Currency, email: string) {
+  const wallet = await browserAccount(`postpaid:receiver-wallet:${email}`)
   await stock(wallet, currency, 0n)
   return wallet
 }
