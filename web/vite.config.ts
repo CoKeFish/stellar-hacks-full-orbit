@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import { samples } from './samples.ts'
+import vercel from './vercel.json' with { type: 'json' }
 
 export default defineConfig({
   base: './',
@@ -8,5 +9,7 @@ export default defineConfig({
   build: { copyPublicDir: !process.env.VERCEL },
   // Fixtures, deployment and the email reader live outside this folder.
   server: { fs: { allow: ['..'] } },
+  // The tests open the site with the policy of the public one, and can use a mailbox in this computer.
+  preview: { headers: Object.fromEntries(vercel.headers[0].headers.map(({ key, value }) => [key, value.replace('https:;', 'https: http://localhost:* http://127.0.0.1:*;')])) },
   worker: { format: 'es' },
 })

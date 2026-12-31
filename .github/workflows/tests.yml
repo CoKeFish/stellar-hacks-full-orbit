@@ -24,6 +24,29 @@ jobs:
           workspaces: contracts
       - run: cargo test --locked
 
+  # Genuine and forged emails. It needs no key, so it does without the 1.2 GB of setup.sh.
+  circuit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: circuits
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: circuits/package-lock.json
+      # The version of docker/tools/Dockerfile.
+      - run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/circom" https://github.com/iden3/circom/releases/download/v2.2.3/circom-linux-amd64
+          echo "85342c7ff332d948df7c0c50ecf201e6129349aef550ce873f3c811b79fe53a3  $RUNNER_TEMP/circom" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/circom"
+      - run: npm ci
+      - run: mkdir -p ../build/circuit && "$RUNNER_TEMP/circom" src/subject_proof.circom --O1 --wasm -l node_modules -o ../build/circuit
+      - run: node scripts/test-circuit.mjs
+
   # The screens, without testnet: the tests of live.spec.ts are skipped.
   web:
     runs-on: ubuntu-24.04 # Playwright does not support the newest one yet.
