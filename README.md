@@ -4,7 +4,7 @@
 
 **[Try the demo](https://postpaid-stellar.vercel.app)** · **[Watch the video (2:31)](https://youtu.be/nX46cp5quPI)** · [DoraHacks](https://dorahacks.io/build/57607)
 
-Postpaid is an escrow on Stellar for work that people already agree on by email. Whoever hires several people spends the week in threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
+Postpaid is an escrow on Stellar for work that people already agree on by email. Take an agency that pays its freelancers when the client says yes: that yes already comes by email, and here it moves the money. Whoever hires several people spends the week in threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
 
 1. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: 87UN-1”, and the receiver gets paid, in less than a minute if no other email is in line. A zero-knowledge proof of its signature reaches the contract, never the email.
 2. **Pay one person or many.** Paste a list and sign once. The money, in USDC or XLM, waits in a Stellar contract.
@@ -27,7 +27,7 @@ Postpaid is an escrow on Stellar for work that people already agree on by email.
 
 | On Stellar | What releases the money | Who can approve |
 |---|---|---|
-| **Postpaid** | An email that the person sends | Whoever the payer chooses, with any subject. Some mail services [need a past email](#what-is-not-done) |
+| **Postpaid** | An email that the person sends | Whoever the payer chooses, with a subject that only that job has. Some mail services [need a past email](#what-is-not-done) |
 | [Trustless Work](https://github.com/Trustless-Work) | A signature with a wallet | Whoever has a wallet. Postpaid adds the email |
 | [Veya](https://github.com/kaleababayneh/veya), [No Fake Alert](https://github.com/Gbangbolaoluwagbemiga/no-fake-alert) | The email of a bank about a transfer | The banks that they support |
 | [Zarf](https://developers.stellar.org/meetings/2026/07/02) | Signing in with Google, which proves that an email address is yours | Nobody: whoever has the address claims the tokens |
