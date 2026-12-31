@@ -1,0 +1,288 @@
+diff --git a/build/fq_raw_generic.cpp b/build/fq_raw_generic.cpp
+index d7e84bf..19152bd 100644
+--- a/build/fq_raw_generic.cpp
++++ b/build/fq_raw_generic.cpp
+@@ -2,19 +2,61 @@
+ #include <gmp.h>
+ #include <cstring>
+ 
+-static uint64_t     Fq_rawq[] = {0x3c208c16d87cfd47,0x97816a916871ca8d,0xb85045b68181585d,0x30644e72e131a029, 0};
+-static uint64_t     Fq_np     = {0x87d20782e4866389};
++static const uint64_t Fq_rawq[] = {0x3c208c16d87cfd47,0x97816a916871ca8d,0xb85045b68181585d,0x30644e72e131a029, 0};
++static const uint64_t Fq_np     = {0x87d20782e4866389};
+ static uint64_t     lboMask   =  0x3fffffffffffffff;
+ 
+ 
+-void Fq_rawAdd(FqRawElement pRawResult, const FqRawElement pRawA, const FqRawElement pRawB)
++// Added by Postpaid: the same arithmetic with 128-bit integers of the compiler
++// instead of calls to GMP. It needs no instructions of a certain processor.
++typedef unsigned __int128 uint128;
++
++/** Takes the modulus away once if the number reached it, without a branch that the processor has to guess. */
++static inline void reduceOnce(uint64_t *r, const uint64_t *t, uint64_t carry, const uint64_t *q)
+ {
+-    uint64_t carry = mpn_add_n(pRawResult, pRawA, pRawB, Fq_N64);
++    uint64_t s[4], borrow = 0;
++    for (int i = 0; i < 4; i++) {
++        uint128 d = (uint128)t[i] - q[i] - borrow;
++        s[i] = (uint64_t)d;
++        borrow = (uint64_t)(d >> 64) & 1;
++    }
++    const uint64_t keep = 0 - (uint64_t)(borrow > carry);
++    for (int i = 0; i < 4; i++) r[i] = (t[i] & keep) | (s[i] & ~keep);
++}
+ 
+-    if(carry || mpn_cmp(pRawResult, Fq_rawq, Fq_N64) >= 0)
+-    {
+-        mpn_sub_n(pRawResult, pRawResult, Fq_rawq, Fq_N64);
++/** Montgomery multiplication. The modulus leaves its two highest bits free, so four words hold every step. */
++static inline void montgomery(uint64_t *r, const uint64_t *a, const uint64_t *b, const uint64_t *q, uint64_t np)
++{
++    uint64_t t0 = 0, t1 = 0, t2 = 0, t3 = 0;
++    for (int i = 0; i < 4; i++) {
++        const uint64_t word = b[i];
++        uint128 high = (uint128)a[0] * word + t0;
++        const uint64_t m = (uint64_t)high * np;
++        uint128 low = (uint128)m * q[0] + (uint64_t)high;
++        high = (uint128)a[1] * word + t1 + (uint64_t)(high >> 64);
++        low = (uint128)m * q[1] + (uint64_t)high + (uint64_t)(low >> 64);
++        t0 = (uint64_t)low;
++        high = (uint128)a[2] * word + t2 + (uint64_t)(high >> 64);
++        low = (uint128)m * q[2] + (uint64_t)high + (uint64_t)(low >> 64);
++        t1 = (uint64_t)low;
++        high = (uint128)a[3] * word + t3 + (uint64_t)(high >> 64);
++        low = (uint128)m * q[3] + (uint64_t)high + (uint64_t)(low >> 64);
++        t2 = (uint64_t)low;
++        t3 = (uint64_t)(high >> 64) + (uint64_t)(low >> 64);
+     }
++    const uint64_t t[4] = {t0, t1, t2, t3};
++    reduceOnce(r, t, 0, q);
++}
++
++void Fq_rawAdd(FqRawElement pRawResult, const FqRawElement pRawA, const FqRawElement pRawB)
++{
++    uint64_t t[4], carry = 0;
++    for (int i = 0; i < 4; i++) {
++        uint128 d = (uint128)pRawA[i] + pRawB[i] + carry;
++        t[i] = (uint64_t)d;
++        carry = (uint64_t)(d >> 64);
++    }
++    reduceOnce(pRawResult, t, carry, Fq_rawq);
+ }
+ 
+ void Fq_rawAddLS(FqRawElement pRawResult, FqRawElement pRawA, uint64_t rawB)
+@@ -29,11 +71,18 @@ void Fq_rawAddLS(FqRawElement pRawResult, FqRawElement pRawA, uint64_t rawB)
+ 
+ void Fq_rawSub(FqRawElement pRawResult, const FqRawElement pRawA, const FqRawElement pRawB)
+ {
+-    uint64_t carry = mpn_sub_n(pRawResult, pRawA, pRawB, Fq_N64);
+-
+-    if(carry)
+-    {
+-        mpn_add_n(pRawResult, pRawResult, Fq_rawq, Fq_N64);
++    uint64_t t[4], borrow = 0;
++    for (int i = 0; i < 4; i++) {
++        uint128 d = (uint128)pRawA[i] - pRawB[i] - borrow;
++        t[i] = (uint64_t)d;
++        borrow = (uint64_t)(d >> 64) & 1;
++    }
++    const uint64_t below = 0 - borrow;
++    uint64_t carry = 0;
++    for (int i = 0; i < 4; i++) {
++        uint128 d = (uint128)t[i] + (Fq_rawq[i] & below) + carry;
++        pRawResult[i] = (uint64_t)d;
++        carry = (uint64_t)(d >> 64);
+     }
+ }
+ 
+@@ -105,45 +154,7 @@ int Fq_rawIsEq(const FqRawElement pRawA, const FqRawElement pRawB)
+ 
+ void Fq_rawMMul(FqRawElement pRawResult, const FqRawElement pRawA, const FqRawElement pRawB)
+ {
+-    const mp_size_t  N = Fq_N64+1;
+-    const uint64_t  *mq = Fq_rawq;
+-
+-    uint64_t  np0;
+-
+-    uint64_t  product0[N] = {0};
+-    uint64_t  product1[N] = {0};
+-    uint64_t  product2[N] = {0};
+-    uint64_t  product3[N] = {0};
+-
+-    product0[4] = mpn_mul_1(product0, pRawB, Fq_N64, pRawA[0]);
+-
+-    np0 = Fq_np * product0[0];
+-    product1[1] = mpn_addmul_1(product0, mq, N, np0);
+-
+-    product1[4] = mpn_addmul_1(product1, pRawB, Fq_N64, pRawA[1]);
+-    mpn_add(product1, product1, N, product0+1, N-1);
+-
+-    np0 = Fq_np * product1[0];
+-    product2[1] = mpn_addmul_1(product1, mq, N, np0);
+-
+-    product2[4] = mpn_addmul_1(product2, pRawB, Fq_N64, pRawA[2]);
+-    mpn_add(product2, product2, N, product1+1, N-1);
+-
+-    np0 = Fq_np * product2[0];
+-    product3[1] = mpn_addmul_1(product2, mq, N, np0);
+-
+-    product3[4] = mpn_addmul_1(product3, pRawB, Fq_N64, pRawA[3]);
+-    mpn_add(product3, product3, N, product2+1, N-1);
+-
+-    np0 = Fq_np * product3[0];
+-    mpn_addmul_1(product3, mq, N, np0);
+-
+-    mpn_copyi(pRawResult,  product3+1, Fq_N64);
+-
+-    if (mpn_cmp(pRawResult, mq, Fq_N64) >= 0)
+-    {
+-        mpn_sub_n(pRawResult, pRawResult, mq, Fq_N64);
+-    }
++    montgomery(pRawResult, pRawA, pRawB, Fq_rawq, Fq_np);
+ }
+ 
+ void Fq_rawMMul1(FqRawElement pRawResult, const FqRawElement pRawA, uint64_t pRawB)
+diff --git a/build/fr_raw_generic.cpp b/build/fr_raw_generic.cpp
+index 7d935b0..0545623 100644
+--- a/build/fr_raw_generic.cpp
++++ b/build/fr_raw_generic.cpp
+@@ -2,19 +2,61 @@
+ #include <gmp.h>
+ #include <cstring>
+ 
+-static uint64_t     Fr_rawq[] = {0x43e1f593f0000001,0x2833e84879b97091,0xb85045b68181585d,0x30644e72e131a029, 0};
+-static uint64_t     Fr_np     = {0xc2e1f593efffffff};
++static const uint64_t Fr_rawq[] = {0x43e1f593f0000001,0x2833e84879b97091,0xb85045b68181585d,0x30644e72e131a029, 0};
++static const uint64_t Fr_np     = {0xc2e1f593efffffff};
+ static uint64_t     lboMask   =  0x3fffffffffffffff;
+ 
+ 
+-void Fr_rawAdd(FrRawElement pRawResult, const FrRawElement pRawA, const FrRawElement pRawB)
++// Added by Postpaid: the same arithmetic with 128-bit integers of the compiler
++// instead of calls to GMP. It needs no instructions of a certain processor.
++typedef unsigned __int128 uint128;
++
++/** Takes the modulus away once if the number reached it, without a branch that the processor has to guess. */
++static inline void reduceOnce(uint64_t *r, const uint64_t *t, uint64_t carry, const uint64_t *q)
+ {
+-    uint64_t carry = mpn_add_n(pRawResult, pRawA, pRawB, Fr_N64);
++    uint64_t s[4], borrow = 0;
++    for (int i = 0; i < 4; i++) {
++        uint128 d = (uint128)t[i] - q[i] - borrow;
++        s[i] = (uint64_t)d;
++        borrow = (uint64_t)(d >> 64) & 1;
++    }
++    const uint64_t keep = 0 - (uint64_t)(borrow > carry);
++    for (int i = 0; i < 4; i++) r[i] = (t[i] & keep) | (s[i] & ~keep);
++}
+ 
+-    if(carry || mpn_cmp(pRawResult, Fr_rawq, Fr_N64) >= 0)
+-    {
+-        mpn_sub_n(pRawResult, pRawResult, Fr_rawq, Fr_N64);
++/** Montgomery multiplication. The modulus leaves its two highest bits free, so four words hold every step. */
++static inline void montgomery(uint64_t *r, const uint64_t *a, const uint64_t *b, const uint64_t *q, uint64_t np)
++{
++    uint64_t t0 = 0, t1 = 0, t2 = 0, t3 = 0;
++    for (int i = 0; i < 4; i++) {
++        const uint64_t word = b[i];
++        uint128 high = (uint128)a[0] * word + t0;
++        const uint64_t m = (uint64_t)high * np;
++        uint128 low = (uint128)m * q[0] + (uint64_t)high;
++        high = (uint128)a[1] * word + t1 + (uint64_t)(high >> 64);
++        low = (uint128)m * q[1] + (uint64_t)high + (uint64_t)(low >> 64);
++        t0 = (uint64_t)low;
++        high = (uint128)a[2] * word + t2 + (uint64_t)(high >> 64);
++        low = (uint128)m * q[2] + (uint64_t)high + (uint64_t)(low >> 64);
++        t1 = (uint64_t)low;
++        high = (uint128)a[3] * word + t3 + (uint64_t)(high >> 64);
++        low = (uint128)m * q[3] + (uint64_t)high + (uint64_t)(low >> 64);
++        t2 = (uint64_t)low;
++        t3 = (uint64_t)(high >> 64) + (uint64_t)(low >> 64);
+     }
++    const uint64_t t[4] = {t0, t1, t2, t3};
++    reduceOnce(r, t, 0, q);
++}
++
++void Fr_rawAdd(FrRawElement pRawResult, const FrRawElement pRawA, const FrRawElement pRawB)
++{
++    uint64_t t[4], carry = 0;
++    for (int i = 0; i < 4; i++) {
++        uint128 d = (uint128)pRawA[i] + pRawB[i] + carry;
++        t[i] = (uint64_t)d;
++        carry = (uint64_t)(d >> 64);
++    }
++    reduceOnce(pRawResult, t, carry, Fr_rawq);
+ }
+ 
+ void Fr_rawAddLS(FrRawElement pRawResult, FrRawElement pRawA, uint64_t rawB)
+@@ -29,11 +71,18 @@ void Fr_rawAddLS(FrRawElement pRawResult, FrRawElement pRawA, uint64_t rawB)
+ 
+ void Fr_rawSub(FrRawElement pRawResult, const FrRawElement pRawA, const FrRawElement pRawB)
+ {
+-    uint64_t carry = mpn_sub_n(pRawResult, pRawA, pRawB, Fr_N64);
+-
+-    if(carry)
+-    {
+-        mpn_add_n(pRawResult, pRawResult, Fr_rawq, Fr_N64);
++    uint64_t t[4], borrow = 0;
++    for (int i = 0; i < 4; i++) {
++        uint128 d = (uint128)pRawA[i] - pRawB[i] - borrow;
++        t[i] = (uint64_t)d;
++        borrow = (uint64_t)(d >> 64) & 1;
++    }
++    const uint64_t below = 0 - borrow;
++    uint64_t carry = 0;
++    for (int i = 0; i < 4; i++) {
++        uint128 d = (uint128)t[i] + (Fr_rawq[i] & below) + carry;
++        pRawResult[i] = (uint64_t)d;
++        carry = (uint64_t)(d >> 64);
+     }
+ }
+ 
+@@ -105,45 +154,7 @@ int Fr_rawIsEq(const FrRawElement pRawA, const FrRawElement pRawB)
+ 
+ void Fr_rawMMul(FrRawElement pRawResult, const FrRawElement pRawA, const FrRawElement pRawB)
+ {
+-    const mp_size_t  N = Fr_N64+1;
+-    const uint64_t  *mq = Fr_rawq;
+-
+-    uint64_t  np0;
+-
+-    uint64_t  product0[N] = {0};
+-    uint64_t  product1[N] = {0};
+-    uint64_t  product2[N] = {0};
+-    uint64_t  product3[N] = {0};
+-
+-    product0[4] = mpn_mul_1(product0, pRawB, Fr_N64, pRawA[0]);
+-
+-    np0 = Fr_np * product0[0];
+-    product1[1] = mpn_addmul_1(product0, mq, N, np0);
+-
+-    product1[4] = mpn_addmul_1(product1, pRawB, Fr_N64, pRawA[1]);
+-    mpn_add(product1, product1, N, product0+1, N-1);
+-
+-    np0 = Fr_np * product1[0];
+-    product2[1] = mpn_addmul_1(product1, mq, N, np0);
+-
+-    product2[4] = mpn_addmul_1(product2, pRawB, Fr_N64, pRawA[2]);
+-    mpn_add(product2, product2, N, product1+1, N-1);
+-
+-    np0 = Fr_np * product2[0];
+-    product3[1] = mpn_addmul_1(product2, mq, N, np0);
+-
+-    product3[4] = mpn_addmul_1(product3, pRawB, Fr_N64, pRawA[3]);
+-    mpn_add(product3, product3, N, product2+1, N-1);
+-
+-    np0 = Fr_np * product3[0];
+-    mpn_addmul_1(product3, mq, N, np0);
+-
+-    mpn_copyi(pRawResult,  product3+1, Fr_N64);
+-
+-    if (mpn_cmp(pRawResult, mq, Fr_N64) >= 0)
+-    {
+-        mpn_sub_n(pRawResult, pRawResult, mq, Fr_N64);
+-    }
++    montgomery(pRawResult, pRawA, pRawB, Fr_rawq, Fr_np);
+ }
+ 
+ void Fr_rawMMul1(FrRawElement pRawResult, const FrRawElement pRawA, uint64_t pRawB)

@@ -12,6 +12,8 @@ services:
     build:
       context: ../..
       dockerfile: web/mailbox/Dockerfile
+      args:
+        INSTRUCTIONS: -mbmi2
     container_name: postpaid-mailbox
     restart: unless-stopped
     environment:
@@ -25,9 +27,9 @@ services:
     volumes:
       - ../public/prover:/prover:ro
       - data:/data
-    # Its neighbours come first.
+    # Its neighbours come first: it takes three of the four processors only when they are free.
     mem_limit: 1500m
-    cpus: 2
+    cpus: 3
     cpu_shares: 256
     read_only: true
     tmpfs: [/tmp]
