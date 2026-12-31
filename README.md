@@ -9,7 +9,7 @@ Whoever hires several people spends the week in threads: who finished, who has t
 1. **Pay one person or many.** Paste a list and sign once. The money, in USDC or XLM, waits in a Stellar contract.
 2. **Follow up on one page.** For each person: what was agreed, who has to act now, until when and what was paid. Reminders go in the same thread.
 3. **The job is delivered with a normal email.** The receiver answers Postpaid, says what they did and attaches the files. That email is already signed, and its fingerprint is written on Stellar with the date. Whoever has the link can check who delivered what.
-4. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: milestone 2”, and the receiver gets paid, in less than a minute if no other email is in line. **They need no wallet, no account and no app.**
+4. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: 87UN-1”, and the receiver gets paid, in less than a minute if no other email is in line. **They need no wallet, no account and no app.**
 
 [![The home of Postpaid: follow up and pay by email](docs/images/home.jpg)](https://postpaid-stellar.vercel.app)
 
@@ -45,7 +45,7 @@ Whoever hires several people spends the week in threads: who finished, who has t
 
 **With several people,** a small contract opens one escrow for each in the same transaction, up to 30. Each one ends on its own, and whoever approves gets a single notice with the whole list.
 
-There is no admin, and nobody can change an escrow. The mailbox cannot send the money elsewhere, because each proof is tied to the wallet that the receiver chose. One exception, for now: whoever made the test proving key [could forge proofs](#what-is-not-done). If the mailbox is down, the browser of the receiver makes the proof.
+There is no admin, and nobody can change an escrow. The mailbox cannot send the money elsewhere, because each proof is tied to the wallet that the receiver chose. One exception, for now: whoever made the test proving key [could forge proofs](#what-is-not-done). If the mailbox is down, the receiver can still get paid: they drop the file of the email on the page, and the browser of a computer makes the proof, after a download of 244 MB.
 
 **It also works:**
 
@@ -117,7 +117,7 @@ The author made these tests with their own accounts, so no outside user has trie
 - **A delivery proves who said what and when**, not that the work is good. Its mailbox keeps the only copy of the files, encrypted, for 90 days.
 - **The approver has to write to the mailbox.** A notice that a company sends on its own does not arrive there: the receiver has to download it and drop it on the page.
 - **There is one mailbox, and its operator can see who approves what.** It proves one email at a time, about half a minute each, so many at once wait in line. Anyone can run another.
-- **Only Gmail and Microsoft 365 were tested with real accounts.** Gmail put one of the notices of Postpaid in Spam. The fingerprint wallet was not tried on real phones.
+- **Only Gmail and Microsoft 365 were tested with real accounts.** Gmail put one of the notices of Postpaid in Spam. On a real phone, the fingerprint wallet only worked with a passkey service turned on.
 - **The keys of mail services are a list updated by hand**, because DNS does not list them. For a service that is not in it, the payer needs a past email of the approver.
 
 The rest, with the details, is in [What is not done](docs/limits.md).

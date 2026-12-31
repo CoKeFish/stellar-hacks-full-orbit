@@ -64,7 +64,21 @@ docker compose run --rm tools node circuits/scripts/test-real-emails.mjs        
 (cd web && npm run prover && LIVE_TESTNET=1 npm test)                                # several people and devices, real proofs, testnet
 ```
 
-GitHub runs the first and the fourth, which also checks what the mailbox decides, on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml). The circuit tests need `setup.sh`. In the live ones, the test that does without the mailbox needs the prover files, and five need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
+GitHub runs the first, the second and the fourth, which also checks what the mailbox decides, on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml). In your computer, the circuit tests need `setup.sh`; GitHub only compiles the circuit, because they do not use the key. In the live ones, the test that does without the mailbox needs the prover files, and five need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
+
+## Where to start reading
+
+Most files say at the top what they are for. These are the ones that matter most:
+
+| To change | Read |
+|---|---|
+| When the money moves | `contracts/postpaid/src/lib.rs`, and `contracts/signed-email` for the check of the email |
+| What an email proves | `circuits/src/subject_proof.circom`, and `circuits/lib/email.ts`, which reads the email for the app, the mailbox and the tests |
+| What the mailbox does with an email | `web/mailbox/desk.ts` receives it, `proofs.ts` proves it and pays, `letters.ts` writes to people |
+| The form of the payer | `web/src/deposit.ts` goes step by step, `milestones.ts` has the amounts and the subjects, `order.ts` makes what they sign |
+| The page of an escrow | `web/src/escrow.ts`, with what it knows in `page.ts` and the steps of the payer in `payer.ts` |
+| What an email means for an escrow | `web/src/match.ts`, which the web and the mailbox share |
+| The page of several payments | `web/src/follow-up.ts` |
 
 ## Testnet examples
 
