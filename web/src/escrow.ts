@@ -15,7 +15,7 @@ import { beingProved, nextApproval, receiptsOf, urlOf, type Page } from './page'
 import { showShare } from './payer'
 import { proveEmail, setWorking, step, working } from './proving'
 import { collectable, findEscrow, milestonesOf, money, type Found, type State } from './record'
-import { showSigner } from './signer'
+import { showSigner, showWhoSigned } from './signer'
 import { checkEmail, failureOf, feeAccount, getEscrow, isAddress, refundMilestone, sendEmail, Status, type Action } from './stellar'
 import { eventsOf, lastFor, newsBox, readDeliveries, showDelivery, showHistory } from './story'
 import { isWork } from './trustless'
@@ -174,8 +174,10 @@ export async function openEscrow(id: string, packed?: string, paying = false): P
       page.posts = posts
       refresh(id)
     })
-  } else if (details) ask(page) // it has the receipts
-  else progressOf(id).then(progress => progress && hear(page, progress))
+  } else if (details) {
+    ask(page) // it has the receipts
+    showWhoSigned(page, details, () => current?.id === id)
+  } else progressOf(id).then(progress => progress && hear(page, progress))
   return [...heading, demo]
 }
 

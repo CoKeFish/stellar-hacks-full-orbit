@@ -5,6 +5,7 @@ import { deliverySubject, lock, openDelivery, openOriginal, readContent, sealDel
 import { signerOf } from '../src/details'
 import { detailsOf, idOf, packGroup, type Group } from '../src/group'
 import { keyHash, MAX_SUBJECT } from '../src/mail'
+import { whoSigned } from '../src/match'
 import { factsOf } from '../src/news'
 import { accessible, DAY, fitsIn, group, own, rows, world, written } from './world'
 
@@ -206,4 +207,25 @@ test('the payer asks for the news with an email of their own', async ({ page }) 
   await page.goto(`/#/approvals/${idOf(all)}/${packGroup(all)}`)
   await expect(page.locator('#intro')).toContainText('You approve these payments')
   await expect(page.locator('#group-news')).toBeHidden()
+})
+
+test('a paid escrow says whose mail service signed the approval, and never about someone else', async () => {
+  const [details, sender] = [detailsOf(group(), 0), await newSender()]
+  const { modulus } = await readEmail(bytes(await signEmail({ from: 'Dana <dana@gmail.com>', to: 'pay@mail.example', subject: 'Hi', body: '', keyName: 'test._domainkey.gmail.com', key: sender.key })), async () => [sender.record])
+  const recordOf = (status: number) => ({ outcomes: [{ status, at: 1n }], escrow: { approver: [signerOf('dana@gmail.com', keyHash(modulus), details.code)], receiver: { tag: 'Wallet', values: [] } } }) as unknown as Parameters<typeof whoSigned>[1]
+  const [open, paid, refunded] = [0, 1, 2].map(recordOf)
+  const { fetch } = globalThis
+  try {
+    globalThis.fetch = async () => Response.json({ Status: 0, Answer: [{ type: 16, data: `"${sender.record}"` }] })
+    expect(await whoSigned(details, paid)).toBe('gmail.com')
+    for (const other of [open, refunded]) expect(await whoSigned(details, other)).toBeUndefined()
+    // Anyone can write a link that names another person, or that has another code.
+    expect(await whoSigned({ ...details, approver: { ...details.approver, email: 'eve@gmail.com' } }, paid)).toBeUndefined()
+    expect(await whoSigned({ ...details, code: details.code + 1n }, paid)).toBeUndefined()
+    // Gmail does not publish that key any more.
+    globalThis.fetch = async () => Response.json({ Status: 3 })
+    expect(await whoSigned(details, paid)).toBeUndefined()
+  } finally {
+    globalThis.fetch = fetch
+  }
 })

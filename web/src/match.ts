@@ -1,5 +1,5 @@
 import { signerOf, subjectHash, type Details, type Person } from './details'
-import { decodeWords, keyHash, publishedKeys, walletIn, type SignedEmail } from './mail'
+import { decodeWords, domainOf, isSimulated, keyHash, publishedKeys, walletIn, type SignedEmail } from './mail'
 import { obstacle } from './money'
 import { subjectsOf, type Work } from './trustless'
 import { Failure, isAddress, Status, type Action, type Record } from './stellar'
@@ -22,6 +22,18 @@ export const signersOf = ({ escrow: { approver, receiver } }: Record) =>
 /** The published keys with which a person can sign for this escrow. */
 export const keysIn = async ({ email, keys }: Person, signers: bigint[], code: bigint) =>
   (await publishedKeys(keys)).filter(({ hash }) => signers.includes(signerOf(email, hash, code)))
+
+/**
+ * The mail service that signed the approval of an escrow that was paid. The
+ * person in the link is the one of the escrow only if their fingerprint is
+ * there, and the contract only pays with an email that this key signed. Nothing
+ * if the service does not publish that key any more, or if nobody sent an email.
+ */
+export async function whoSigned({ approver, code }: Details, record: Record) {
+  if (approver.keys.some(isSimulated) || !record.outcomes.some(({ status }) => status === Status.Paid)) return undefined
+  const [key] = await keysIn(approver, signersOf(record).approver, code)
+  return key && domainOf(key.name)
+}
 
 /** The wallet that an email names, unless the escrow waits for that very subject. */
 const walletNamed = ({ subject }: SignedEmail, { subjects }: Details) => subjects.includes(subject) ? undefined : walletIn(subject)
