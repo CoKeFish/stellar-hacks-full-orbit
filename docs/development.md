@@ -75,7 +75,7 @@ Most files say at the top what they are for. These are the ones that matter most
 | When the money moves | `contracts/postpaid/src/lib.rs`, and `contracts/signed-email` for the check of the email |
 | What an email proves | `circuits/src/subject_proof.circom`, and `circuits/lib/email.ts`, which reads the email for the app, the mailbox and the tests |
 | What the mailbox does with an email | `web/mailbox/desk.ts` receives it, `proofs.ts` proves it and pays, `letters.ts` writes to people, `outside.ts` has what it asks of Stellar |
-| The form of the payer | `web/src/deposit.ts` goes step by step, `milestones.ts` has the amounts and the subjects, `order.ts` makes what they sign |
+| The form of the payer | `web/src/deposit.ts` goes step by step and `form.ts` has the answers. `summary.ts` puts them in words, `milestones.ts` has the amounts and the subjects, `funds.ts` finds the money, `order.ts` makes what they sign and `pay.ts` deposits it |
 | The page of an escrow | `web/src/escrow.ts`, with what it knows in `page.ts` and the steps of the payer in `payer.ts` |
 | What an email means for an escrow | `web/src/match.ts`, which the web and the mailbox share |
 | The page of several payments | `web/src/follow-up.ts` |

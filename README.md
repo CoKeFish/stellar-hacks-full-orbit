@@ -1,22 +1,22 @@
 # Postpaid
 
-*Follow up on work and pay for it by email, on Stellar.*
+*An email releases the money. Whoever approves needs no wallet, no account and no app.*
 
 **[Try the demo](https://postpaid-stellar.vercel.app)** · **[Watch the video (2:31)](https://youtu.be/nX46cp5quPI)** · [DoraHacks](https://dorahacks.io/build/57607)
 
-Whoever hires several people spends the week in threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
+Postpaid is an escrow on Stellar for work that people already agree on by email. Whoever hires several people spends the week in threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
 
-1. **Pay one person or many.** Paste a list and sign once. The money, in USDC or XLM, waits in a Stellar contract.
-2. **Follow up on one page.** For each person: what was agreed, who has to act now, until when and what was paid. Reminders go in the same thread, which so far was only checked in a test mail server.
-3. **The job is delivered with a normal email.** The receiver answers Postpaid, says what they did and attaches the files. That email is already signed, and its fingerprint is written on Stellar with the date. Whoever has the link can check who delivered what.
-4. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: 87UN-1”, and the receiver gets paid, in less than a minute if no other email is in line. **They need no wallet, no account and no app.**
+1. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: 87UN-1”, and the receiver gets paid, in less than a minute if no other email is in line. A zero-knowledge proof of its signature reaches the contract, never the email.
+2. **Pay one person or many.** Paste a list and sign once. The money, in USDC or XLM, waits in a Stellar contract.
+3. **Follow up on one page.** For each person: what was agreed, who has to act now, until when and what was paid. Reminders go in the same thread, which so far was only checked in a test mail server.
+4. **The job is delivered with a normal email.** The receiver answers Postpaid, says what they did and attaches the files. That email is already signed, and its fingerprint is written on Stellar with the date. Whoever has the link can check who delivered what.
 
 [![The home of Postpaid: follow up and pay by email](docs/images/home.jpg)](https://postpaid-stellar.vercel.app)
 
-**Check it in three minutes:**
+**Check it:**
 
-1. Try [a whole payment](https://postpaid-stellar.vercel.app/#/demo), or [four people and their follow-up](https://postpaid-stellar.vercel.app/#/demo/several), on testnet and with nothing to install. The people are simulated.
-2. See payments approved from [Gmail](https://stellar.expert/explorer/testnet/tx/bfdbaddb135dd0cb000829ec172f47768a972e443c9262e546859b218f7f3fd0) and [Microsoft 365](https://stellar.expert/explorer/testnet/tx/d60bfe80ca490bc5c163c06fd3625820baa8d9ecfb56ba303b31d2a72abc1dd8) accounts, by the author.
+1. Try [a whole payment](https://postpaid-stellar.vercel.app/#/demo), in about two minutes, or [four people and their follow-up](https://postpaid-stellar.vercel.app/#/demo/several), which takes longer: each email is proved alone. It is on testnet and with nothing to install. The people are simulated.
+2. See payments approved from [Gmail](https://stellar.expert/explorer/testnet/tx/bfdbaddb135dd0cb000829ec172f47768a972e443c9262e546859b218f7f3fd0) and [Microsoft 365](https://stellar.expert/explorer/testnet/tx/d60bfe80ca490bc5c163c06fd3625820baa8d9ecfb56ba303b31d2a72abc1dd8) accounts, by the author. [The page of another one](https://postpaid-stellar.vercel.app/#/escrow/008fa3d86f44219de6f19efbb33e8b88f4a4fb5f2e5f1440e649a2e01ceebc12/WyJQcnVlYmEgY29uIEdtYWlsIHJlYWwiLCIyNDgwYTA3ODQ0NWE4MmYwNzg4OGVhNTg1NTJjYmVjMGVkNmZhOWQ5YTFkNTg3ODExOGUzMTlmMGY5ZTA3MCIsWyJBcHJvYmFkbzogNFRKQi0xIl0sWyJyb3ltb25yb3lzaGFyZWRAZ21haWwuY29tIiwiMjAyNjA3MDcuX2RvbWFpbmtleS5nbWFpbC5jb20iLCIyMDI1MTEwNC5fZG9tYWlua2V5LmdtYWlsLmNvbSJdLFsicm95bW9ucm95c2hhcmVkQGdtYWlsLmNvbSIsIjIwMjYwNzA3Ll9kb21haW5rZXkuZ21haWwuY29tIiwiMjAyNTExMDQuX2RvbWFpbmtleS5nbWFpbC5jb20iXV0) shows who approved it, and checks that the fingerprint on Stellar is the one of that address and of a key that Gmail publishes.
 3. The [deployed contract](https://stellar.expert/explorer/testnet/contract/CCFRRAVSAXMWF3VAGLKENL4M67E7MVY764EXE3FPCL35HEBPGYAVMGYY) is this code: [build it](#check-it-on-testnet) and compare the hash.
 
 **Who it is for:** anyone who pays several people for work that somebody else confirms: an agency with freelancers, a shop with suppliers, a publisher with translators.
@@ -43,7 +43,7 @@ Whoever hires several people spends the week in threads: who finished, who has t
 4. **The mailbox** gets both emails. Mail servers already sign what they send (DKIM), and it turns that signature into a Groth16 proof: *the holder of this key signed an email from this address, with this subject, on this date*.
 5. **The contract** checks the proof with Stellar's native BN254 pairing and pays. If the time ends without a payment, the payer gets a refund with one click.
 
-**With several people,** a small contract opens one escrow for each in the same transaction, up to 30. Each one ends on its own, and whoever approves gets a single notice with the whole list.
+**With several people,** a small contract opens one escrow for each in the same transaction. The app takes up to 30 people, because a Stellar transaction has a maximum size. Each one ends on its own, and whoever approves gets a single notice with the whole list.
 
 There is no admin, and nobody can change an escrow. The mailbox cannot send the money elsewhere, because each proof is tied to the wallet that the receiver chose. One exception, for now: whoever made the test proving key [could forge proofs](#what-is-not-done). If the mailbox is down, the receiver can still get paid: they drop the file of the email on the page, and the browser of a computer makes the proof, after a download of 244 MB.
 
@@ -116,7 +116,7 @@ The author made these tests with their own accounts, so no outside user has trie
 - **An approval is all or nothing.** There are no disputes, except in Trustless Work, which has its own.
 - **A delivery proves who said what and when**, not that the work is good. Its mailbox keeps the only copy of the files, encrypted, for 90 days.
 - **The approver has to write to the mailbox.** A notice that a company sends on its own does not arrive there: the receiver has to download it and drop it on the page.
-- **There is one mailbox, and its operator can see who approves what.** It proves one email at a time, about half a minute each, so many at once wait in line. Anyone can run another.
+- **There is one mailbox, and its operator can see who approves what.** It proves one email at a time, about 15 seconds each, so many at once wait in line. Anyone can run another.
 - **Only Gmail and Microsoft 365 were tested with real accounts.** Gmail put one of the notices of Postpaid in Spam. On a real phone, the fingerprint wallet only worked with a passkey service turned on.
 - **The keys of mail services are a list updated by hand**, because DNS does not list them. For a service that is not in it, the payer needs a past email of the approver.
 
@@ -133,7 +133,7 @@ The rest, with the details, is in [What is not done](docs/limits.md).
 
 ## Third-party code
 
-- **Circuit and proofs:** [zk-email-verify](https://github.com/zkemail/zk-email-verify) (MIT), [circomlib](https://github.com/iden3/circomlib) and [snarkjs](https://github.com/iden3/snarkjs) (GPL-3.0), [rapidsnark](https://github.com/iden3/rapidsnark) (LGPL-3.0). `contracts/signed-email/src/groth16.rs` follows Stellar's [Groth16 verifier example](https://github.com/stellar/soroban-examples/tree/main/groth16_verifier).
+- **Circuit and proofs:** [zk-email-verify](https://github.com/zkemail/zk-email-verify) (MIT), [circomlib](https://github.com/iden3/circomlib) and [snarkjs](https://github.com/iden3/snarkjs) (GPL-3.0), [rapidsnark](https://github.com/iden3/rapidsnark) (LGPL-3.0), with [a change](web/mailbox/rapidsnark/fields.patch) to its arithmetic for processors without ADX. `contracts/signed-email/src/groth16.rs` follows Stellar's [Groth16 verifier example](https://github.com/stellar/soroban-examples/tree/main/groth16_verifier).
 - **Mailbox:** [smtp-server](https://github.com/nodemailer/smtp-server), [Nodemailer](https://github.com/nodemailer/nodemailer) and [postal-mime](https://github.com/postalsys/postal-mime), which the web uses too (MIT-0).
 - **Web:** [Stellar JavaScript SDK](https://github.com/stellar/js-stellar-sdk), [Smart Account Kit](https://github.com/stellar/smart-account-kit) and [Varial SDK](https://github.com/stellar/freighter) (Apache-2.0), [SimpleWebAuthn](https://github.com/MasterKale/SimpleWebAuthn), [poseidon-lite](https://github.com/vimwitch/poseidon-lite) and [Vite](https://github.com/vitejs/vite) (MIT). Fonts: [Rokkitt](https://github.com/googlefonts/RokkittFont), [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) and [Courier Prime](https://github.com/quoteunquoteapps/CourierPrime) (OFL-1.1).
 - **Trustless Work:** `contracts/approver` calls the public functions of [their contracts](https://github.com/Trustless-Work), whose repository has no license. Only their names and types are written here; no code was copied.

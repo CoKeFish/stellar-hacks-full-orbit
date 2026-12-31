@@ -70,9 +70,9 @@ export const canSendLinks = () => fetch(`${SERVER}/health`, { referrerPolicy: 'n
 /** What it did for an escrow, if it knows it. */
 export const progressOf = async (id: string) => (await ask(id))?.progress
 
-/** How long an email takes there. It proves them one at a time, about half a minute each. */
+/** How long an email takes there. It proves them one at a time, about 15 seconds each: this counts 20. */
 export const whenPaid = ({ ahead = 0 }: Partial<Job> = {}) => ahead
-  ? t('In line. Emails before this one: {count}. About {minutes} min.', { count: String(ahead), minutes: String(Math.ceil((ahead + 1) / 2)) })
+  ? t('In line. Emails before this one: {count}. About {minutes} min.', { count: String(ahead), minutes: String(Math.ceil((ahead + 1) / 3)) })
   : t('Paying now. It usually takes less than a minute.')
 
 /** One payment, as the mailbox reads it where it also takes a whole list. */
