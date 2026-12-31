@@ -173,6 +173,15 @@ test('without the mailbox, the payer sends the links from their own email', asyn
   await expect(rows(page).filter({ hasText: 'Ana Ruiz' }).locator('.status')).toHaveText('Ana Ruiz has to choose a wallet.')
   await expect(names(page).first()).toHaveText('Bruno Díaz')
   await accessible(page)
+
+  // The list moves, so the second click of a double click would write to someone else.
+  for (const clickCount of [1, 2]) {
+    await write.hover()
+    await page.mouse.down({ clickCount })
+    await page.mouse.up({ clickCount })
+    await expect(names(page).first()).toHaveText('Carla Mena')
+  }
+  await expect(rows(page).locator('.status', { hasText: /^Send .+ their link\.$/ })).toHaveCount(4)
 })
 
 test('whoever approves has one page for everyone, with one email for each person', async ({ page }) => {

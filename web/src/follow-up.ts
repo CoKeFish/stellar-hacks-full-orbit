@@ -298,6 +298,13 @@ get('#group-filter').addEventListener('change', event => {
   refresh(current!)
 })
 
+// The list moves after a click, so the second one of a double click would approve someone else.
+get('#group-rows').addEventListener('click', event => {
+  if (event.detail < 2) return
+  event.preventDefault()
+  event.stopPropagation()
+}, true)
+
 async function readAgain(page: Page) {
   const records = await getEscrows(page.group.people.map(({ id }) => id)).catch(() => [])
   for (const [index, record] of records.entries()) if (record) page.rows[index].record = record
