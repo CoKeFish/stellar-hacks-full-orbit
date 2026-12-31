@@ -3,7 +3,9 @@ import { readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { fingerprintOf, lock, readContent, sealDelivery } from '../src/delivery'
 import { signerOf, unpack } from '../src/details'
 import { hasSignedBody, keyHash, type SignedEmail } from '../src/mail'
-import { concerns, signersOf } from '../src/match'
+import { aboutOf, concerns, signersOf } from '../src/match'
+import { Status } from '../src/stellar'
+import { isWork } from '../src/trustless'
 import { say } from '../src/words'
 import { jobOf, milestoneOf, read, Refused, TryLater } from './emails'
 import { feeKeys, inTurn, keepAlive } from './fees'
@@ -11,7 +13,7 @@ import { takeReader, tellApprover, tellNews, tellReceiver, toTell } from './lett
 import { line } from './line'
 import { outside } from './outside'
 import { canPost } from './post'
-import { accept, enqueue, forget, heldIn, isReady, progressFor, proofs, reject } from './proofs'
+import { accept, enqueue, follow, forget, heldIn, isReady, progressFor, proofs, reject } from './proofs'
 import { entries, forgetFile, keptFor, lists, log, originalOf, ORIGINALS, save, sizeOf, withoutAddresses, type Entry, type List } from './store'
 
 // The work of the mailbox: it knows the escrows whose people wrote to it, finds
@@ -68,25 +70,52 @@ async function recordDeliveries(entry: Entry) {
   recording.delete(entry.id)
 }
 
+/** How many escrows an email can reach while its sender waits for the answer. The rest follow. */
+const AT_ONCE = 20
+/**
+ * Anyone can write a link that names someone else. When an email is about many
+ * escrows, the ones whose contract does not know its sender take no place, and
+ * neither do the ones where it already did its work.
+ */
+async function stillWaiting(matches: Entry[], email: SignedEmail) {
+  if (matches.length <= AT_ONCE) return matches
+  // The ones of Trustless Work are not in our contract, and it was asked when the mailbox learned them.
+  const ours = matches.filter(({ id }) => !isWork(id))
+  const records = await outside.getEscrows(ours.map(({ id }) => id)).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
+  const recordOf = new Map(ours.map(({ id }, index) => [id, records[index]]))
+  const known = matches.filter(({ id, packed }) => {
+    const record = recordOf.get(id)
+    return isWork(id) || record && Object.values(signersOf(record)).flat().includes(signerOf(email.sender, keyHash(email.modulus), unpack(packed!)!.code))
+  })
+  if (!known.length) return matches.slice(0, AT_ONCE) // each one says why
+  return known.filter(({ id, packed }) => {
+    const [about, record] = [aboutOf(email, unpack(packed!)!), recordOf.get(id)]
+    return !record || (about === 'wallet' ? email.sentAt > Number(record.named_at) : record.outcomes[Number(about)].status === Status.Open)
+  })
+}
+
 /** An email that says nothing about its escrow: it goes to every one that waits for it. */
 export async function receive(raw: Uint8Array) {
   const email = await read(raw)
-  const matches = [...entries.values()].filter(({ packed }) => packed && concerns(email, unpack(packed)!)).slice(0, 20)
+  const matches = [...entries.values()].filter(({ packed }) => packed && concerns(email, unpack(packed)!))
   if (!matches.length) {
     if (await takeReader(email)) return
     const entry = jobOf(email, raw, entries.values())
     if (entry) return takeDelivery(entry, email, raw)
     throw new Error('No escrow of Postpaid waits for this email. Send it from the address that the payer wrote, and do not change its subject.')
   }
-  const answers = await Promise.allSettled(matches.map(entry => accept(entry, email, raw)))
+  const waiting = await stillWaiting(matches, email)
+  const [first, rest] = [waiting.slice(0, AT_ONCE), waiting.slice(AT_ONCE)]
+  const answers = await Promise.allSettled(first.map(entry => accept(entry, email, raw)))
   // Its sender gets the reason from their mail service, and whoever looks at the page sees it there.
   for (const [index, answer] of answers.entries()) {
-    if (answer.status === 'rejected' && answer.reason instanceof Refused) reject(matches[index], email, answer.reason.message)
+    if (answer.status === 'rejected' && answer.reason instanceof Refused) reject(first[index], email, answer.reason.message)
   }
   const refused = answers.filter(answer => answer.status === 'rejected')
   // Their mail service sends it again, and the escrows that already took it do not mind.
   const later = refused.find(({ reason }) => reason instanceof TryLater)
-  if (later || refused.length === answers.length) throw (later ?? refused[0]).reason
+  if (refused.length && (later || refused.length === answers.length)) throw (later ?? refused[0]).reason
+  for (const entry of rest) follow(entry, email, raw)
 }
 
 /** An email for one escrow. Fails with the reason if it cannot do anything there. */

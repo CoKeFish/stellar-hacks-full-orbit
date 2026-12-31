@@ -5,7 +5,7 @@ import { approver, approves, busy, chosen, currency, deposit, form, LAST, name, 
 import { describeWallet, showAction, walletStatus, way } from './funds'
 import { t } from './i18n'
 import { SIMULATED } from './mail'
-import { emailBy, onMilestones, resetMilestones, rows, showSubjects, subjectProblem } from './milestones'
+import { dueProblem, onMilestones, resetMilestones, rows, showSubjects, subjectProblem } from './milestones'
 import { testWallet, type Currency } from './money'
 import { passkeyWallet } from './passkey'
 import { pay } from './pay'
@@ -214,7 +214,7 @@ const checksOf = [
   (): Check[] => [[payees().input, payees().error, payees().found() ? '' : payees().problem() ?? t('Write who receives the money.')]],
   (): Check[] => [[approver.input, approver.error, approves() ? '' : approver.problem() ?? t('Write the email of who approves.')]],
   (): Check[] => rows().flatMap((row): Check[] => {
-    const due: Check = [row.due, row.error, emailBy(row) * 1000 > Date.now() ? '' : t('Choose a future date.')]
+    const due: Check = [row.due, row.error, dueProblem(row)]
     return form.many ? [due] : [[row.subject, row.error, subjectProblem(row)], [row.amount, row.error, amountProblem(row.amount.value)], due]
   }),
 ]

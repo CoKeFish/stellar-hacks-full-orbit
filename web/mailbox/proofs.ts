@@ -28,12 +28,22 @@ export function reject(entry: Entry, email: SignedEmail, problem: string) {
 const MAX_WAITING = 50
 export async function accept(entry: Entry, email: SignedEmail, raw: Uint8Array) {
   const { about, claimant } = await check(entry, email)
-  const now = entry.progress[about]?.state
-  if (now === 'queued' || now === 'proving') return
-  if (proofs.count() > MAX_WAITING) throw new TryLater(say('Too many emails are waiting. Try again in a few minutes.'))
-  entry.emails[about] = signedHeaders(raw)
+  if (!take(entry, about, raw)) return
   if (claimant) enqueue(entry, about)
   else hold(entry, about)
+}
+/** Goes in line without asking the contract first: it is asked when its turn comes. */
+export function follow(entry: Entry, email: SignedEmail, raw: Uint8Array) {
+  const about = aboutOf(email, unpack(entry.packed!)!)
+  if (take(entry, about, raw)) enqueue(entry, about)
+}
+/** @returns false if one like it is already in line */
+function take(entry: Entry, about: string, raw: Uint8Array) {
+  const now = entry.progress[about]?.state
+  if (now === 'queued' || now === 'proving') return false
+  if (proofs.count() > MAX_WAITING) throw new TryLater(say('Too many emails are waiting. Try again in a few minutes.'))
+  entry.emails[about] = signedHeaders(raw)
+  return true
 }
 function hold(entry: Entry, about: string) {
   entry.progress[about] = { state: 'held' }

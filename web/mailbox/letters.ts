@@ -3,7 +3,7 @@ import { newsToken, subjectWith, tokenIn } from '../src/delivery'
 import { unpack, type Details } from '../src/details'
 import { detailsOf, idOf, unpackGroup, type Group } from '../src/group'
 import { isSimulated, type SignedEmail } from '../src/mail'
-import { keysIn, signersOf } from '../src/match'
+import { isFromItsDomain, keysIn, signersOf } from '../src/match'
 import { factsOf } from '../src/news'
 import type { Record as Escrow } from '../src/stellar'
 import { say } from '../src/words'
@@ -159,13 +159,16 @@ export async function tellNews(kept?: Entry | List) {
 }
 const MAX_READERS = 3
 /** An email that asks for the news of some payments, or that stops them. @returns false if it is not one */
-export async function takeReader({ sender, subject, keyName }: SignedEmail) {
+export async function takeReader(email: SignedEmail) {
+  const { sender, subject, keyName } = email
   const token = tokenIn(subject)
   if (!token) return false
   for (const kept of [...lists.values(), ...entries.values()]) {
     if (!kept.packed) continue
     const [start, stop] = await Promise.all([true, false].map(wanted => newsToken(textOf(kept), wanted)))
     if (token !== start && token !== stop) continue
+    // Otherwise, whoever has the link could sign up someone else, or stop the news of the payer.
+    if (!isFromItsDomain(email)) throw new Error(say('Another domain signed this email, and not the one of its address. These news only take emails that their own mail service signs.'))
     const to = sender.toLowerCase()
     const { news = [] } = kept
     const others = news.filter(reader => reader.to !== to)

@@ -44,8 +44,10 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
   await next.click()
   await expect(page.locator('#stages [aria-current=step] > h2')).toHaveText('Until when?')
   await expect(page.locator('[name=amount]')).toBeHidden()
-  await page.locator('[name=due]').fill('2099-01-31')
-  await expect(page.locator('.agreement:visible')).toHaveText('135.5 USDC for 3 people. dana@studio.example approves each one with an email, until the end of January 31, 2099. What is not approved can be refunded to you from February 7, 2099.')
+  const now = new Date()
+  const year = now.getFullYear() + Number(now >= new Date(now.getFullYear(), 0, 31)) // dates are within one year
+  await page.locator('[name=due]').fill(`${year}-01-31`)
+  await expect(page.locator('.agreement:visible')).toHaveText(`135.5 USDC for 3 people. dana@studio.example approves each one with an email, until the end of January 31, ${year}. What is not approved can be refunded to you from February 7, ${year}.`)
   await expect(next).toHaveText('Deposit 135.5 USDC')
   // The same milestones for everyone, and no more than what fits in one transaction.
   await page.locator('#add').click()

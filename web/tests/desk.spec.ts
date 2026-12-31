@@ -20,6 +20,8 @@ import { Failure, Status, type Action, type Record } from '../src/stellar'
 const DAY = 86_400
 const now = () => Math.floor(Date.now() / 1000)
 const KEY_NAME = '20260707._domainkey.gmail.com'
+/** Of someone else, who can sign any email with it. */
+const OTHER_NAME = 'mail._domainkey.other.org'
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
 const newKey = () => crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign', 'verify'])
 
@@ -27,9 +29,12 @@ const newKey = () => crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, pu
 const service = await newKey()
 const published = `"p=${Buffer.from(await crypto.subtle.exportKey('spki', service.publicKey)).toString('base64')}"`
 let online = true
+const { fetch } = globalThis
+// The next file can run in this same process, and it may need the real one.
+test.afterAll(() => { globalThis.fetch = fetch })
 globalThis.fetch = async url => {
   if (!online || !/dns/.test(String(url))) throw new Error('Nothing else is asked')
-  return Response.json({ Answer: String(url).endsWith(encodeURIComponent(KEY_NAME)) ? [{ type: 16, data: published }] : [] })
+  return Response.json({ Answer: [KEY_NAME, OTHER_NAME].some(name => String(url).endsWith(encodeURIComponent(name))) ? [{ type: 16, data: published }] : [] })
 }
 
 type Letter = { to: string, raw: string, text: string }
@@ -92,9 +97,9 @@ Object.assign(outside, {
 } satisfies Partial<{ [name in keyof typeof outside]: unknown }>)
 
 const bytesOf = (text: string) => Uint8Array.from(Buffer.from(text, 'latin1'))
-type Mail = { from: string, subject: string, body?: string, date?: number, key?: CryptoKey }
-async function mail({ from, subject, body = 'Hi', date = now(), key = service.privateKey }: Mail) {
-  const text = await signEmail({ from: `Someone <${from}>`, to: ADDRESS, subject, body, keyName: KEY_NAME, key, date: new Date(date * 1000).toUTCString().replace('GMT', '+0000') })
+type Mail = { from: string, subject: string, body?: string, date?: number, key?: CryptoKey, keyName?: string }
+async function mail({ from, subject, body = 'Hi', date = now(), key = service.privateKey, keyName = KEY_NAME }: Mail) {
+  const text = await signEmail({ from: `Someone <${from}>`, to: ADDRESS, subject, body, keyName, key, date: new Date(date * 1000).toUTCString().replace('GMT', '+0000') })
   return bytesOf(text)
 }
 const hash = keyHash((await readEmail(await mail({ from: 'a@gmail.com', subject: 'Hi' }))).modulus)
@@ -270,4 +275,35 @@ test('whoever asks for the news gets each thing once, until they stop them', asy
   for (const other of others) await ask('News', true, other)
   await expect(ask('News', true)).rejects.toThrow('Too many people get these news')
   await expect.poll(() => others.map(other => lettersTo(other).length)).toEqual([1, 1])
+})
+
+test('nobody asks for the news of another person, or stops them, with an email that they signed themselves', async () => {
+  const { id, link, job } = await escrow({ wallet: newWallet() })
+  const [payer, victim] = ['payer', 'victim'].map(name => `${name}.${id.slice(0, 6)}@gmail.com`)
+  const ask = async (words: string, wanted: boolean, from: string, keyName?: string) => receive(await mail({ from, keyName, subject: subjectWith(words, job, await newsToken(link, wanted)) }))
+  const readers = () => (entries.get(id)!.news ?? []).map(({ to }) => to)
+  await ask('News', true, payer)
+  await expect(ask('News', true, victim, OTHER_NAME)).rejects.toThrow('Another domain signed this email')
+  await expect(ask('Stop', false, payer, OTHER_NAME)).rejects.toThrow('Another domain signed this email')
+  expect(readers()).toEqual([payer])
+  await ask('News', true, 'someone@team.other.org', OTHER_NAME) // a company signs for its teams
+  expect(readers()).toEqual([payer, 'someone@team.other.org'])
+  expect(lettersTo(victim)).toHaveLength(0)
+})
+
+test('one email chooses the wallet of all the escrows of a person, also when strangers name them in theirs', async () => {
+  const to = 'many@gmail.com'
+  // Their links name this person, and their contracts know somebody else.
+  const strangers = await Promise.all(Array.from({ length: 25 }, (_, index) => escrow({ to, named: { receiver: `nobody.${index}@gmail.com` } })))
+  const theirs = await Promise.all(Array.from({ length: 24 }, () => escrow({ to })))
+  const wallet = newWallet()
+  const choice = await mail({ from: to, subject: WALLET_SUBJECT + wallet })
+  await receive(choice)
+  const chosen = () => theirs.filter(({ record }) => record.wallet === wallet).length
+  await expect.poll(chosen).toBe(24)
+  expect(strangers.flatMap(({ id }) => [...actionsOf(id), ...Object.keys(stateOf(id))])).toEqual([])
+  // Mail services can send it twice.
+  for (const { record } of theirs) record.named_at = BigInt(now())
+  await receive(choice)
+  expect(theirs.map(({ id }) => [actionsOf(id).length, stateOf(id)])).toEqual(theirs.map(() => [1, { wallet: 'done' }]))
 })

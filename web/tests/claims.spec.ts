@@ -643,6 +643,10 @@ test('the language changes in place and stays', async ({ page }) => {
   await page.locator('[name=amount]').fill('1,234') // a thousand in English
   await page.locator('#deposit').click()
   await expect(page.locator('#milestones .error')).toHaveText('Puede ser 1234 o 1,2340. Escríbelo de una de esas dos formas.')
+  await page.locator('[name=amount]').fill('12,5')
+  await page.locator('[name=due]').fill('2099-12-31') // nobody could take the money back before
+  await page.locator('#deposit').click()
+  await expect(page.locator('#milestones .error')).toHaveText('Elige una fecha dentro de un año. Antes de ella, nadie puede recuperar el dinero.')
   await page.locator('[name=amount]').fill('1000,5')
   await expect(page.locator('#summary')).toContainText('1000,5 USDC van a')
   await page.getByRole('button', { name: 'Cambiar quién aprueba' }).click()

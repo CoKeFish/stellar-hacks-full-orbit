@@ -110,11 +110,14 @@ export const placeOf = (contract: string, kind: string, value: xdr.ScVal) => xdr
 }))
 export const placeOfEscrow = (id: string) => placeOf(deployment.contract, 'Escrow', xdr.ScVal.scvBytes(fromHex(id)))
 
+/** The network answers for 200 entries in one question. */
+const MAX_ASKED = 200
 /**
  * Many at once, in the same order. Reads what the contract stores instead of
  * calling it, so all the escrows of a group are one question to the network.
  */
 export async function getEscrows(ids: string[]): Promise<(Record | undefined)[]> {
+  if (ids.length > MAX_ASKED) return [...await getEscrows(ids.slice(0, MAX_ASKED)), ...await getEscrows(ids.slice(MAX_ASKED))]
   const { entries } = await new Server(NETWORK.rpcUrl).getLedgerEntries(...ids.map(placeOfEscrow))
   const found = new Map(entries.flatMap(({ val }) => {
     if (val.type !== 'contractData') return []

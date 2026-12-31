@@ -27,6 +27,10 @@ export const subjectOf = ({ subject }: Row) =>
 const DAYS_TO_CLAIM = 7
 /** The last second of the chosen day, where the payer is. */
 export const emailBy = ({ due }: Row) => due.value ? Math.floor(new Date(`${due.value}T23:59:59`).getTime() / 1000) : 0
+/** The money of a wrong year would wait for it: nobody can cancel an escrow. */
+const MAX_DAYS = 365
+export const dueProblem = (row: Row) => emailBy(row) * 1000 <= Date.now() ? t('Choose a future date.')
+  : row.due.value > day(MAX_DAYS) ? t('Choose a date within one year. Until then, nobody can take the money back.') : ''
 export const refundFrom = (row: Row) => emailBy(row) + DAYS_TO_CLAIM * 86400
 
 /** A day for a date field, counted from today or from another day. */
@@ -53,6 +57,7 @@ function addMilestone() {
   error.id = `milestone-error-${++added}`
   for (const field of [subject, due, amount]) field.setAttribute('aria-describedby', `${field.getAttribute('aria-describedby') ?? ''} ${error.id}`.trim())
   due.min = day(1)
+  due.max = day(MAX_DAYS)
   due.value = day(14, last?.due.value)
   subject.value = last?.subject.readOnly ? '' : following(last?.subject.value.trim())
   row.querySelector('.remove')!.addEventListener('click', () => {
