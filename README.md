@@ -7,7 +7,7 @@
 Whoever hires several people spends the week in threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
 
 1. **Pay one person or many.** Paste a list and sign once. The money, in USDC or XLM, waits in a Stellar contract.
-2. **Follow up on one page.** For each person: what was agreed, who has to act now, until when and what was paid. Reminders go in the same thread.
+2. **Follow up on one page.** For each person: what was agreed, who has to act now, until when and what was paid. Reminders go in the same thread, which so far was only checked in a test mail server.
 3. **The job is delivered with a normal email.** The receiver answers Postpaid, says what they did and attaches the files. That email is already signed, and its fingerprint is written on Stellar with the date. Whoever has the link can check who delivered what.
 4. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: 87UN-1”, and the receiver gets paid, in less than a minute if no other email is in line. **They need no wallet, no account and no app.**
 
@@ -23,7 +23,7 @@ Whoever hires several people spends the week in threads: who finished, who has t
 
 **Where it could start:** platforms that already use Trustless Work, which [reports](https://partners.circle.com/partner/trustless-work) more than 1,200 escrows on Stellar mainnet. Whoever approves there needs a wallet, and with Postpaid an email is enough. It works on testnet today: their mainnet version needs a change in our contract. No platform uses it yet.
 
-**No email ends up on the blockchain.** The addresses, the subjects of the approvals and the messages never reach Stellar, only fingerprints and a zero-knowledge proof. In Trustless Work the subject is public, and has no personal data.
+**No email ends up on the blockchain.** The addresses, the subjects of the approvals and the messages never reach Stellar, only fingerprints, a zero-knowledge proof and the date of each email that was used. In Trustless Work the subject is public, and has no personal data.
 
 | On Stellar | What releases the money | Who can approve |
 |---|---|---|
@@ -69,14 +69,14 @@ Open the local URL that Vite prints, with `localhost` and not `127.0.0.1`, where
 1. The deposit is already filled in: *Continue*, *Continue*, **Deposit 100 USDC**.
 2. **See it as the receiver**, then *Simulate the email of Ana* in the bar at the top.
 3. *Optional:* deliver the job. Press *Write the email*, say what you did and send it.
-4. In the bar, open the page of **The approver** and press **Approve 100 USDC**. In about a minute, the page shows the transaction.
+4. In the bar, open the page of **The approver** and press **Approve 100 USDC**. The page shows the transaction in about a minute, or more if other emails are in line: it says how many.
 
 **With real people.** Press **Deposit in escrow** and write their email addresses.
 
 **Tests.** GitHub runs the first two on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml).
 
 ```sh
-(cd web && npx playwright install chromium && npm test)               # the screens
+(cd web && npx playwright install chromium && npm test)               # the screens and the mailbox
 docker compose run --rm tools bash -c 'cd contracts && cargo test'    # the contracts, with real proofs
 (cd web && npm run prover && LIVE_TESTNET=1 npm test)                 # whole payments on testnet; downloads 244 MB once
 ```
@@ -112,7 +112,7 @@ The author made these tests with their own accounts, so no outside user has trie
 ## What is not done
 
 - **Nothing is audited**, and one person made the proving key. Whoever made it could forge proofs.
-- **A generic subject is a risk.** The proof does not cover the recipient, so an email with the same subject that the approver sent to somebody else could release the money. The app suggests a subject with a unique reference.
+- **A generic subject is a risk.** The proof does not cover the recipient, so an email with the same subject that the approver sent to somebody else could release the money. The app suggests a subject with a unique reference, and does not accept one without any.
 - **An approval is all or nothing.** There are no disputes, except in Trustless Work, which has its own.
 - **A delivery proves who said what and when**, not that the work is good. Its mailbox keeps the only copy of the files, encrypted, for 90 days.
 - **The approver has to write to the mailbox.** A notice that a company sends on its own does not arrive there: the receiver has to download it and drop it on the page.
