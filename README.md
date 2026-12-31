@@ -4,7 +4,7 @@
 
 **[Try the demo](https://postpaid-stellar.vercel.app)** · **[Watch the video (2:31)](https://youtu.be/nX46cp5quPI)** · [DoraHacks](https://dorahacks.io/build/57607)
 
-Postpaid is an escrow on Stellar for work that people already agree on by email. Take an agency that pays its freelancers when the client says yes: that yes already comes by email, and here it moves the money. Whoever hires several people spends the week in threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
+Postpaid is an escrow on Stellar for work that people already agree on by email. Take an agency that pays its freelancers when the client says yes: that yes already comes by email, and here it moves the money. Whoever hires several people has it spread over threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
 
 1. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: 87UN-1”, and the receiver gets paid, in less than a minute if no other email is in line. A zero-knowledge proof of its signature reaches the contract, never the email.
 2. **Pay one person or many.** Paste a list and sign once. The money, in USDC or XLM, waits in a Stellar contract.
@@ -31,7 +31,10 @@ Postpaid is an escrow on Stellar for work that people already agree on by email.
 | [Trustless Work](https://github.com/Trustless-Work) | A signature with a wallet | Whoever has a wallet. Postpaid adds the email |
 | [Veya](https://github.com/kaleababayneh/veya), [No Fake Alert](https://github.com/Gbangbolaoluwagbemiga/no-fake-alert) | The email of a bank about a transfer | The banks that they support |
 | [Zarf](https://developers.stellar.org/meetings/2026/07/02) | Signing in with Google, which proves that an email address is yours | Nobody: whoever has the address claims the tokens |
+| [SwiftEx recovery](https://dev.to/swiftex/how-we-built-zk-email-wallet-recovery-on-stellar-soroban-groth16-dkim-2558) | An email from the owner of a wallet who lost its key, after a wait. It is the closest one: also DKIM and Groth16 | Nobody: each owner gets back their own money |
 | [Sorostamp](https://github.com/ffarinas/sorostamp), [Solvent](https://github.com/karagozemin/Solvent) | Nothing: they prove what an email says | Does not apply |
+
+Outside Stellar, [ZKP2P](https://github.com/zkp2p/zk-p2p-v1) already released an escrow with a proof of a signed email: the receipt that a payment app sends. What is new here is who writes it: a person that the payer chooses, to say that the work is done.
 
 > **Testnet only.** Not audited and not for real funds. See [What is not done](#what-is-not-done).
 
@@ -118,7 +121,8 @@ The author made these tests with their own accounts, so no outside user has trie
 - **The approver has to write to the mailbox.** A notice that a company sends on its own does not arrive there: the receiver has to download it and drop it on the page.
 - **There is one mailbox, and its operator can see who approves what.** It proves one email at a time, about 15 seconds each, so many at once wait in line. Anyone can run another.
 - **Only Gmail and Microsoft 365 were tested with real accounts.** Gmail put one of the notices of Postpaid in Spam. On a real phone, the fingerprint wallet only worked with a passkey service turned on.
-- **The keys of mail services are a list updated by hand**, because DNS does not list them. For a service that is not in it, the payer needs a past email of the approver.
+- **The keys of mail services are a list updated by hand**, because DNS does not list them. For a service that is not in it, or that signs with a key of 1024 bits, the payer needs a past email of the approver. Nobody can approve with a key of 1024 bits.
+- **Nobody outside has used it.** That many people need this is our assumption: there were no interviews.
 
 The rest, with the details, is in [What is not done](docs/limits.md).
 
@@ -126,7 +130,7 @@ The rest, with the details, is in [What is not done](docs/limits.md).
 
 | Folder | What it has |
 |---|---|
-| [`contracts/`](contracts/) | `postpaid`, `together` (many escrows with one signature), `approver` (for Trustless Work) and `signed-email`, the check that `postpaid` and `approver` share and that any Soroban contract can use |
+| [`contracts/`](contracts/) | `postpaid`, `together` (many escrows with one signature), `approver` (for Trustless Work) and `signed-email`, the check that `postpaid` and `approver` share. Any other Soroban contract can use it, under the license of this repository (GPL-3.0) |
 | [`circuits/`](circuits/) | The circuit, and the scripts that create the key and test it |
 | [`web/`](web/) | The app, in English and Spanish, and the mailbox in `web/mailbox` |
 | [`gmail/`](gmail/) | The panel for Gmail |

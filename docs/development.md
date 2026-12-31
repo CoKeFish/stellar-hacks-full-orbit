@@ -61,10 +61,11 @@ docker compose run --rm tools bash -c 'cd contracts && cargo test'              
 docker compose run --rm tools node circuits/scripts/test-circuit.mjs                 # genuine and forged emails
 docker compose run --rm tools node circuits/scripts/test-real-emails.mjs             # emails signed by iCloud and Outlook
 (cd web && npx playwright install chromium && npm test)                              # screens and mailbox, offline
+(cd web && npm run lint)                                                             # usual mistakes, with Oxlint
 (cd web && npm run prover && LIVE_TESTNET=1 npm test)                                # several people and devices, real proofs, testnet
 ```
 
-GitHub runs the first, the second and the fourth on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml). The fourth also runs the mailbox, with signed emails and a mail server, and only simulates Stellar, the DNS and the proofs (`web/tests/desk.spec.ts`). In your computer, the circuit tests need `setup.sh`; GitHub only compiles the circuit, because they do not use the key. In the live ones, the test that does without the mailbox needs the prover files, and five need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
+GitHub runs the first, the second, the fourth and the fifth on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml). The fourth also runs the mailbox, with signed emails and a mail server, and only simulates Stellar, the DNS and the proofs (`web/tests/desk.spec.ts`). In your computer, the circuit tests need `setup.sh`; GitHub only compiles the circuit, because they do not use the key. In the live ones, the test that does without the mailbox needs the prover files, and five need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
 
 ## Where to start reading
 
@@ -76,7 +77,7 @@ Most files say at the top what they are for. These are the ones that matter most
 | What an email proves | `circuits/src/subject_proof.circom`, and `circuits/lib/email.ts`, which reads the email for the app, the mailbox and the tests |
 | What the mailbox does with an email | `web/mailbox/desk.ts` receives it, `proofs.ts` proves it and pays, `letters.ts` writes to people, `outside.ts` has what it asks of Stellar |
 | The form of the payer | `web/src/deposit.ts` goes step by step and `form.ts` has the answers. `summary.ts` puts them in words, `milestones.ts` has the amounts and the subjects, `funds.ts` finds the money, `order.ts` makes what they sign and `pay.ts` deposits it |
-| The page of an escrow | `web/src/escrow.ts`, with what it knows in `page.ts` and the steps of the payer in `payer.ts` |
+| The page of an escrow | `web/src/escrow.ts` opens and shows it, `current.ts` has what happens to it, `payer.ts` and `collect.ts` have the steps of each person and `take.ts` the email that someone brings |
 | What an email means for an escrow | `web/src/match.ts`, which the web and the mailbox share |
 | The page of several payments | `web/src/follow-up.ts` |
 
