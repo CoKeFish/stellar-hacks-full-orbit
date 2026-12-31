@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { newsToken, subjectWith, tokenIn } from '../src/delivery'
 import { unpack, type Details } from '../src/details'
 import { detailsOf, idOf, unpackGroup, type Group } from '../src/group'
-import { isSimulated, type SignedEmail } from '../src/mail'
-import { isFromItsDomain, keysIn, signersOf } from '../src/match'
+import { isSimulated, signsForItself, type SignedEmail } from '../src/mail'
+import { keysIn, signersOf } from '../src/match'
 import { factsOf } from '../src/news'
 import type { Record as Escrow } from '../src/stellar'
 import { say } from '../src/words'
@@ -168,13 +168,13 @@ export async function takeReader(email: SignedEmail) {
     const [start, stop] = await Promise.all([true, false].map(wanted => newsToken(textOf(kept), wanted)))
     if (token !== start && token !== stop) continue
     // Otherwise, whoever has the link could sign up someone else, or stop the news of the payer.
-    if (!isFromItsDomain(email)) throw new Error(say('Another domain signed this email, and not the one of its address. These news only take emails that their own mail service signs.'))
+    if (!signsForItself(sender, keyName)) throw new Error(say('Another domain signed this email, and not the one of its address. These news only take emails that their own mail service signs.'))
     const to = sender.toLowerCase()
     const { news = [] } = kept
     const others = news.filter(reader => reader.to !== to)
     if (token === start && others.length < news.length) return true // they already get them
     if (token === start && others.length >= MAX_READERS) throw new Error(say('Too many people get these news.'))
-    kept.news = token === stop || isSimulated(keyName) && !process.env.KEEP_SIMULATED ? others : [...others, { to, language: /^Avisos/.test(subject) ? 'es' : 'en', told: [], letters: [] }]
+    kept.news = token === stop || isSimulated(keyName) && !process.env.KEEP_SIMULATED ? others : [...others, { to, language: subject.startsWith('Avisos') ? 'es' : 'en', told: [], letters: [] }]
     save(kept)
     log(kept, 'news', token === start ? 'someone wants them' : 'someone stopped them')
     if (token === start) void tellNews(kept)

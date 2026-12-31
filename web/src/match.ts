@@ -1,5 +1,4 @@
 import { signerOf, subjectHash, type Details, type Person } from './details'
-import { domainIn } from './group'
 import { decodeWords, domainOf, isSimulated, keyHash, publishedKeys, walletIn, type SignedEmail } from './mail'
 import { obstacle } from './money'
 import { subjectsOf, type Work } from './trustless'
@@ -34,16 +33,6 @@ export async function whoSigned({ approver, code }: Details, record: Record) {
   if (approver.keys.some(isSimulated) || !record.outcomes.some(({ status }) => status === Status.Paid)) return undefined
   const [key] = await keysIn(approver, signersOf(record).approver, code)
   return key && domainOf(key.name)
-}
-
-/**
- * Did the mail service of its address sign this email? Any other domain can sign
- * one that says that it comes from anyone. In an escrow, the contract knows which
- * key signs for each person, so this is for the emails that are not about one.
- */
-export function isFromItsDomain({ sender, keyName }: SignedEmail) {
-  const [address, signer] = [domainIn(sender.toLowerCase()), domainOf(keyName)]
-  return address === signer || address.endsWith(`.${signer}`)
 }
 
 /** The wallet that an email names, unless the escrow waits for that very subject. */

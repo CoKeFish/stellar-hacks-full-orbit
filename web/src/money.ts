@@ -81,10 +81,10 @@ export async function stock(wallet: Wallet, currency: Currency, units: bigint) {
     }
     if (operations.length) await operate(wallet, operations)
   } catch (reason) {
-    if (reason instanceof Error && /^Varial/.test(reason.message)) throw reason
+    if (reason instanceof Error && reason.message.startsWith('Varial')) throw reason
     // The market of testnet is small, and trying again does not make it bigger.
     throw new Error(units > TEST_MONEY ? say('There was no test {currency} for an amount so large. Write 1000 or less.', { currency })
-      : say('There was no test {currency} to get now. Try again, or use another currency.', { currency }))
+      : say('There was no test {currency} to get now. Try again, or use another currency.', { currency }), { cause: reason })
   }
 }
 

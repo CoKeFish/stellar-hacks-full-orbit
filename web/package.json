@@ -11,6 +11,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "lint": "oxlint",
     "test": "playwright test",
     "prover": "node scripts/get-prover.mjs",
     "mailbox": "vite build --config mailbox/vite.config.ts && node dist-mailbox/main.js"
@@ -36,6 +37,7 @@
     "@types/nodemailer": "8.0.2",
     "@types/smtp-server": "3.5.13",
     "@types/snarkjs": "0.7.9",
+    "oxlint": "1.100.0",
     "playwright-core": "1.58.2",
     "typescript": "5.9.3",
     "vite": "8.4.5"

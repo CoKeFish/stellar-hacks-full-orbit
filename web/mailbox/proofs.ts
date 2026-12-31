@@ -57,7 +57,7 @@ async function check(entry: Entry, email: SignedEmail) {
   const record = await outside.readEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
   if (!record) throw new Error(say('Check that the link is complete, or ask the payer to copy it again.'))
   const { action, signer, claimant } = await purposeOf(email, details, record).catch((reason: Error) => {
-    throw /^Stellar Testnet did not answer/.test(reason.message) ? new TryLater(reason.message) : new Refused(reason.message)
+    throw reason.message.startsWith('Stellar Testnet did not answer') ? new TryLater(reason.message) : new Refused(reason.message)
   })
   const choosing = 'wallet' in action
   const shown = { signer, nullifier: nullifierOf(email.signature), date: email.date }

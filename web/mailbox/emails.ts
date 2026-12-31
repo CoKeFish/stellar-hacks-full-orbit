@@ -21,7 +21,7 @@ export async function read(raw: Uint8Array) {
   try {
     return await readEmail(raw.subarray(0, bodyStart(raw)))
   } catch (reason) {
-    if (reason instanceof Error && /^Could not look up/.test(reason.message)) throw new TryLater(reason.message)
+    if (reason instanceof Error && reason.message.startsWith('Could not look up')) throw new TryLater(reason.message)
     throw reason
   }
 }

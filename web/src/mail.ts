@@ -50,31 +50,56 @@ export const readEmail = (raw: Uint8Array) => read(raw, lookup(raw))
 /** A DKIM key and where it is published. */
 export type Key = { name: string, hash: bigint }
 
+/** The circuit only takes keys of 2048 bits. */
+const isUsable = (modulus: bigint) => modulus.toString(2).length === 2048
+
 /** The keys that are published today under some names. */
 export async function publishedKeys(names: string[]): Promise<Key[]> {
   const keys = await Promise.all(names.filter(domainOf).map(async name =>
-    (await publishedModuli(name, lookup())).filter(modulus => modulus.toString(2).length === 2048).map(modulus => ({ name, hash: keyHash(modulus) }))))
+    (await publishedModuli(name, lookup())).filter(isUsable).map(modulus => ({ name, hash: keyHash(modulus) }))))
   return keys.flat()
 }
 
-// DNS does not list the keys of a domain, so these are the names that mail
-// services give them. The domain of the address has to publish the key itself.
+// DNS does not list the keys of a domain, so these are the names that the
+// services where people have their mailbox give them. The ones of programs that
+// send advertising are left out: with them, that program could approve a payment
+// and the person could not. The domain of the address has to publish the key itself.
 const SERVICES: [domains: RegExp, selectors: string[]][] = [
   [/^(gmail|googlemail)\.com$/, ['20260707', '20251104']],
   [/^(icloud|me|mac)\.com$/, ['1a1hai']],
   [/^(yahoo|ymail)\./, ['s2048']],
   [/^aol\.com$/, ['a2048']],
 ]
-const COMMON = ['google', 'selector1', 'selector2', 'protonmail', 'protonmail2', 'protonmail3', 'fm1', 'fm2', 'fm3', 'zoho', 'zmail', 'default', 'dkim', 'mail', 's1', 's2', 'k1', 'k2', 'k3']
+/** Google, Microsoft, Proton, Fastmail and Zoho, for the domains of others. */
+const HOSTED = [['google'], ['selector1', 'selector2'], ['protonmail', 'protonmail2', 'protonmail3'], ['fm1', 'fm2', 'fm3'], ['zoho', 'zmail']]
+/** The ones of someone with a mail server of their own. */
+const OWN = [['default'], ['dkim']]
 /** As many as the contract accepts. */
 const MAX_KEYS = 8
 
 /** The keys that can sign for an email address, found from the address alone. */
 export async function keysOf(email: string) {
   const host = email.split('@').pop()!.toLowerCase()
-  const names = host.endsWith('.example') ? [...Object.keys(exampleRecords), DEMO.keyName].filter(name => domainOf(name) === host)
-    : (SERVICES.find(([domains]) => domains.test(host))?.[1] ?? COMMON).map(selector => `${selector}._domainkey.${host}`)
-  return (await publishedKeys(names)).slice(0, MAX_KEYS)
+  if (host.endsWith('.example')) return publishedKeys([...Object.keys(exampleRecords), DEMO.keyName].filter(name => domainOf(name) === host))
+  const known = SERVICES.find(([domains]) => domains.test(host))?.[1]
+  const keys = known ? await keysUnder(host, [known]) : await keysUnder(host, HOSTED) ?? await keysUnder(host, OWN)
+  return (keys ?? []).slice(0, MAX_KEYS)
+}
+/**
+ * The keys that a domain publishes for some services, or undefined if it has
+ * nothing from them. None at all if one of those services only has keys that the
+ * circuit cannot use: this person may write from there, and only one of their
+ * emails can tell.
+ */
+async function keysUnder(host: string, services: string[][]) {
+  const found = await Promise.all(services.map(async selectors => (await Promise.all(selectors.map(async selector => {
+    const name = `${selector}._domainkey.${host}`
+    return (await publishedModuli(name, dns)).map(modulus => ({ name, modulus }))
+  }))).flat()))
+  const theirs = found.filter(keys => keys.length)
+  if (!theirs.length) return undefined
+  const usable = theirs.map(keys => keys.filter(({ modulus }) => isUsable(modulus)))
+  return usable.every(keys => keys.length) ? usable.flat().map(({ name, modulus }) => ({ name, hash: keyHash(modulus) })) : []
 }
 
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }

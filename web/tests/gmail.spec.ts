@@ -1,4 +1,4 @@
-import AxeBuilder from '@axe-core/playwright'
+import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { Account, Address, Contract, nativeToScVal, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
 import { readFileSync } from 'node:fs'
@@ -133,7 +133,7 @@ test('nobody else can approve, nor with a link that is not true, late or already
   const mail = { from: DANA, body: approveLink }
   const approvals = (options: Parameters<typeof gmail>[0]) => {
     const card = gmail({ mail, ...options }).world.onMessage(event)
-    return { words: words(card), count: buttons(card).filter(({ text }) => /^Approve/.test(text)).length }
+    return { words: words(card), count: buttons(card).filter(({ text }) => text.startsWith('Approve')).length }
   }
   expect(approvals({}).count).toBe(2)
   expect(approvals({ me: 'other@mail.example' })).toMatchObject({ count: 0, words: expect.stringContaining(`Only an email from ${DANA} approves it.`) })

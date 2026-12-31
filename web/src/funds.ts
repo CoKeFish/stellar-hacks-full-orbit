@@ -67,7 +67,7 @@ get('#top-up').addEventListener('click', async ({ currentTarget }) => {
     walletStatus.textContent = t('The test money arrived.')
     if (way() === 'passkey') await describeWallet()
   } catch (reason) {
-    walletStatus.textContent = reason instanceof Error && /^There was no test/.test(reason.message) ? translate(reason.message)
+    walletStatus.textContent = reason instanceof Error && reason.message.startsWith('There was no test') ? translate(reason.message)
       : t('There was no test {currency} to get now. Try again, or use another currency.', { currency: currency.value })
   }
   button.disabled = false

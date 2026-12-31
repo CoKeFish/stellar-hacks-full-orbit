@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { detailsOf, idOf, packGroup, split, unpackGroup } from '../src/group'
-import { accessible, fitsIn, group, LIVES, names, own, PEOPLE, rows, world, written } from './world'
+import { accessible, fitsIn, group, LIVES, names, nextJanuary, own, PEOPLE, rows, world, written } from './world'
 
 // Payments to several people without the network: what Stellar and the mailbox
 // say is written in world.ts. live.spec.ts does the whole trip on testnet.
@@ -44,8 +44,7 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
   await next.click()
   await expect(page.locator('#stages [aria-current=step] > h2')).toHaveText('Until when?')
   await expect(page.locator('[name=amount]')).toBeHidden()
-  const now = new Date()
-  const year = now.getFullYear() + Number(now >= new Date(now.getFullYear(), 0, 31)) // dates are within one year
+  const year = nextJanuary()
   await page.locator('[name=due]').fill(`${year}-01-31`)
   await expect(page.locator('.agreement:visible')).toHaveText(`135.5 USDC for 3 people. dana@studio.example approves each one with an email, until the end of January 31, ${year}. What is not approved can be refunded to you from February 7, ${year}.`)
   await expect(next).toHaveText('Deposit 135.5 USDC')

@@ -97,7 +97,7 @@ get('#add-money').addEventListener('click', async ({ currentTarget }) => {
     await openWallet()
   } catch (reason) {
     await openWallet().catch(() => {})
-    status.textContent = reason instanceof Error && /^There was no test/.test(reason.message) ? translate(reason.message) : t('Stellar Testnet did not answer. Try again.')
+    status.textContent = reason instanceof Error && reason.message.startsWith('There was no test') ? translate(reason.message) : t('Stellar Testnet did not answer. Try again.')
   }
   button.disabled = false
 })

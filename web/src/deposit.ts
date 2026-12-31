@@ -208,6 +208,14 @@ get('#deposit-form').addEventListener('input', ({ target }) => {
   keep()
 })
 
+// Until it is corrected, the agreement does not have the date either.
+get('#deposit-form').addEventListener('focusout', ({ target }) => {
+  const row = rows().find(({ due }) => due === target)
+  if (!row?.due.value || !dueProblem(row)) return
+  row.error.textContent = dueProblem(row)
+  row.due.setAttribute('aria-invalid', 'true')
+})
+
 type Check = [field: HTMLElement, output: Element, problem: string]
 /** What each question needs before the next one. */
 const checksOf = [

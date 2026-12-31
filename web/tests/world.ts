@@ -1,4 +1,4 @@
-import AxeBuilder from '@axe-core/playwright'
+import { AxeBuilder } from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 import { Address, Keypair, nativeToScVal, xdr } from '@stellar/stellar-sdk/base'
 import type { Delivery } from '../src/delivery'
@@ -11,6 +11,12 @@ import deployment from '../../deployments/testnet.json' with { type: 'json' }
 export const STORE = `postpaid:escrows:${deployment.contract}`
 export const DAY = 86_400
 export const NOW = Math.floor(Date.now() / 1000)
+
+/** The year of the next January 31. The app only takes dates within one year. */
+export function nextJanuary() {
+  const [now, year] = [new Date(), new Date().getFullYear()]
+  return year + Number(now >= new Date(year, 0, 31))
+}
 
 export async function accessible(page: Page) {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()

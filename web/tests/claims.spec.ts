@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import AxeBuilder from '@axe-core/playwright'
+import { AxeBuilder } from '@axe-core/playwright'
 import { Keypair, xdr } from '@stellar/stellar-sdk/base'
 import { createSign, generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -7,10 +7,12 @@ import { samples } from '../samples'
 import { composeLink } from '../src/compose'
 import { newCode, pack, signerOf, subjectHash, unpack } from '../src/details'
 import { es } from '../src/es'
+import { keysOf } from '../src/mail'
 import { fits } from '../src/match'
 import type { Record } from '../src/stellar'
 import { subjectsOf } from '../src/trustless'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
+import { nextJanuary } from './world'
 
 const horizon = 'https://horizon-testnet.stellar.org/transactions/*/operations'
 const WALLET = samples.flight.claim.claimant
@@ -288,10 +290,11 @@ test('a payer answers one question at a time, and can change any answer', async 
   }
   await subject.fill('Approved: invoice 1042')
   await amount.fill('12.5')
-  await due.fill('2099-01-31')
+  const year = nextJanuary()
+  await due.fill(`${year}-01-31`)
   // What will happen, and one button that says how much.
   await expect(page.locator('.agreement:visible')).toHaveText(
-    `If dana@studio.example sends “Approved: invoice 1042” by the end of January 31, 2099, 12.5 USDC go to ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}. If not, you can get a refund from February 7, 2099.`)
+    `If dana@studio.example sends “Approved: invoice 1042” by the end of January 31, ${year}, 12.5 USDC go to ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}. If not, you can get a refund from February 7, ${year}.`)
   await expect(next).toHaveText('Deposit 12.5 USDC')
   await page.locator('#currency').selectOption('XLM')
   await expect(next).toHaveText('Deposit 12.5 XLM')
@@ -624,6 +627,29 @@ test('a link carries its private details whole or not at all', () => {
   expect(subjectHash(subject, BigInt(code)).toString()).toBe(proved)
 })
 
+test('the keys of a company are the ones of the mailbox of its people, not of the programs that write for it', async () => {
+  const [good, small] = [2048, 1024].map(modulusLength => generateKeyPairSync('rsa', { modulusLength }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64'))
+  const { fetch } = globalThis
+  const found = async (records: { [selector: string]: string }) => {
+    globalThis.fetch = async url => {
+      const key = records[new URL(String(url)).searchParams.get('name')!.split('._domainkey.')[0]]
+      return Response.json({ Answer: key ? [{ type: 16, data: `"v=DKIM1; p=${key}"` }] : [] })
+    }
+    return (await keysOf('dana@company.test')).map(({ name }) => name.split('.')[0])
+  }
+  try {
+    expect(await found({ google: good, k2: good, s1: good })).toEqual(['google'])
+    expect(await found({ selector1: small, selector2: good, default: good })).toEqual(['selector2'])
+    expect(await found({ default: good })).toEqual(['default'])
+    // Then only an email of that person can tell which one signs.
+    expect(await found({ google: small, k2: good, k3: good })).toEqual([])
+    expect(await found({ google: small, selector1: good })).toEqual([])
+    expect(await found({ s1: good, mail: good })).toEqual([])
+  } finally {
+    globalThis.fetch = fetch
+  }
+})
+
 test('the language changes in place and stays', async ({ page }) => {
   await page.goto('/#/new')
   await page.locator('#receiver').fill(WALLET)
@@ -644,6 +670,12 @@ test('the language changes in place and stays', async ({ page }) => {
   await page.locator('#deposit').click()
   await expect(page.locator('#milestones .error')).toHaveText('Puede ser 1234 o 1,2340. Escríbelo de una de esas dos formas.')
   await page.locator('[name=amount]').fill('12,5')
+  const agreement = page.locator('.agreement:visible')
+  await expect(agreement).toContainText('Si no, puedes')
+  await page.locator('[name=due]').fill('2020-01-01')
+  await page.locator('[name=amount]').focus()
+  await expect(page.locator('#milestones .error')).toHaveText('Elige una fecha futura.')
+  await expect(agreement).not.toContainText('2020')
   await page.locator('[name=due]').fill('2099-12-31') // nobody could take the money back before
   await page.locator('#deposit').click()
   await expect(page.locator('#milestones .error')).toHaveText('Elige una fecha dentro de un año. Antes de ella, nadie puede recuperar el dinero.')

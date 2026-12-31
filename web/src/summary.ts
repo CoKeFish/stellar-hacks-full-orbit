@@ -4,19 +4,21 @@ import { approver, approves, approvesTheirs, chosen, currency, form, people, pri
 import { showAction } from './funds'
 import { MAX_PARTS } from './group'
 import { t } from './i18n'
-import { emailBy, refundFrom, rows } from './milestones'
+import { dueProblem, emailBy, refundFrom, rows, type Row } from './milestones'
 import { MAX_MILESTONES } from './stellar'
 
 // The words of the form that depend on the answers, and the agreement that they make.
 
 const BLANK = '____'
+/** The last day of a milestone and the first one to ask for a refund. */
+const datesOf = (row: Row) => dueProblem(row) ? { date: BLANK, refund: BLANK } : { date: formatDate(emailBy(row)), refund: formatDate(refundFrom(row)) }
 /** What will happen with a list, in words. What is missing shows as a blank. */
 function agreementOfMany() {
   const all = rows()
   const last = all.at(-1)!
   const values = {
     count: String(people.found()?.length ?? BLANK), amount: total() ? priced(total()) : BLANK, approver: approves()?.email ?? BLANK,
-    date: emailBy(last) ? formatDate(emailBy(last)) : BLANK, refund: emailBy(last) ? formatDate(refundFrom(last)) : BLANK,
+    ...datesOf(last),
   }
   return all.length > 1
     ? t('{amount} for {count} people. {approver} approves each milestone of each person with an email, and each one pays an equal part. What is not approved can be refunded to you from a week after its date.', values)
@@ -33,8 +35,7 @@ function agreementOfOne() {
   if (all.length > 1) return t('Each email from {approver} releases its milestone to {receiver}, {amount} in all. What nobody collects is refunded to you from a week after its date.', values)
   const [row] = all
   return t('If {approver} sends “{subject}” by the end of {date}, {amount} go to {receiver}. If not, you can get a refund from {refund}.', {
-    ...values, subject: row.subject.value.trim() || BLANK,
-    date: emailBy(row) ? formatDate(emailBy(row)) : BLANK, refund: emailBy(row) ? formatDate(refundFrom(row)) : BLANK,
+    ...values, subject: row.subject.value.trim() || BLANK, ...datesOf(row),
   })
 }
 

@@ -114,7 +114,7 @@ get('#name-approver').addEventListener('submit', async event => {
   } catch (reason) {
     const text = reason instanceof Error ? reason.message : ''
     if (!kept) error.textContent = text && !/HostError|HTTP|fetch/i.test(text) ? translate(text) : t('Stellar Testnet did not answer. Try again.')
-    else message(result, 'warning', t('Not done yet'), /^Varial/.test(text) ? translate(text) : t('It was not confirmed. No money moved. Try again.'))
+    else message(result, 'warning', t('Not done yet'), text.startsWith('Varial') ? translate(text) : t('It was not confirmed. No money moved. Try again.'))
   }
   save.disabled = false
   if (current !== page) return
@@ -141,7 +141,7 @@ get('#try-work').addEventListener('click', async ({ currentTarget }) => {
     status.textContent = ''
   } catch (reason) {
     const text = reason instanceof Error ? reason.message : ''
-    status.textContent = /^There was no test/.test(text) ? translate(text) : t('Stellar Testnet did not answer. Try again.')
+    status.textContent = text.startsWith('There was no test') ? translate(text) : t('Stellar Testnet did not answer. Try again.')
   }
   button.disabled = false
 })
