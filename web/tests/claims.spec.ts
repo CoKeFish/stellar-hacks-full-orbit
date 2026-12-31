@@ -326,6 +326,14 @@ test('a reload erases nothing that the payer wrote', async ({ page }) => {
   await expect(question).toHaveText('Who receives the money?')
   await expect(page.locator('#receiver')).toHaveValue('ana@studio.example')
 
+  // Whoever is quicker than the check of the old answer does not wait for it.
+  await page.route(/dns\.google|cloudflare-dns/, async route => {
+    await new Promise(resolve => setTimeout(resolve, 3000))
+    await route.fulfill({ json: { Status: 3 } }).catch(() => {}) // the test may be over
+  })
+  await page.locator('#receiver').fill('ana@nowhere.invalid')
+  await page.reload()
+  await expect(page.locator('#receiver')).toHaveValue('ana@nowhere.invalid')
   await answer(page, 'zoe@studio.example', 'dana@studio.example')
   await page.locator('#name').fill('Bakery website')
   await page.locator('#currency').selectOption('XLM')

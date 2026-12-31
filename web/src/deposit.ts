@@ -139,14 +139,21 @@ function rewrite(draft: Draft) {
   rewriteMilestones(draft.milestones)
   edited = true
 }
-/** Opens the question that was open, or the first one whose answer does not work any more. */
+/** A question, or the one before it whose answer does not work any more. */
+const upTo = (question: number) => Math.min(question, !payees().found() ? 0 : !approves() ? 1 : LAST)
+/** Opens the question that was open. */
 async function goBack({ kind, ...draft }: Draft, lookingUp: Promise<void>[]) {
-  busy(t('Checking…'))
+  const first = draft.stage === 0
+  // The first one needs nobody else. For the others, the button waits: it is not the same one there.
+  if (first) {
+    reached = draft.reached
+    go(0)
+  } else busy(t('Checking…'))
   await Promise.all(lookingUp)
-  busy()
+  if (!first) busy()
   if (kind !== written().kind) return // they already left for another form
-  reached = !payees().found() ? 0 : !approves() ? 1 : draft.reached
-  go(Math.min(draft.stage, reached))
+  if (!first) reached = upTo(draft.reached)
+  go(first ? stage : upTo(draft.stage))
 }
 
 type Form = { demo?: boolean, alone?: boolean, many?: boolean, milestones?: boolean, answers?: string }
@@ -451,7 +458,7 @@ get('#deposit-form').addEventListener('submit', async event => {
   if (!validate()) return
   if (stage < LAST) {
     // After changing an answer, back to where the payer was.
-    go(Math.max(stage + 1, reached))
+    go(upTo(Math.max(stage + 1, reached)))
     return focusFirst()
   }
   switch (way()) {
