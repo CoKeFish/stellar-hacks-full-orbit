@@ -306,4 +306,9 @@ test('one email chooses the wallet of all the escrows of a person, also when str
   for (const { record } of theirs) record.named_at = BigInt(now())
   await receive(choice)
   expect(theirs.map(({ id }) => [actionsOf(id).length, stateOf(id)])).toEqual(theirs.map(() => [1, { wallet: 'done' }]))
+  // The first ones say no, and the others get it anyway.
+  const another = newWallet()
+  trouble.check.push(...Array.from({ length: 20 }, () => new Error(`Error(Contract, #${Failure.Expired})`)))
+  await receive(await mail({ from: to, subject: WALLET_SUBJECT + another, date: now() + 60 }))
+  await expect.poll(() => theirs.filter(({ record }) => record.wallet === another).length).toBe(4)
 })

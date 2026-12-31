@@ -114,8 +114,9 @@ export async function receive(raw: Uint8Array) {
   const refused = answers.filter(answer => answer.status === 'rejected')
   // Their mail service sends it again, and the escrows that already took it do not mind.
   const later = refused.find(({ reason }) => reason instanceof TryLater)
-  if (refused.length && (later || refused.length === answers.length)) throw (later ?? refused[0]).reason
+  if (later) throw later.reason
   for (const entry of rest) follow(entry, email, raw)
+  if (refused.length && !rest.length && refused.length === answers.length) throw refused[0].reason
 }
 
 /** An email for one escrow. Fails with the reason if it cannot do anything there. */
