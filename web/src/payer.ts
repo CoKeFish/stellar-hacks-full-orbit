@@ -1,13 +1,16 @@
 import { showCompose } from './compose'
+import { ask, currentPage, refresh, result, update } from './current'
 import { pack } from './details'
-import { approvalLink, escrowLink, get, remembered, walk } from './dom'
+import { approvalLink, copyButton, escrowLink, get, message, remembered, rememberTold, walk } from './dom'
 import { t } from './i18n'
 import { letterToAll } from './letters'
-import { approvalEmail, canRemind, whenPaid } from './mailbox'
+import { simulateEmail } from './mail'
+import { approvalEmail, bookOf, canRemind, remind, whenPaid } from './mailbox'
 import { nextApproval, urlOf, type Page } from './page'
 import { working } from './proving'
 import { money } from './record'
 import { isDelivered } from './story'
+import { take } from './take'
 
 /** The steps of the payer: the others get their links, and whoever approves does it here if it is the payer. */
 export function showShare(page: Page, amount: string, anyPaid: boolean) {
@@ -79,3 +82,31 @@ function showOwnApproval({ id, record: { escrow }, details, demo, opened }: Page
   others.hidden = !several
   others.href = approvalLink(id, pack(details!))
 }
+
+// This is done once the email is open. Whether it left, only their mailbox knows.
+get('#send-links').addEventListener('click', () => {
+  const page = currentPage()!
+  setTimeout(() => { // after the browser follows the link
+    rememberTold(page.id, 'payer')
+    if (currentPage() === page) update({ again: false })
+  })
+})
+get('#remind').addEventListener('click', async () => {
+  const page = currentPage()!
+  const sent = await remind(bookOf(page.id, pack(page.details!)), page.record.wallet || !page.details!.receiver ? 'approver' : 0)
+  if (sent) await ask(page)
+  else page.posts = false
+  if (!refresh(page.id)) return
+  if (sent) message(result, 'success', t('Reminder sent'), t('It is in the same thread as the first email, and the answers do not go to Postpaid. If they do not see it, it may be in Spam.'))
+  else message(result, 'warning', t('Postpaid could not write to them now'), t('Try again later, or write to them from your own email.'))
+})
+get('#to-people .then button').addEventListener('click', () => update({ again: true }))
+get('#send-approver').addEventListener('click', event => approve(currentPage()!, event))
+async function approve(page: Page, event: Event) {
+  const { index, signed } = nextApproval(page)!
+  if (!page.demo) return void setTimeout(() => { if (currentPage() === page) update({ opened: index }) }) // after the browser follows the link
+  event.preventDefault()
+  if (page.plays.approver) take(await simulateEmail(signed ?? '', page.record.created_at))
+}
+copyButton(get<HTMLButtonElement>('#copy-receiver'), () => urlOf(escrowLink(currentPage()!.id, pack(currentPage()!.details!))))
+copyButton(get<HTMLButtonElement>('#copy-approver'), () => urlOf(approvalLink(currentPage()!.id, pack(currentPage()!.details!))))
