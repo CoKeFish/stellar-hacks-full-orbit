@@ -353,7 +353,7 @@ async function askAgain(page: Page, who: 'approver' | number) {
   else page.posts = false // the next tap opens an email of the payer
   if (current !== page) return
   refresh(page)
-  if (sent) message(get('#group-result'), 'success', t('Reminder sent'), t('It is in the same thread as the first email, and the answers do not go to Postpaid.'))
+  if (sent) message(get('#group-result'), 'success', t('Reminder sent'), t('It is in the same thread as the first email, and the answers do not go to Postpaid. If they do not see it, it may be in Spam.'))
   else message(get('#group-result'), 'warning', t('Postpaid could not write to them now'), t('Try again to send it from your own email.'))
 }
 

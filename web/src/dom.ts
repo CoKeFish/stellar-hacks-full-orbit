@@ -11,8 +11,8 @@ export function get<T extends HTMLElement = HTMLElement>(selector: string) {
 
 /** Lets a long email address break after the @ instead of anywhere. */
 export function showAddress(target: HTMLElement, address: string) {
-  const [name, host] = address.split('@')
-  target.replaceChildren(`${name}@`, document.createElement('wbr'), host ?? '')
+  const host = address.lastIndexOf('@') + 1
+  target.replaceChildren(address.slice(0, host), document.createElement('wbr'), address.slice(host))
 }
 
 export const formatDate = (seconds: number | bigint) =>

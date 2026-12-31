@@ -1,0 +1,162 @@
+@font-face {
+  font-family: 'Rokkitt';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/rokkitt/files/rokkitt-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Familjen Grotesk';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('@fontsource-variable/familjen-grotesk/files/familjen-grotesk-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Courier Prime';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/courier-prime/files/courier-prime-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Courier Prime';
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/courier-prime/files/courier-prime-latin-700-normal.woff2') format('woff2');
+}
+
+:root {
+  --ink: #112b4a;
+  --body: #344f6b;
+  --muted: #566579;
+  --blue: #194fbf;
+  --deep: #103d9b;
+  --print: #2459b0; /* the ink of printed forms */
+  --rule: #9dbbe3;
+  --tint: #e6f0fb;
+  --line: #c3cdd8;
+  --paper: #fffefa;
+  --green: #116045;
+  --amber: #9c440b;
+  --red: #923125;
+  --display: 'Rokkitt', Rockwell, Georgia, serif;
+  --type: 'Courier Prime', 'Courier New', monospace;
+  --edge: repeating-linear-gradient(118deg, #265dba 0 14px, transparent 14px 27px, #d9534e 27px 41px, transparent 41px 54px) 0 0 / 100% 7px no-repeat;
+  --lift: 0 18px 45px -12px #2c5c913d, 0 4px 9px #2b518b12;
+  --side: max(24px, (100vw - 1168px) / 2);
+  font: 400 106.25%/1.5 'Familjen Grotesk', sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  caret-color: var(--blue);
+  text-underline-offset: .22em;
+}
+
+* { box-sizing: border-box; }
+[hidden], .icons { display: none !important; }
+body, h1, h2, h3, p, dl, dd, ol, ul, li, button, fieldset, legend { margin: 0; padding: 0; border: 0; }
+ol, ul { list-style: none; }
+body {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: url('../assets/sky.webp') center bottom / cover no-repeat;
+}
+body[data-view='home'] { background: var(--paper); }
+main { flex: 1; }
+::selection { background-color: #b7d8ff; }
+a, button, summary {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  transition: color .18s, background-color .18s, box-shadow .18s;
+  -webkit-tap-highlight-color: transparent;
+}
+button { background: none; }
+:is(a, button, summary, input):focus-visible { outline: 3px solid var(--deep); outline-offset: 3px; border-radius: 4px; }
+svg {
+  width: 1.2em;
+  height: 1.2em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -.015em; word-spacing: -.07em; line-height: 1.08; text-wrap: balance; }
+h1 { font-size: 3.5rem; }
+h2 { font-size: 1.85rem; }
+h1:focus { outline: none; }
+.lead { color: var(--body); font-size: 1.1rem; text-wrap: pretty; }
+
+/* Header and footer */
+.masthead, footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-inline: var(--side); }
+.masthead { min-height: 88px; }
+.brand { display: flex; align-items: center; gap: 10px; font: 700 2.15rem/1 var(--display); letter-spacing: -.02em; }
+nav { display: flex; align-items: center; gap: 28px; font-weight: 500; }
+.masthead > div { display: flex; align-items: center; gap: 16px; }
+nav > *, footer a, footer button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; }
+nav button:hover, footer a:hover, footer button:hover, .text-link:hover, summary:hover, .hint a:hover { text-decoration: underline; color: var(--deep); }
+.network { min-height: 32px; padding: 2px 13px 0; font-size: .9rem; font-weight: 600; color: var(--amber); background: #fffefa; border: 1.5px solid currentColor; border-radius: 4px; }
+.network:hover { background: #fdf3e8; }
+footer { min-height: 78px; color: var(--body); font-size: .94rem; font-weight: 500; }
+
+/* The demo: a tool on top of the page, not a part of the service */
+#demo {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 28px;
+  padding: 7px var(--side);
+  color: white;
+  background: var(--ink);
+  font-size: .95rem;
+}
+#demo strong { margin-right: 8px; padding: 3px 9px 1px; border-radius: 3px; color: var(--ink); background: #ffd98a; }
+#demo > div, #roles { display: flex; align-items: center; gap: 6px; }
+#demo > div { gap: 20px; }
+#demo :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; }
+#demo :is(a, button):hover { color: white; text-decoration: underline; }
+#demo :focus-visible { outline-color: #ffd98a; }
+#roles span { margin-right: 6px; color: #c6d5e6; }
+#roles a { min-height: 36px; padding: 0 14px; border-radius: 4px; font-weight: 600; }
+#roles a[aria-current] { color: var(--ink); background: white; text-decoration: none; }
+#roles:not([hidden]) ~ div [data-dialog], #demo:has(#roles:not([hidden])) p span { display: none; }
+#demo #simulate { min-height: 40px; padding: 0 16px; border-radius: 4px; color: var(--ink); background: #ffd98a; font-weight: 600; }
+#demo #simulate:hover { color: var(--ink); background: #ffe5ae; text-decoration: none; }
+
+/* Buttons */
+.primary, .secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 0 28px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 1.06rem;
+}
+.primary { color: white; background: var(--blue); box-shadow: 0 2px 4px #143d8421; }
+.primary:hover { background: var(--deep); }
+.primary:active { background: #0d337e; }
+.primary:disabled { background: #3664ad; cursor: progress; }
+.primary:disabled::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #ffffff70;
+  border-top-color: white;
+  animation: spin .8s linear infinite;
+}
+#verify:disabled .shield { display: none; }
+.secondary { color: var(--blue); background: white; box-shadow: inset 0 0 0 1.5px var(--rule); }
+.secondary:hover { background: var(--tint); }
+.hint a { color: var(--blue); font-weight: 600; text-decoration: underline; }
+.text-link { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; color: var(--blue); font-weight: 600; font-size: .97rem; text-align: left; }
+@keyframes spin { to { transform: rotate(1turn); } }

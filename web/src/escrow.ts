@@ -1,23 +1,23 @@
-import deployment from '../../deployments/testnet.json' with { type: 'json' }
 import { contract, explorer, samples } from './claims'
 import { showCompose } from './compose'
 import { showDeliver } from './deliver'
-import type { Handed } from './delivery'
 import { offer } from './demo'
 import { pack, type Details, type Person } from './details'
 import { approvalLink, copyButton, emailDrop, escrowLink, formatDate, get, message, myWallet, remember, remembered, rememberTold, shortKey, showAddress, walk } from './dom'
-import { showSubject } from './example'
 import { showFileHelp } from './files'
-import { localize, t, translate } from './i18n'
-import { canSimulate, domainOf, isSimulated, nullifierOf, readEmail, signsForItself, SIMULATED, simulateEmail, WALLET_SUBJECT } from './mail'
-import { letterToAll } from './letters'
-import { approvalDraft, approvalEmail, bookOf, canRemind, canSendLinks, follow, handIn, MAILBOX, progressOf, progressOfBook, remind, sendLinks, whenPaid, type BookProgress, type Progress } from './mailbox'
+import { t, translate } from './i18n'
+import { showLedger, showPerson, showWallet } from './ledger'
+import { canSimulate, isSimulated, nullifierOf, readEmail, SIMULATED, simulateEmail, WALLET_SUBJECT } from './mail'
+import { approvalDraft, bookOf, canSendLinks, follow, handIn, MAILBOX, progressOf, progressOfBook, remind, sendLinks, whenPaid, type BookProgress, type Progress } from './mailbox'
 import { keysIn, purposeOf, reasonOf, signersOf } from './match'
 import { currencyOf, obstacle, receiverWallet } from './money'
+import { beingProved, nextApproval, receiptsOf, urlOf, type Page } from './page'
+import { showShare } from './payer'
 import { proveEmail, setWorking, step, working } from './proving'
 import { collectable, findEscrow, milestonesOf, money, type Found, type State } from './record'
+import { showSigner } from './signer'
 import { checkEmail, failureOf, feeAccount, getEscrow, isAddress, refundMilestone, sendEmail, Status, type Action } from './stellar'
-import { eventsOf, isDelivered, lastFor, newsBox, readDeliveries, showDelivery, showHistory } from './story'
+import { eventsOf, lastFor, newsBox, readDeliveries, showDelivery, showHistory } from './story'
 import { isWork } from './trustless'
 import { getWallet } from './wallet'
 
@@ -28,150 +28,7 @@ const steps = get('#steps')
 const wallet = get<HTMLInputElement>('#wallet')
 const refund = get<HTMLButtonElement>('#refund')
 const receipt = get<HTMLAnchorElement>('#receipt')
-let current: Found & {
-  /** The people whose emails this browser can simulate. */
-  plays: { approver: boolean, receiver: boolean }
-  /** It is the page of the payer, not the one of the receiver. */
-  paying: boolean
-  /** The people of the escrow are simulated. */
-  demo: boolean
-  /** The payer also approves. */
-  self: boolean
-  /** The milestone whose email that payer opened last. Whether it left, only their mailbox knows. */
-  opened?: number
-  /** The payer wants to send the links again. */
-  again?: boolean
-  /** The mailbox is sending the links. */
-  telling?: boolean
-  /** The wallet that the receiver chose here, before their email confirms it. */
-  chosen?: string
-  /** The receiver opened that email. Whether it left, only their mailbox knows. */
-  wrote?: boolean
-  /** The receiver wants another wallet than the one they confirmed. */
-  changing?: boolean
-  /** Why the wallet of the receiver cannot get this money yet. */
-  blocked?: string
-  /** What the mailbox of Postpaid says about the emails that it got. */
-  progress?: Progress
-  /** Everything else that it says to whoever has the link. */
-  heard?: BookProgress
-  /** What the receiver delivered. */
-  handed: Handed[]
-  /** Whether the mailbox can write to people. */
-  posts?: boolean
-} | undefined
-type Page = NonNullable<typeof current>
-
-/** The transactions that closed the milestones, as far as this browser and the mailbox know. */
-function receiptsOf(id: string): { [milestone: number]: string } {
-  const example = Object.values(deployment.escrows).find(escrow => escrow.id === id)
-  const heard = Object.entries(current?.id === id ? current.progress ?? {} : {})
-    .flatMap(([about, { transaction }]) => about !== 'wallet' && transaction ? [[about, transaction]] : [])
-  const { deposit: _, ...kept } = remembered().find(entry => entry.id === id)?.receipts ?? {}
-  return { ...example && [example.release, example.refund], ...Object.fromEntries(heard), ...kept }
-}
-/** What the mailbox is proving now for this escrow. */
-const beingProved = ({ progress = {} }: Page) => Object.keys(progress).find(about => ['queued', 'proving'].includes(progress[about].state))
-
-function showLedger(page: Page) {
-  const receipts = receiptsOf(page.id)
-  get('#ledger').replaceChildren(...milestonesOf(page).map(({ index, subject, state, amount, at, email_by, refund_from }) => {
-    const row = get<HTMLTemplateElement>('#ledger-row').content.cloneNode(true) as DocumentFragment
-    localize(row)
-    const place = row.querySelector<HTMLElement>('.place')!
-    place.textContent = String(index + 1)
-    place.dataset.state = row.querySelector<HTMLElement>('.status')!.dataset.state = state
-    showSubject(row.querySelector('strong')!, subject)
-    row.querySelector('.status svg')!.toggleAttribute('hidden', state !== 'paid')
-    row.querySelector('.status span')!.textContent = {
-      open: () => t('Approve by {date}', { date: formatDate(email_by) }),
-      late: () => t('Use the email before {date}', { date: formatDate(refund_from) }),
-      expired: () => t('Nobody used the email by {date}', { date: formatDate(refund_from) }),
-      paid: () => t('Paid {date}', { date: formatDate(at) }),
-      refunded: () => t('Refunded {date}', { date: formatDate(at) }),
-      disputed: () => t('In dispute'),
-    }[state]()
-    const link = row.querySelector('a')!
-    link.hidden = !receipts[index]
-    link.href = `${explorer}/tx/${receipts[index]}`
-    row.querySelector('b')!.textContent = money(amount, page.record.escrow)
-    return row
-  }))
-}
-
-/** What only the people with the whole link can read. */
-function showPerson(target: HTMLElement, person?: Person) {
-  target.classList.toggle('private', !person)
-  if (person) return showAddress(target, person.email)
-  const redacted = document.createElement('span')
-  redacted.className = 'redacted'
-  redacted.ariaHidden = 'true'
-  target.replaceChildren(redacted, t('Private'))
-}
-function showWallet(target: HTMLElement, address?: string) {
-  target.classList.remove('private')
-  target.textContent = address ? shortKey(address) : t('Not chosen yet')
-  target.title = address ?? ''
-}
-
-const urlOf = (link: string) => new URL(link, location.href).href
-
-/** The steps of the payer: the others get their links, and whoever approves does it here if it is the payer. */
-function showShare(page: Page, amount: string, anyPaid: boolean) {
-  const { id, record, details, demo, self, again, telling } = page
-  const { name, approver, receiver } = details!
-  const told = remembered().find(entry => entry.id === id)?.told
-  const next = nextApproval(page)
-  const others = [receiver?.email, self ? undefined : approver.email].filter(email => email !== undefined)
-  // In the demo there are no emails: the payer goes to the page of each person.
-  const reached = demo ? self && (!!told || !!record.wallet) : !!told
-  walk(get('#share'), [true, !others.length ? undefined : !again && (reached || anyPaid), self ? !next : undefined, false])
-
-  const [title, words, button] = [get('#to-people h2'), get('#to-people .now p'), get<HTMLAnchorElement>('#send-links')]
-  const ready = title.parentElement!.dataset.state === 'done'
-  title.textContent = demo && !ready ? t('See what each person sees') : ready ? others.length > 1 ? t('They have their links') : t('They have their link')
-    : others.length > 1 ? t('Send them their links') : t('Send them their link')
-  get('#told').textContent = told === 'postpaid' ? t('Postpaid wrote to {people}.', { people: others.join(', ') }) : ''
-  get('#copy-receiver').hidden = !receiver
-  get('#copy-approver').hidden = self
-  button.hidden = !!telling
-  if (demo) {
-    const toReceiver = !!receiver && !told && !record.wallet
-    words.textContent = t('Each person has a page of their own.')
-    button.href = (toReceiver ? escrowLink : approvalLink)(id, pack(details!))
-    button.textContent = toReceiver ? t('See it as the receiver') : t('See it as the approver')
-  } else {
-    const packed = pack(details!)
-    words.textContent = telling ? t('Postpaid is sending them…') : t('It is only one email, and it is already written.')
-    const links = { receiver: receiver && urlOf(escrowLink(id, packed)), approver: self ? undefined : urlOf(approvalLink(id, packed)) }
-    showCompose(button, { ...letterToAll(t, { name, amount }, links), to: others.join(',') }, self ? approver.email : undefined)
-    button.textContent = t('Write the email')
-  }
-  if (self && next) showOwnApproval(page, next)
-  showTurn(page, next)
-
-  const arriving = Object.entries(page.progress ?? {}).filter(([about]) => about !== 'wallet').map(([, job]) => job)
-  const moving = arriving.find(({ state }) => state === 'proving') ?? arriving.find(({ state }) => state === 'queued')
-  const held = arriving.some(({ state }) => state === 'held')
-  const now = working() === id || moving ? whenPaid(moving)
-    : held ? t('The money leaves as soon as the wallet of the receiver is ready.')
-      : next && page.opened === next.index ? t('Waiting for your email. It can take a minute.') : ''
-  for (const line of document.querySelectorAll<HTMLElement>('#share .waiting')) {
-    line.hidden = !now
-    line.textContent = now
-    line.toggleAttribute('data-still', held)
-  }
-}
-
-/** What the payer waits for, and a reminder in the thread that this person already has. */
-function showTurn({ record: { wallet }, details, heard, handed, posts, self, demo }: Page, next: ReturnType<typeof nextApproval>) {
-  const { approver, receiver } = details!
-  const choosing = !wallet && !!receiver
-  get('#whose-turn').textContent = choosing ? t('{person} has to choose a wallet.', { person: receiver.email }) : !next || self ? t('There is nothing else to do.')
-    : isDelivered(handed, next.index) ? t('Delivered. {person} has to approve it.', { person: approver.email }) : t('{person} has to approve it.', { person: approver.email })
-  const letters = (choosing ? heard?.people[0].letters : self ? undefined : heard?.approver) ?? []
-  get('#remind').hidden = demo || !posts || !next && !choosing || !canRemind(letters)
-}
+let current: Page | undefined
 
 /** What was delivered and waits for an answer, what already happened, and the news for the payer. */
 function showStory(page: Page) {
@@ -182,7 +39,7 @@ function showStory(page: Page) {
   const receipts = remembered().find(entry => entry.id === id)?.receipts ?? {}
   const events = eventsOf({
     record, handed, letters: heard?.people[0].letters, approver: heard?.approver,
-    transactionOf: about => page.progress?.[about]?.transaction ?? (typeof about === 'number' ? receiptsOf(id)[about] : receipts[about]),
+    transactionOf: about => page.progress?.[about]?.transaction ?? (typeof about === 'number' ? receiptsOf(page)[about] : receipts[about]),
   })
   get('#escrow-past').hidden = !details
   showHistory(get('#escrow-past .history'), events)
@@ -191,24 +48,6 @@ function showStory(page: Page) {
     ? { book: bookOf(id, pack(details)), name: details.name, on: heard.news, from: page.self ? details.approver.email : undefined } : undefined)
 }
 const news = newsBox(get('#escrow-news'))
-
-/** The first milestone that still needs an approval. */
-const nextApproval = (page: Page) => milestonesOf(page).find(({ index, state }) =>
-  state === 'open' && (page.progress?.[index]?.state ?? 'failed') === 'failed')
-
-/** A payer who also approves does it here, without another page. */
-function showOwnApproval({ id, record: { escrow }, details, demo, opened }: Page, { index, subject, amount }: NonNullable<ReturnType<typeof nextApproval>>) {
-  const several = escrow.milestones.length > 1
-  const again = opened === index
-  const button = get<HTMLAnchorElement>('#send-approver')
-  get('#to-approver .now p').textContent = several ? t('Your email releases “{subject}”.', { subject }) : t('One email of yours releases the money.')
-  showCompose(button, approvalEmail(details!, subject), details!.approver.email)
-  button.className = again ? 'secondary' : 'primary'
-  button.textContent = again && !demo ? t('Open it again') : t('Approve {amount}', { amount: money(amount, escrow) })
-  const others = get<HTMLAnchorElement>('#other-approvals')
-  others.hidden = !several
-  others.href = approvalLink(id, pack(details!))
-}
 
 /** The steps of the receiver. Whoever was named by a Stellar address only has the last one. */
 function showCollect(page: Page) {
@@ -295,7 +134,7 @@ function show(page: Page): [title: string, intro: string] {
   showStory(page)
   refund.hidden = !expired || busy
   get('#refund span').textContent = t('Refund {amount} to the payer', { amount: money(expired, escrow) })
-  showReceipt(waiting || expired ? undefined : Object.values(receiptsOf(id)).at(-1) ?? '')
+  showReceipt(waiting || expired ? undefined : Object.values(receiptsOf(page)).at(-1) ?? '')
 
   return [details?.name || t('Escrow'),
     !details && waiting ? t('This is what everyone can see on Stellar. To get the money, ask the payer for the whole link.')
@@ -329,7 +168,7 @@ export async function openEscrow(id: string, packed?: string, paying = false): P
   get('#escrow-signer').textContent = ''
   const page = current
   if (details && milestonesOf(page).some(({ state }) => collectable(state))) {
-    showSigner(page, details)
+    showSigner(page, details, () => current?.id === id)
     follow(id, pack(details), heard => hearAll(page, heard))
     if (paying && !demo) canSendLinks().then(posts => {
       page.posts = posts
@@ -400,30 +239,6 @@ const sent = ({ record: { escrow, wallet } }: Page, index: number): [title: stri
   t('{amount} sent', { amount: money(escrow.milestones[index].amount, escrow) }),
   t('It is now in {wallet}. Stellar only saw the proof, not the email.', { wallet: shortKey(wallet ?? '') }),
 ]
-
-/** The receiver should not have to trust the payer about the people that the link names. */
-async function showSigner({ id, record }: Page, { approver, receiver, code }: Details) {
-  const signer = get('#escrow-signer')
-  const domain = domainOf(approver.keys[0] ?? '') ?? t('An unknown sender')
-  const show = (state: string, words: string) => {
-    if (current?.id !== id) return
-    signer.dataset.state = state
-    signer.textContent = words
-  }
-  const signers = signersOf(record)
-  try {
-    if (receiver && !(await keysIn(receiver, signers.receiver, code)).length) {
-      return show('warning', t('The key of {domain} is not the one of the receiver in this escrow. Before you start, check that the wallet is yours.', { domain: receiver.email.split('@').pop()! }))
-    }
-    if (approver.keys.some(isSimulated)) return show('', '')
-    const [key] = await keysIn(approver, signers.approver, code)
-    if (!key) show('warning', t('{domain} does not publish the key in this escrow. It may be impossible to collect.', { domain }))
-    else if (!signsForItself(approver.email, key.name)) show('warning', t('Signed by {domain}, a different domain', { domain }))
-    else show('success', t('Signature key of {domain} checked', { domain }))
-  } catch {
-    show('warning', t('Could not check the key of {domain}', { domain }))
-  }
-}
 
 /** @param transaction empty if it is not known here: then the contract has the answer */
 function showReceipt(transaction?: string) {
@@ -514,14 +329,15 @@ async function proveHere(page: Page, raw: Uint8Array) {
 }
 
 /** Writes down how a milestone ended, without asking the network again. */
-function close({ id, record: { escrow, outcomes }, details }: Page, index: number, status: Status, transaction: string) {
+function close(page: Page, index: number, status: Status, transaction: string) {
+  const { id, record: { escrow, outcomes }, details } = page
   outcomes[index] = { status, at: BigInt(Math.floor(Date.now() / 1000)) }
   const known = remembered().find(entry => entry.id === id)
   if (!known && !details) return
   const total = escrow.milestones.reduce((sum, { amount }) => sum + amount, 0n)
   remember({
     title: `${details?.name}, ${money(total, escrow)}`, details: details ? pack(details) : '',
-    ...known, id, receipts: { ...known?.receipts, ...receiptsOf(id), [index]: transaction },
+    ...known, id, receipts: { ...known?.receipts, ...receiptsOf(page), [index]: transaction },
   })
 }
 
@@ -548,7 +364,7 @@ get('#remind').addEventListener('click', async () => {
   if (sent) await ask(page)
   else page.posts = false
   if (!refresh(page.id)) return
-  if (sent) message(result, 'success', t('Reminder sent'), t('It is in the same thread as the first email, and the answers do not go to Postpaid.'))
+  if (sent) message(result, 'success', t('Reminder sent'), t('It is in the same thread as the first email, and the answers do not go to Postpaid. If they do not see it, it may be in Spam.'))
   else message(result, 'warning', t('Postpaid could not write to them now'), t('Try again later, or write to them from your own email.'))
 })
 get('#to-people .then button').addEventListener('click', () => update({ again: true }))

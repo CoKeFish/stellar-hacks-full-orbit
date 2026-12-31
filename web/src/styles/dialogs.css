@@ -1,0 +1,33 @@
+/* Dialogs */
+body:has(dialog[open]) { overflow: hidden; }
+dialog {
+  width: min(540px, calc(100% - 32px));
+  max-height: 88svh;
+  padding: 34px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 16px 55px #042a5340;
+  overscroll-behavior: contain;
+}
+dialog::backdrop { background: #0c294d6b; }
+dialog h2 { margin-right: 36px; font-size: 2.2rem; }
+dialog > p, dialog li { margin-top: 14px; color: var(--body); }
+dialog ol { padding-left: 24px; list-style: decimal; }
+#guide ol { padding: 0; list-style: none; }
+#guide li { display: flex; align-items: center; gap: 16px; }
+#guide li img { flex: none; }
+dialog li strong, dialog li::marker { color: var(--ink); font-weight: 700; }
+dialog details { margin-top: 8px; }
+dialog details p { color: var(--body); }
+dialog .facts { margin-top: 16px; }
+dialog .primary { width: 100%; margin-top: 16px; }
+.close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.close:hover { background-color: var(--tint); }
+.close svg { width: 23px; height: 23px; }
+.option { display: block; width: 100%; margin-top: 14px; padding: 13px 18px; border: 1.5px solid var(--rule); border-radius: 6px; background: white; text-align: left; }
+.option:hover { background: var(--tint); border-color: var(--print); }
+.option strong { display: flex; align-items: center; gap: 9px; color: var(--blue); font: 600 1.45rem/1.2 var(--display); }
+.option span { color: var(--body); font-size: .97rem; }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .84rem/1.45 var(--type); }

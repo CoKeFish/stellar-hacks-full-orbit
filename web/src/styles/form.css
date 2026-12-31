@@ -1,0 +1,208 @@
+/* Stationery */
+.postcard, .mail, .paper { position: relative; background: var(--paper); border-radius: 14px; box-shadow: var(--lift); }
+.postcard::before, .mail::before { content: ''; position: absolute; inset: 0 0 auto; height: 16px; border-radius: 14px 14px 0 0; background: var(--edge); pointer-events: none; }
+.postage {
+  position: absolute;
+  right: 40px;
+  top: 32px;
+  width: 80px;
+  aspect-ratio: 5 / 6;
+  transform: rotate(8deg);
+  filter: drop-shadow(0 1px 1.4px #324f735c);
+  pointer-events: none;
+}
+.stamp, .face, .place[data-state='paid'] {
+  background: #fffaf0;
+  mask:
+    radial-gradient(circle at 50% 0, transparent 2px, black 2.3px) center / 8px 100%,
+    radial-gradient(circle at 50% 100%, transparent 2px, black 2.3px) center / 8px 100%,
+    radial-gradient(circle at 0 50%, transparent 2px, black 2.3px) center / 100% 8px,
+    radial-gradient(circle at 100% 50%, transparent 2px, black 2.3px) center / 100% 8px;
+  mask-composite: intersect;
+}
+.stamp { position: absolute; inset: 0; padding: 7px; }
+.face { flex: none; width: 56px; height: 70px; padding: 4px; background: #cfe0f5; }
+.stamp::before { content: ''; display: block; height: 100%; background: url('../assets/stamp.svg') center / 100% 100%; }
+.postage svg { position: absolute; right: 44%; top: 41%; width: 110px; height: 50px; transform: rotate(-17deg); color: #243c587d; stroke-width: 1.5; }
+/* A paid milestone carries its stamp. The others keep the empty place for it. */
+.place {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 50px;
+  border: 1.5px dashed #8fa4bd;
+  border-radius: 3px;
+  font: 600 1.4rem/1 var(--display);
+  color: var(--muted);
+}
+.place[data-state='paid'] {
+  border: 0;
+  border-radius: 0;
+  color: #fff6e1;
+  background: linear-gradient(#195293, #195293) center / 34px 42px no-repeat, #f4e8cc;
+}
+.place[data-state='paid']::after { content: ''; position: absolute; inset: 7px; border: 1px solid #fff6e1; }
+.place[data-state='expired'] { border-color: var(--amber); color: var(--amber); }
+.place[data-state='refunded'] { opacity: .6; }
+.redacted { display: block; height: 14px; border-radius: 2px; background: repeating-linear-gradient(124deg, #dae1e9 0 3px, #f2f5f9 3px 5px); }
+.typed { font: 700 1.1rem/1.35 var(--type); overflow-wrap: anywhere; }
+
+/* Address lines, as on the back of a postcard */
+.facts > div { display: grid; grid-template-columns: 92px 1fr; align-items: baseline; gap: 10px; padding: 9px 0 6px; border-bottom: 1px solid var(--rule); }
+.facts dt { color: var(--print); font-size: .88rem; font-weight: 600; }
+.facts dd { font: 400 1.02rem/1.35 var(--type); overflow-wrap: anywhere; }
+.facts .private { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .92rem; }
+.facts .private .redacted { width: 96px; }
+.seal {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 5px 12px 4px;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  color: var(--muted);
+  font: 600 1.02rem/1.25 var(--display);
+  transform: rotate(-2.5deg);
+}
+.seal:empty { display: none; }
+.seal[data-state='success'] { color: var(--green); }
+.seal[data-state='warning'] { color: var(--amber); transform: none; }
+
+/* The money order: one printed form with joined cells */
+.order { border: 1.5px solid var(--print); border-radius: 6px; background: #fff; overflow: clip; }
+.cells { display: grid; grid-template-columns: .72fr 1fr; }
+.cells.wide { grid-template-columns: 1fr 124px; }
+.cell { position: relative; display: block; padding: 9px 14px 8px; }
+.cell + .cell { border-left: 1px solid var(--rule); }
+.cell > span { color: var(--print); font-size: .88rem; font-weight: 600; }
+.cell > span { display: block; }
+.order :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 1.06rem/1.4 var(--type);
+  text-overflow: ellipsis;
+}
+.order select { cursor: pointer; }
+:is(.cell, #milestones) + .cells { border-top: 1px solid var(--rule); }
+.order textarea { resize: vertical; white-space: pre; overflow-x: auto; }
+.order :is(input, select, textarea):focus { outline: none; }
+.order input::placeholder { color: var(--muted); }
+.cell:hover { background: #f5f9fe; }
+.cell:focus-within { background: #eef5ff; box-shadow: inset 0 0 0 2.5px var(--blue); }
+.cell:has([aria-invalid='true']) { background: #fdf2ef; box-shadow: inset 0 0 0 2px var(--red); }
+/* Each milestone is a line of the form. The subject has its own, when somebody wants to see it. */
+#milestones .row { display: grid; grid-template-columns: 58px 1fr 1fr 46px; padding: 0; gap: 0; }
+#milestones .row + .row { border-top: 1.5px solid var(--print); }
+#milestones .place { width: 34px; height: 40px; margin: auto; font-size: 1.15rem; }
+#milestones .cell { border-left: 1px solid var(--rule); }
+#milestones .subject { display: none; grid-column: 2 / -1; border-bottom: 1px solid var(--rule); }
+#milestones.subjects .subject { display: block; }
+#milestones.subjects .place { grid-row: span 2; }
+#milestones .subject input { font-weight: 700; }
+#milestones.many .money { display: none; }
+#milestones.many .row { grid-template-columns: 58px 1fr 46px; }
+#milestones .row:only-child { grid-template-columns: 1fr 1fr; }
+#milestones.many .row:only-child { grid-template-columns: 1fr; }
+#milestones.many .row:only-child .cell { border-left: 0; }
+#milestones .row:only-child :is(.place, .remove) { display: none; }
+#milestones .row:only-child .cell:not(.subject ~ .cell ~ .cell) { border-left: 0; }
+#milestones .row:only-child .subject { grid-column: 1 / -1; }
+.remove { display: grid; place-items: center; color: var(--muted); }
+.remove:hover { color: var(--red); background: #fdf2ef; }
+.row .error { grid-column: 1 / -1; padding: 0 14px 10px; }
+.row .error:empty { display: none; }
+.total { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 16px; min-height: 58px; border-top: 1.5px solid var(--print); background: #f5f9fe; }
+.total strong { margin-left: 10px; font: 700 1.75rem/1 var(--display); white-space: nowrap; }
+#add:disabled { color: var(--muted); cursor: default; text-decoration: none; }
+#deposit-form h2, #deposit-form legend { margin-bottom: 14px; }
+#deposit-form fieldset { margin-top: 18px; }
+/* Keeps its place, so the button below does not move away from a click. */
+.answer { min-height: 38px; padding-top: 8px; }
+.answer > * { margin: 0 !important; }
+#edit-subjects { margin-top: 6px; }
+#deposit-form .buttons { align-items: center; gap: 4px 22px; margin-top: 22px; }
+#stages .now { padding-top: 14px; }
+#stages [data-state='done'] > .then { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin-top: 2px; }
+/* People from other deposits: a tap answers the question */
+.known { display: flex; flex-wrap: wrap; gap: 8px; }
+.known:not(:empty) { margin-bottom: 12px; }
+.person { min-height: 44px; padding: 8px 16px; border-radius: 22px; color: var(--blue); background: var(--tint); font-weight: 600; overflow-wrap: anywhere; text-align: left; }
+.person:hover { box-shadow: inset 0 0 0 1.5px var(--blue); }
+.choice { display: flex; gap: 10px; margin-bottom: 12px; }
+.choice label { position: relative; flex: 1; cursor: pointer; }
+.choice input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.choice span { display: grid; place-items: center; min-height: 48px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--rule); background: white; font-weight: 600; }
+.choice :checked + span { color: var(--blue); background: var(--tint); box-shadow: inset 0 0 0 2.5px var(--blue); }
+.choice :focus-visible + span { outline: 3px solid var(--deep); outline-offset: 3px; }
+.warning { margin-top: 4px; font-size: 1.1rem; }
+/* The agreement in words. It fills in as the payer writes. */
+.agreement { margin-top: 18px; font: 500 1.3rem/1.34 var(--display); text-wrap: pretty; overflow-wrap: anywhere; }
+.agreement.narrow { display: none; margin: 0 0 16px; }
+
+/* Where someone is: the questions of the form, and the steps of an escrow */
+.path { counter-reset: step; }
+.path > li { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 16px; padding-bottom: 20px; counter-increment: step; }
+.path > li:last-child { padding-bottom: 0; }
+.path > li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--muted);
+  font-weight: 600;
+}
+.path > li:not(:last-child)::after { content: ''; position: absolute; left: 17px; top: 40px; bottom: 4px; border-left: 2px solid var(--line); }
+.path > li > * { grid-column: 2; }
+.path > li > h2 { padding-top: 6px; color: var(--muted); font-size: 1.4rem; }
+.path [data-state='current']::before { color: white; background: var(--blue); border-color: var(--blue); }
+.path [data-state='current'] > h2 { padding-top: 0; color: var(--ink); font-size: 2.1rem; }
+.path [data-state='done']::before { content: '✓'; color: white; background: var(--green); border-color: var(--green); }
+.path [data-state='done'] > h2 { color: var(--ink); }
+.path > li:not([data-state='current']) > .now, .path > li:not([data-state='done']) > .then { display: none; }
+.path.single > li { display: block; }
+.path.single > li::before { display: none; }
+.now > p:first-child { margin: 6px 0 18px; color: var(--body); font-size: 1.1rem; text-wrap: pretty; }
+.now b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.now .buttons, #new-wallet .buttons { align-items: center; gap: 4px 22px; }
+.now .share { margin-bottom: 6px; }
+.then .typed { margin-right: 14px; font-size: 1rem; }
+.now .hint { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.waiting { display: flex; align-items: center; gap: 11px; margin-top: 16px; font-weight: 600; }
+.waiting::before, #approval-done[data-busy] h2::before { content: ''; flex: none; width: 20px; height: 20px; border: 2.5px solid #b9cdea; border-top-color: var(--blue); border-radius: 50%; animation: spin .8s linear infinite; }
+.waiting[data-still]::before { display: none; }
+.now > .with-file { margin-top: 18px; }
+.with-file > :is(p, .drop) { margin-top: 12px; }
+
+/* While an email is being proved, the mail carrier walks. When it is paid, the box is open. */
+.walker, .opened { display: block; margin-top: 24px; }
+.walker img { display: block; }
+#approval-done:not([data-busy]) .walker, #approval-done:not([data-paid]) .opened { display: none; }
+#all-paid { margin: 0 0 22px; }
+#proof { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+#proof > * { grid-column: 1; }
+#proof .walker { grid-area: 2 / 2 / 4 / 3; align-self: end; }
+
+/* Over everything: it is about a window that did not open */
+#passkey-help { position: fixed; z-index: 5; inset: auto 16px 24px; width: fit-content; max-width: calc(100vw - 32px); margin-inline: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 16px 18px 16px 24px; border-radius: 10px; background: white; color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1.5px var(--print), 0 14px 40px rgb(20 41 74 / .28); }
+#passkey-help[hidden] { display: none; }
+.note { margin-top: 14px; color: var(--print); font-weight: 600; text-wrap: pretty; overflow-wrap: anywhere; }
+.note:empty { display: none; }
+.note[data-state='success'] { color: var(--green); }
+.note[data-state='warning'] { color: var(--amber); }
+.hint { color: var(--body); font-size: .95rem; margin-top: 12px; text-wrap: pretty; }
+.hint:empty { display: none; }
+.hint a, .hint button { min-height: 0; color: var(--blue); font-size: inherit; font-weight: 600; text-decoration: underline; }
+.error { color: var(--red); font-size: .95rem; font-weight: 500; margin-top: 10px; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; }
+.error:empty, .row .error { margin: 0; }

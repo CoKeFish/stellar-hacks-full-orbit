@@ -37,7 +37,7 @@ function show() {
   if (!record || !work || !escrow) return
 
   const link = linkOf(id, record)
-  get('#work-told').textContent = told && link ? t('Postpaid wrote to {people}.', { people: link.details.approver.email }) : ''
+  get('#work-told').textContent = told && link ? t('Postpaid wrote to {people}. If they do not see it, it may be in Spam.', { people: link.details.approver.email }) : ''
   get('#work-amount').textContent = money(escrow.milestones.reduce((sum, { amount }) => sum + amount, 0n), escrow)
   get('#work-balance').textContent = work.balance ? t('{amount} in escrow', { amount: money(work.balance, escrow) }) : t('Without a deposit')
   get('#work-admin').textContent = shortKey(escrow.payer)

@@ -17,10 +17,10 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
   await expect(page.locator('#receiver')).toBeHidden()
   await accessible(page)
 
-  await list.fill(['Name, email, amount', 'Ana Ruiz, ana@studio.example, 60', 'Bruno, bruno@studio, 45', 'Carla, ana@studio.example, 30', 'Diego, diego@studio.example, a lot', 'Eva, eva@studio.example', 'Félix 20'].join('\n'))
+  await list.fill(['Name, email, amount', 'Ana Ruiz, ana@studio.example, 60', 'Bruno, bruno@@studio.example, 45', 'Carla, ana@studio.example, 30', 'Diego, diego@studio.example, a lot', 'Eva, eva@studio.example', 'Félix 20'].join('\n'))
   await next.click()
   await expect(page.locator('#people-error')).toHaveText([
-    'Line 3: “bruno@studio” is not a whole email address.', 'Line 4: ana@studio.example is already on line 2.',
+    'Line 3: “bruno@@studio.example” is not a whole email address.', 'Line 4: ana@studio.example is already on line 2.',
     'Line 5: “a lot” is not an amount. Write it like 1250.5, without other signs.', 'Line 6: the amount is missing, after the email address.', 'Line 7: the email address is missing.',
   ].join('\n'), { useInnerText: true })
   await accessible(page)

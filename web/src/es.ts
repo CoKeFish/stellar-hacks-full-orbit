@@ -268,6 +268,7 @@ export const es = {
   'Creating your wallet. Follow your device and wait a few seconds…': 'Creando tu billetera. Sigue a tu dispositivo y espera unos segundos…',
   'Follow your device…': 'Sigue a tu dispositivo…',
   'The wallet was not created. Try again, or choose another option.': 'La billetera no se creó. Vuelve a intentar o elige otra opción.',
+  'The wallet was not created. On a phone, turn on a passkey service, such as iCloud Keychain or Google Password Manager, and try again.': 'La billetera no se creó. En un celular, activa un servicio de llaves de acceso, como el Llavero de iCloud o el Administrador de contraseñas de Google, y vuelve a intentar.',
   'No wallet was opened. Try again, or create one.': 'No se abrió ninguna billetera. Vuelve a intentar o crea una.',
 
   // The demo bar and testnet
@@ -465,7 +466,7 @@ export const es = {
   'Each person gets their link, and the approver only one for everyone.': 'Cada persona recibe su enlace, y quien aprueba uno solo para todas.',
   'Send one email for each person': 'Envía un correo por cada persona',
   'Reminder sent': 'Recordatorio enviado',
-  'It is in the same thread as the first email, and the answers do not go to Postpaid.': 'Va en el mismo hilo del primer correo, y las respuestas no le llegan a Postpaid.',
+  'It is in the same thread as the first email, and the answers do not go to Postpaid. If they do not see it, it may be in Spam.': 'Va en el mismo hilo del primer correo, y las respuestas no le llegan a Postpaid. Si no lo ven, puede estar en Spam.',
   'Postpaid could not write to them now': 'Postpaid no pudo escribirle ahora',
   'Try again to send it from your own email.': 'Inténtalo otra vez para enviarlo desde tu propio correo.',
   'There are {count} payments in escrow. Approve each one when its job is done, with one email for each person:': 'Hay {count} pagos en garantía. Aprueba cada uno cuando el trabajo esté hecho, con un correo por persona:',
@@ -481,7 +482,7 @@ export const es = {
   'They have their links': 'Ya tienen sus enlaces',
   'They have their link': 'Ya tiene su enlace',
   'Postpaid is sending them…': 'Postpaid los está enviando…',
-  'Postpaid wrote to {people}.': 'Postpaid ya envió el enlace a {people}.',
+  'Postpaid wrote to {people}. If they do not see it, it may be in Spam.': 'Postpaid ya envió el enlace a {people}. Si no lo ven, puede estar en Spam.',
   'It is only one email, and it is already written.': 'Es un solo correo y ya está escrito.',
   'Each person has a page of their own.': 'Cada persona tiene su propia página.',
   'Copy the link of the receiver': 'Copiar el enlace de quien recibe',

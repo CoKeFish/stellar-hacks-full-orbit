@@ -1,17 +1,20 @@
 import { sync } from './account'
-import { newCode, pack, signerOf, subjectHash, unpack, type Details } from './details'
+import { unpack } from './details'
 import { amountProblem, depositLink, emailDrop, forget, formatDate, get, message, myWallet, parseAmount, followUpLink, remember, remembered, shortKey, showAddress, walk, type Remembered } from './dom'
 import { showFileHelp } from './files'
-import { detailsOf, domainIn, idOf, MAX_PARTS, packGroup, split, unpackGroup, type Draft } from './group'
-import { localize, t, translate } from './i18n'
-import { readList, totalOf, type Payee } from './list'
-import { decodeWords, domainOf, isSimulated, keyHash, MAX_SUBJECT, readEmail, signsForItself, SIMULATED, type SignedEmail } from './mail'
+import { idOf, MAX_PARTS, unpackGroup } from './group'
+import { t, translate } from './i18n'
+import { readList, totalOf } from './list'
+import { domainOf, isSimulated, keyHash, readEmail, signsForItself, SIMULATED, type SignedEmail } from './mail'
 import { canSendLinks } from './mailbox'
-import { hasPasskeys, passkeyWallet } from './passkey'
+import { emailBy, onMilestones, reference, refundFrom, resetMilestones, rows, showSubjects, subjectOf, subjectProblem, suggest, unsuggest } from './milestones'
 import { addTestMoney, balanceOf, stock, testWallet, TOKENS, type Currency } from './money'
+import { orderForMany, orderForOne } from './order'
+import { hasPasskeys, passkeyWallet } from './passkey'
 import { approverNote, findApprover, findReceiver, receiverNote, type Mailbox } from './people'
+import { personField } from './person'
 import { money } from './record'
-import { depositEscrow, depositTogether, getEscrow, MAX_MILESTONES, varial, type Escrow, type Wallet } from './stellar'
+import { getEscrow, MAX_MILESTONES, varial, type Wallet } from './stellar'
 import { getWallet } from './wallet'
 
 // The payer's form, one question at a time: who receives, who approves and how
@@ -19,7 +22,6 @@ import { getWallet } from './wallet'
 // It pays one person or a list of them. In a list, each one has their amount.
 const name = get<HTMLInputElement>('#name')
 const currency = get<HTMLSelectElement>('#currency')
-const list = get('#milestones')
 const deposit = get<HTMLButtonElement>('#deposit')
 const stages = [...document.querySelectorAll<HTMLElement>('#stages > li')]
 const LAST = stages.length - 1
@@ -35,75 +37,21 @@ let many = false
 const result = get('#deposit-result')
 /** An email from the approver, for the services whose keys cannot be found from an address. */
 let sample: SignedEmail | undefined
-/** The subject that came with the sample, and the field that got it. */
-let given: { field: HTMLInputElement, subject: string } | undefined
-/** The subject that the app wrote, until the payer writes another. */
-let proposed = ''
+/** Somebody wrote something, so the form is not made again. */
 let edited = false
 /** Gets test money for the wallet that did not have enough. */
 let topUp: (() => Promise<unknown>) | undefined
 
-/** A field that names a person, and who that is once it is known. */
-function personField<Found>(id: string, searching: () => string, find: (text: string) => Promise<Found>, describe: (found: Found) => Promise<[state: string, text: string]>) {
-  const input = get<HTMLInputElement>(id)
-  const note = get(`${id}-note`)
-  const error = get(`${id}-error`)
-  let last: { text: string, found?: Found, problem?: string, search: Promise<void> } | undefined
-  let typing: ReturnType<typeof setTimeout>
-
-  /** Looks for the person, once for each text. */
-  function lookUp() {
-    clearTimeout(typing)
-    const text = input.value.trim()
-    if (last?.text === text && !last.problem) return last.search
-    const mine: typeof last = last = { text, search: Promise.resolve() }
-    const show = (state: string, words: string) => {
-      if (last !== mine) return
-      note.dataset.state = state
-      note.textContent = words
-      update()
-    }
-    if (!text) return mine.search
-    if (/[@*]/.test(text)) show('', searching())
-    return mine.search = (async () => {
-      try {
-        const found = await find(text)
-        mine.found = found
-        show(...await describe(found))
-      } catch (reason) {
-        mine.found = undefined
-        mine.problem = reason instanceof Error && !/HostError|HTTP|fetch/i.test(reason.message) ? translate(reason.message)
-          : t('Stellar Testnet did not answer. Try again.')
-        show('', '')
-        if (last === mine) error.textContent = mine.problem
-      }
-    })()
-  }
-  function clear() {
-    last = undefined
-    clearTimeout(typing)
-    note.textContent = error.textContent = ''
-  }
-  input.addEventListener('input', () => {
-    clear()
-    typing = setTimeout(lookUp, 700)
-  })
-  input.addEventListener('change', lookUp)
-  return {
-    input, note, error, lookUp, clear,
-    set(text: string) {
-      input.value = text
-      clear()
-      return lookUp()
-    },
-    found: () => last?.found,
-    problem: () => last?.problem,
-  }
-}
-const approver = personField('#approver', () => t('Looking for the key of their mail service…'), findApprover, async found => approverNote(found))
-const receiver = personField('#receiver', () => t('Checking who that is…'), findReceiver, found => receiverNote(found, token(), shortKey))
-const people = personField('#people', () => t('Checking the list…'), text => readList(text, currency.value as Currency),
-  async found => ['success', t('People: {count}. In all: {amount}.', { count: String(found.length), amount: priced(totalOf(found)) })])
+const approver = personField('#approver', {
+  searching: () => t('Looking for the key of their mail service…'), find: findApprover, describe: async found => approverNote(found), changed: update,
+})
+const receiver = personField('#receiver', {
+  searching: () => t('Checking who that is…'), find: findReceiver, describe: found => receiverNote(found, token(), shortKey), changed: update,
+})
+const people = personField('#people', {
+  searching: () => t('Checking the list…'), find: text => readList(text, currency.value as Currency), changed: update,
+  describe: async found => ['success', t('People: {count}. In all: {amount}.', { count: String(found.length), amount: priced(totalOf(found)) })],
+})
 /** Who gets the money: a person or a list. */
 const payees = () => many ? people : receiver
 const addressOf = (person: string) => person.match(/<(.+)>/)![1]
@@ -119,90 +67,16 @@ function approvesTheirs() {
   return paid.find(person => person.email.toLowerCase() === email)?.email
 }
 
-const rows = () => [...list.children].map(row => {
-  const field = (name: string) => row.querySelector<HTMLInputElement>(`[name=${name}]`)!
-  return { row, subject: field('subject'), due: field('due'), amount: field('amount'), error: row.querySelector('.error')! }
-})
-type Row = ReturnType<typeof rows>[number]
-
-/** The subject to wait for. One that travels encoded goes exactly as it was signed. */
-const subjectOf = ({ subject }: Row) =>
-  subject.readOnly && given ? given.subject : subject.value.trim().replace(/\s+/g, ' ')
-/** Days to collect after the last moment to send the email. */
-const DAYS_TO_CLAIM = 7
-/** The last second of the chosen day, where the payer is. */
-const emailBy = ({ due }: Row) => due.value ? Math.floor(new Date(`${due.value}T23:59:59`).getTime() / 1000) : 0
-const refundFrom = (row: Row) => emailBy(row) + DAYS_TO_CLAIM * 86400
 const token = () => TOKENS[currency.value as Currency]
 /** An amount of the chosen currency, with its name. */
 const priced = (amount: bigint) => money(amount, { token: token() })
 const total = () => many ? totalOf(people.found() ?? []) : rows().reduce((sum, { amount }) => sum + parseAmount(amount.value), 0n)
 
-/** A day for a date field, counted from today or from another day. */
-function day(offset: number, from?: string) {
-  const date = from ? new Date(`${from}T12:00:00`) : new Date()
-  date.setDate(date.getDate() + offset)
-  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-')
-}
-/** The next one in a series: after "Approved: BK41-1" comes "Approved: BK41-2". */
-const following = (subject = '') => /\d$/.test(subject)
-  ? subject.replace(/\d+$/, digits => String(BigInt(digits) + 1n).padStart(digits.length, '0')) : ''
-
-let added = 0
-function addMilestone() {
-  const last = rows().at(-1)
-  const copy = get<HTMLTemplateElement>('#milestone').content.cloneNode(true) as DocumentFragment
-  localize(copy)
-  list.append(copy)
-  const { row, subject, due, amount, error } = rows().at(-1)!
-  error.id = `milestone-error-${++added}`
-  for (const field of [subject, due, amount]) field.setAttribute('aria-describedby', `${field.getAttribute('aria-describedby') ?? ''} ${error.id}`.trim())
-  due.min = day(1)
-  due.value = day(14, last?.due.value)
-  subject.value = last?.subject.readOnly ? '' : following(last?.subject.value.trim())
-  row.querySelector('.remove')!.addEventListener('click', () => {
-    if (given?.field === subject) given = undefined
-    row.remove()
-    focusLast()
-    update()
-  })
-  return subject
-}
-const focusLast = () => {
-  const { amount, due } = rows().at(-1)!
-  ;(many ? due : amount).focus()
-}
-get('#add').addEventListener('click', () => {
-  addMilestone()
-  focusLast()
-  update()
-})
-/** The app writes the subjects. They only show when somebody wants another. */
-function showSubjects(open: boolean) {
-  list.classList.toggle('subjects', open)
-  get('#subject-help').hidden = !open
-  get('#edit-subjects').hidden = open
-}
-get('#edit-subjects').addEventListener('click', () => {
-  showSubjects(true)
-  rows()[0].subject.focus()
-})
-
-/**
- * A subject that no other escrow has, so an email about something else cannot
- * release this one. Without letters or digits that look alike.
- */
-function propose() {
-  const reference = Array.from(crypto.getRandomValues(new Uint8Array(4)), byte => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[byte % 31]).join('')
-  return proposed = t('Approved: {reference}', { reference: `${reference}-1` })
-}
 function reset(milestones = 1) {
   edited = false
-  showSubjects(false)
-  list.replaceChildren()
-  addMilestone().value = propose()
-  while (list.children.length < milestones) addMilestone()
+  resetMilestones(milestones)
 }
+onMilestones(update)
 
 const chosen = (who: string) => get<HTMLInputElement>(`#who [value=${who}]`)
 const demoList = () => [
@@ -252,7 +126,7 @@ export function openDeposit({ answers, milestones, ...form }: Form) {
     get('#by-person').hidden = many
     get('#by-list').hidden = !many
     get('#pay-many').hidden = demo
-    list.classList.toggle('many', many)
+    get('#milestones').classList.toggle('many', many)
     start()
   }
   if (fresh) fillIn(answers)
@@ -339,32 +213,12 @@ function showSigner() {
       : t('Signed by {domain}, a different domain. Only continue if you trust it to check who sends.', { domain })
 }
 
-/** Writes the first subject unless the payer did, and numbers the ones that follow. */
-function suggest(subject: string) {
-  const [first, ...others] = rows()
-  if (first.subject.value && first.subject.value !== proposed) return
-  first.subject.value = decodeWords(subject)
-  // Accents travel encoded, and only the sender's server knows how it will
-  // encode another text. Such a subject can be used, but not edited.
-  first.subject.readOnly = subject !== first.subject.value
-  given = { field: first.subject, subject }
-  let last = first.subject.readOnly ? '' : first.subject.value
-  for (const { subject } of others) last = subject.value = following(last)
-}
-
 function useSample(next?: SignedEmail) {
   sample = next
   get('#by-address').hidden = !!next
   get('#by-sample').hidden = !next
   approver.error.textContent = ''
-  if (given) {
-    // Take back what the previous email wrote, unless the payer changed it.
-    const written = given.field.value === decodeWords(given.subject)
-    given.field.readOnly = false
-    if (written) given.field.value = proposed
-    given = undefined
-    if (written && !next) suggest(proposed)
-  }
+  unsuggest(!!next)
   if (next) {
     showSubjects(true)
     showAddress(get('#sample-sender'), next.sender)
@@ -419,7 +273,7 @@ function update() {
   get<HTMLButtonElement>('#add').disabled = all.length >= (many ? MAX_PARTS : MAX_MILESTONES)
   get('#last-question').textContent = many ? t('Until when?') : t('How much?')
   get('#name-label').textContent = many ? t('A name for all of it (optional)') : t('Name of the job (optional)')
-  get('#edit-subjects').hidden = many || list.classList.contains('subjects')
+  get('#edit-subjects').hidden = many || get('#milestones').classList.contains('subjects')
   get('#add span').textContent = all.length > 1 ? t('Add a milestone') : t('Split it into milestones')
   get('#total-line').hidden = all.length === 1 && !many
   get('#approver-label').textContent = chosen('me').checked ? t('Your email') : t('Their email')
@@ -433,7 +287,7 @@ function update() {
     vague && t('Better with a reference that only this job has, such as an invoice number. Any email from this person with the same subject can release the money.'),
   ].filter(Boolean).join(' ')
   get('#total').textContent = priced(total())
-  for (const label of list.querySelectorAll('.currency')) label.textContent = all.length > 1 ? currency.value : currency.value === 'USDC' ? t('Amount in USDC (dollars)') : t('Amount in {currency}', { currency: currency.value })
+  for (const label of document.querySelectorAll('#milestones .currency')) label.textContent = all.length > 1 ? currency.value : currency.value === 'USDC' ? t('Amount in USDC (dollars)') : t('Amount in {currency}', { currency: currency.value })
   const own = approvesTheirs()
   get('#review-note').textContent = [
     !many && receiver.note.dataset.state === 'warning' && receiver.note.textContent,
@@ -460,15 +314,6 @@ get('#deposit-form').addEventListener('input', ({ target }) => {
   if (target instanceof HTMLInputElement) unmark(target)
   update()
 })
-
-function subjectProblem(row: Row) {
-  const text = subjectOf(row)
-  if (!text) return t('Write the subject that releases this amount.')
-  if (/[^\x20-\x7e]/.test(text)) return t('Write the subject without accents or symbols. Mail servers change them on the way.')
-  if (text.length > MAX_SUBJECT) return t('The subject can have up to {max} characters.', { max: String(MAX_SUBJECT) })
-  if (rows().some(other => other.row !== row.row && subjectOf(other) === text)) return t('Each milestone needs its own subject.')
-  return ''
-}
 
 /** Shows every problem of this question and moves to the first one. */
 function validate() {
@@ -590,61 +435,11 @@ get('#find-passkey').addEventListener('click', async ({ currentTarget }) => {
 })
 get('#use-varial').addEventListener('click', () => { if (validate()) pay(varial, t('Confirm in Varial…')) })
 
-/** What the payer signs, and what this browser has to remember of it. */
-type Order = {
-  title: string
-  /** The private part of its link. */
-  packed(ids: string[]): string
-  /** @returns the transaction */
-  send(wallet: Wallet, accepted: (ids: string[]) => void): Promise<string>
-}
-const namesOf = ({ email, keys }: Mailbox) => ({ email, keys: keys.map(key => key.name) })
-const signersOf = ({ email, keys }: Mailbox, code: bigint) => keys.map(({ hash }) => signerOf(email, hash, code))
-const termsOf = (amounts: bigint[], subjects: string[], code: bigint): Escrow['milestones'] => rows().map((row, index) => ({
-  amount: amounts[index], subject: subjectHash(subjects[index], code), email_by: BigInt(emailBy(row)), refund_from: BigInt(refundFrom(row)),
-}))
-
-function orderForOne(from: Mailbox, to: NonNullable<ReturnType<typeof receiver.found>>): Order {
-  const [code, subjects] = [newCode(), rows().map(subjectOf)]
-  const details: Details = {
-    name: name.value.trim() || t('Payment of {amount}', { amount: priced(total()) }), code, subjects, approver: namesOf(from), ...'email' in to && { receiver: namesOf(to) },
-  }
-  const packed = pack(details)
-  const escrow = {
-    token: token(), approver: signersOf(from, code),
-    receiver: 'email' in to ? { tag: 'Email', values: [signersOf(to, code)] } : { tag: 'Wallet', values: [to.wallet] },
-    milestones: termsOf(rows().map(row => parseAmount(row.amount.value)), subjects, code),
-  } satisfies Omit<Escrow, 'payer'>
-  return {
-    title: name.value.trim() ? `${details.name}, ${priced(total())}` : details.name, packed: () => packed,
-    send: (wallet, accepted) => depositEscrow(escrow, wallet, id => accepted([id])),
-  }
-}
-
-/** One escrow for each person, with the same approver and the same dates. */
-function orderForMany(from: Mailbox, to: Payee[]): Order {
-  const draft: Draft = {
-    name: name.value.trim() || t('Payments to {count} people', { count: String(to.length) }), secret: newCode(), reference: proposed.replace(/-1$/, ''),
-    approver: namesOf(from), milestones: rows().length, people: to.map(({ name, email, job }) => ({ name, email, job })),
-    keys: Object.fromEntries(to.map(person => [domainIn(person.email), namesOf(person).keys])),
-  }
-  const escrows = to.map((person, index): Omit<Escrow, 'payer'> => {
-    const { code, subjects } = detailsOf(draft, index)
-    return {
-      token: token(), approver: signersOf(from, code), receiver: { tag: 'Email', values: [signersOf(person, code)] },
-      milestones: termsOf(split(person.amount, draft.milestones), subjects, code),
-    }
-  })
-  return {
-    title: `${draft.name}, ${priced(total())}`,
-    packed: ids => packGroup({ ...draft, people: draft.people.map((person, index) => ({ ...person, id: ids[index] })) }),
-    send: (wallet, accepted) => depositTogether(escrows, wallet, accepted),
-  }
-}
-
 async function pay(connect: () => Promise<Wallet>, waiting: string) {
   const [from, one, list] = [approves(), receiver.found(), people.found()]
-  const order = from && (many ? list && orderForMany(from, list) : one && orderForOne(from, one))
+  const terms = from && { name: name.value.trim(), token: token(), approver: from, dates: rows().map(row => ({ email_by: BigInt(emailBy(row)), refund_from: BigInt(refundFrom(row)) })) }
+  const order = terms && (many ? list && orderForMany(terms, list, reference())
+    : one && orderForOne(terms, one, rows().map(row => ({ amount: parseAmount(row.amount.value), subject: subjectOf(row) }))))
   if (!order) return
   result.hidden = true
   let ids: string[] = []

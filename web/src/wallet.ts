@@ -21,8 +21,10 @@ export async function getWallet(button: HTMLButtonElement, status: HTMLElement, 
     if (money) await addTestMoney(address, ...money).catch(() => {}) // the wallet is ready, and its page offers it again
     status.textContent = ''
     return address
-  } catch {
-    status.textContent = way === 'create' ? t('The wallet was not created. Try again, or choose another option.')
+  } catch (reason) {
+    // A computer has its own reader. A phone keeps passkeys only in a service that the person turned on.
+    const phone = matchMedia('(pointer: coarse)').matches && !/HostError|HTTP|fetch/i.test(String(reason))
+    status.textContent = way === 'create' ? phone ? t('The wallet was not created. On a phone, turn on a passkey service, such as iCloud Keychain or Google Password Manager, and try again.') : t('The wallet was not created. Try again, or choose another option.')
       : t('No wallet was opened. Try again, or create one.')
   } finally {
     button.disabled = false

@@ -400,6 +400,8 @@ test('people can go by an email or a Stellar name, and never by a doubtful one',
     ['exchange*names.example', 'needs a memo'], ['broken*names.example', 'does not know this name'], ['bob*names.example', 'does not know this name'],
     ['ana*silent.example', 'silent.example did not answer'], ['ana@unknown-mail.com', 'Could not find the key that signs the emails of unknown-mail.com'],
     ['ana', 'Write an email address'],
+    // Nobody can have these, so the money would wait for an email that cannot exist.
+    ...['ana@studio', 'ana@@studio.example', 'ana@home@studio.example', 'ana..ruiz@studio.example', '.ana@studio.example', 'ana,@studio.example', 'ana@-studio.example'].map(address => [address, 'Write an email address']),
   ]) {
     await receiver.fill(name)
     await expect(page.locator('#receiver-error'), name).toContainText(reason)
@@ -515,7 +517,9 @@ test('a fingerprint window that never opened can be asked for again', async ({ p
 })
 
 test('every style that names an element finds it in the page', () => {
-  const [html, css] = ['../index.html', '../src/style.css'].map(path => readFileSync(new URL(path, import.meta.url), 'utf8'))
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const html = read('../index.html')
+  const css = [...read('../src/style.css').matchAll(/@import '(.+?)'/g)].map(([, file]) => read(`../src/${file}`)).join('')
   const named = new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap(rule => [...rule[1].matchAll(/#([a-z][\w-]*)/g)].map(id => id[1])))
   expect(named.size).toBeGreaterThan(10)
   expect([...named].filter(id => !html.includes(`id="${id}"`))).toEqual([])

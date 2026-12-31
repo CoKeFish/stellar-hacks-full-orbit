@@ -13,7 +13,9 @@ export type Receiver = Mailbox | {
 }
 
 const hostOf = (email: string) => email.split('@').pop()!
-export const isEmail = (text: string) => /^[\x21-\x7e]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(text) && text.length <= MAX_ADDRESS
+/** The addresses that mail services give. Money for any other would wait for an email that cannot exist. */
+export const isEmail = (text: string) => text.length <= MAX_ADDRESS
+  && /^[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(text)
 
 export async function findApprover(text: string): Promise<Mailbox> {
   const email = text.toLowerCase()
