@@ -3,10 +3,10 @@ import { unseal, type Notice } from '../src/delivery'
 import { pack, unpack, type Details } from '../src/details'
 import { detailsOf, idOf, packGroup, unpackGroup, type Group } from '../src/group'
 import { fits } from '../src/match'
-import { getEscrows, Status, type Record as Escrow } from '../src/stellar'
-import { readEscrow } from '../src/trustless'
+import { Status, type Record as Escrow } from '../src/stellar'
 import { bytes, read } from './emails'
 import { canRemind, languageOf, remindAlone, sendLinks, sendToApprover, writeTo } from './letters'
+import { outside } from './outside'
 import { canPost } from './post'
 import { accept, progressFor } from './proofs'
 import { entries, lastChoice, lists, log, originalOf, save, withoutAddresses, type Entry, type List, type Progress } from './store'
@@ -68,7 +68,7 @@ async function openBook(text: string): Promise<Book | undefined> {
   if (!all.length) return undefined
   const unknown = all.filter(({ id }) => !entries.has(id))
   if (unknown.length) {
-    const records = group ? await getEscrows(unknown.map(({ id }) => id)) : [await readEscrow(one)]
+    const records = group ? await outside.getEscrows(unknown.map(({ id }) => id)) : [await outside.readEscrow(one)]
     if (!unknown.every(({ details }, index) => records[index] && fits(details, records[index]))) return undefined
     const news = unknown.flatMap(({ id, details }, index) => learn(id, pack(details), records[index]!) ? [{ id, details, record: records[index]! }] : [])
     const recalled = (async () => { for (const { id, details, record } of news) await recall(id, details, record) })()

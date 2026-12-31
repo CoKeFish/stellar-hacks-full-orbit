@@ -1,17 +1,16 @@
 import flight from '../../circuits/fixtures/flight.claim.json' with { type: 'json' }
-import flightEmail from '../../circuits/fixtures/flight.eml?raw'
 import { encodeProof } from '../../circuits/lib/proof.ts'
 import { unpack } from '../src/details'
-import { circuitInput, nullifierOf, readEmail, type SignedEmail } from '../src/mail'
+import { circuitInput, nullifierOf, type SignedEmail } from '../src/mail'
 import { aboutOf, purposeOf, reasonOf } from '../src/match'
-import { checkEmail, claimantSignal, Failure, failureOf, sendEmail, Status, type EncodedProof } from '../src/stellar'
-import { approveWork, isWork, readEscrow } from '../src/trustless'
+import { claimantSignal, Failure, failureOf, Status, type EncodedProof } from '../src/stellar'
+import { isWork } from '../src/trustless'
 import { say } from '../src/words'
 import { bytes, read, Refused, signedHeaders, TryLater } from './emails'
 import { feeAccount, inTurn } from './fees'
 import { tellNews, tellReceiver, toTell } from './letters'
 import { queue } from './line'
-import { prove } from './prover'
+import { outside } from './outside'
 import { keepChoice, keptFor, log, save, type Entry, type Progress } from './store'
 
 // The emails that move something in an escrow: each one is checked, waits its
@@ -45,7 +44,7 @@ function hold(entry: Entry, about: string) {
 /** What an email does in its escrow, and how. Asks the contract if it would accept it, before spending time on a proof. */
 async function check(entry: Entry, email: SignedEmail) {
   const details = unpack(entry.packed!)!
-  const record = await readEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
+  const record = await outside.readEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
   if (!record) throw new Error(say('Check that the link is complete, or ask the payer to copy it again.'))
   const { action, signer, claimant } = await purposeOf(email, details, record).catch((reason: Error) => {
     throw /^Stellar Testnet did not answer/.test(reason.message) ? new TryLater(reason.message) : new Refused(reason.message)
@@ -54,11 +53,11 @@ async function check(entry: Entry, email: SignedEmail) {
   const shown = { signer, nullifier: nullifierOf(email.signature), date: email.date }
   const job = { about: choosing ? 'wallet' : String(action.milestone), claimant, code: details.code }
   if (isWork(entry.id) && !choosing) {
-    return { ...job, send: async (proof: EncodedProof) => inTurn(async () => approveWork(entry.id, action.milestone, shown, proof, await feeAccount())) }
+    return { ...job, send: async (proof: EncodedProof) => inTurn(async () => outside.approveWork(entry.id, action.milestone, shown, proof, await feeAccount())) }
   }
   const refuse = (failure?: Failure) => { throw new Refused(reasonOf(failure, choosing) ?? say('The contract did not accept this email.')) }
   try {
-    await checkEmail(entry.id, action, shown, flight.proof)
+    await outside.checkEmail(entry.id, action, shown, flight.proof)
   } catch (reason) {
     const failure = failureOf(reason)
     if (failure === undefined) throw new TryLater(say('Stellar Testnet did not answer. Try again.'))
@@ -67,13 +66,7 @@ async function check(entry: Entry, email: SignedEmail) {
     if ('milestone' in action && email.sentAt < Number(record.created_at)) refuse(Failure.EmailTooEarly)
     if ('milestone' in action && email.sentAt >= Number(record.escrow.milestones[action.milestone].email_by)) refuse(Failure.EmailTooLate)
   }
-  return { ...job, send: async (proof: EncodedProof) => inTurn(async () => sendEmail(entry.id, action, shown, proof, await feeAccount())) }
-}
-
-/** Proves an example. A mailbox that cannot do it must not take emails. */
-export async function rehearse() {
-  const email = await readEmail(bytes(flightEmail.replace(/\r?\n/g, '\r\n')))
-  await prove(circuitInput(email, await claimantSignal(flight.claimant), BigInt(flight.code)))
+  return { ...job, send: async (proof: EncodedProof) => inTurn(async () => outside.sendEmail(entry.id, action, shown, proof, await feeAccount())) }
 }
 
 // One proof at a time: each one takes a gigabyte of memory for some seconds.
@@ -97,7 +90,7 @@ async function finish({ entry, about, attempt }: Work) {
     const email = await read(bytes(entry.emails[about]))
     const { claimant, code, send } = await check(entry, email)
     if (!claimant) return hold(entry, about)
-    const { proof } = await prove(circuitInput(email, await claimantSignal(claimant), code))
+    const { proof } = await outside.prove(circuitInput(email, await claimantSignal(claimant), code))
     const transaction = await send(encodeProof(proof))
     if (about === 'wallet') keepChoice(email, entry.emails[about])
     entry.progress[about] = { state: 'done', transaction }
@@ -132,7 +125,7 @@ async function settle(entry: Entry, about: string) {
 
 /** Deletes the private part of an escrow that has nothing left to pay. */
 export async function forget(entry: Entry) {
-  const record = await readEscrow(entry.id).catch(() => undefined)
+  const record = await outside.readEscrow(entry.id).catch(() => undefined)
   if (!record) return
   const now = BigInt(Math.floor(Date.now() / 1000))
   const { milestones } = record.escrow

@@ -9,8 +9,8 @@ import { receive, receiveFor, resume, status } from './desk'
 import { ADDRESS, TryLater } from './emails'
 import { sendLinks } from './letters'
 import { readNotebook, writeNotebook } from './notebooks'
-import { rehearse } from './proofs'
 import { prepare } from './prover'
+import { rehearse } from './rehearsal'
 
 // Two doors to the same desk: the mail server, for the emails of people, and a
 // small web server, for the pages of the app.

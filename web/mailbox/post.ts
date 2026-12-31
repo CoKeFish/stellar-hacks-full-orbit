@@ -109,6 +109,19 @@ function headersOf({ root, again, replyTo }: Thread) {
   }
 }
 
+/** Mail apps ignore the styles of a page, so each part carries its own. */
+function htmlOf({ title, text, lines, button, link, stop, footer }: Required<Pick<Notice, 'title' | 'text' | 'lines' | 'button' | 'link'>> & Pick<Notice, 'stop'> & { footer: string }, tell: Tell) {
+  const part = (tag: string, style: string, html: string) => `<${tag} style="${style}">${html}</${tag}>`
+  const linkTo = (address: string, style: string, words: string) => `<a href="${escape(address)}" style="${style}">${escape(words)}</a>`
+  return part('div', 'max-width:520px;margin:0 auto;padding:24px;font:17px/1.5 system-ui,sans-serif;color:#14294a', [
+    part('p', 'font-size:26px;font-weight:700;margin:0 0 12px', escape(title)),
+    part('p', 'margin:0 0 22px', escape(text)),
+    lines.length ? part('ul', 'margin:0 0 22px;padding-left:20px', lines.map(line => part('li', 'margin:0 0 8px', escape(line))).join('')) : '',
+    part('p', 'margin:0 0 30px', linkTo(link, 'display:inline-block;padding:13px 26px;border-radius:6px;background:#174ebf;color:#fff;font-weight:600;text-decoration:none', button)),
+    part('p', 'margin:0;font-size:14px;color:#51617a', escape(footer) + (stop ? ` ${linkTo(stop, 'color:#174ebf', tell('Stop these emails'))}` : '')),
+  ].join(''))
+}
+
 /** @returns if it left. Fails if the mail service does not take it. */
 export async function post(person: Pick<Person, 'email'>, { subject, title, text, button, link, lines = [], stop }: Notice, thread: Thread, language: string) {
   if (!relay || !countsFor(person.email)) return false
@@ -117,7 +130,7 @@ export async function post(person: Pick<Person, 'email'>, { subject, title, text
   await relay.sendMail({
     from: MAIL_FROM, to: person.email, subject: thread.again ? `Re: ${subject}` : subject, headers: { 'Auto-Submitted': 'auto-generated', ...stop && { 'List-Unsubscribe': `<${stop}>` } }, ...headersOf(thread),
     text: [text, ...lines.map(line => `- ${line}`), link, footer, ...stop ? [`${tell('Stop these emails')}: ${stop}`] : []].join('\n\n'),
-    html: `<div style="max-width:520px;margin:0 auto;padding:24px;font:17px/1.5 system-ui,sans-serif;color:#14294a"><p style="font-size:26px;font-weight:700;margin:0 0 12px">${escape(title)}</p><p style="margin:0 0 22px">${escape(text)}</p>${lines.length ? `<ul style="margin:0 0 22px;padding-left:20px">${lines.map(line => `<li style="margin:0 0 8px">${escape(line)}</li>`).join('')}</ul>` : ''}<p style="margin:0 0 30px"><a href="${escape(link)}" style="display:inline-block;padding:13px 26px;border-radius:6px;background:#174ebf;color:#fff;font-weight:600;text-decoration:none">${escape(button)}</a></p><p style="margin:0;font-size:14px;color:#51617a">${escape(footer)}${stop ? ` <a href="${escape(stop)}" style="color:#174ebf">${escape(tell('Stop these emails'))}</a>` : ''}</p></div>`,
+    html: htmlOf({ title, text, lines, button, link, stop, footer }, tell),
   })
   return true
 }

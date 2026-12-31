@@ -5,10 +5,10 @@ import { detailsOf, idOf, unpackGroup, type Group } from '../src/group'
 import { isSimulated, type SignedEmail } from '../src/mail'
 import { keysIn, signersOf } from '../src/match'
 import { factsOf } from '../src/news'
-import { getEscrows, type Record as Escrow } from '../src/stellar'
-import { readEscrow } from '../src/trustless'
+import type { Record as Escrow } from '../src/stellar'
 import { say } from '../src/words'
 import { ADDRESS } from './emails'
+import { outside } from './outside'
 import { APP_URL, canPost, noticeFor, noticeForGroup, noticeOfDelivery, noticeOfNews, noticeToDeliver, post } from './post'
 import { entries, isList, lists, log, save, textOf, withoutAddresses, type Entry, type List, type Who } from './store'
 
@@ -56,7 +56,7 @@ export async function sendLinks(id: string, request: string) {
   const entry = entries.get(id)
   if (!canPost || !entry?.packed) return false
   const details = unpack(entry.packed)!
-  const record = await readEscrow(id)
+  const record = await outside.readEscrow(id)
   if (!record) return false
   entry.language ??= languageOf(language)
   let all = true
@@ -74,12 +74,12 @@ async function sendLetter(who: Who, { id, packed = '', language = 'en' }: Entry,
 export async function sendToApprover(group: Group, packed: string, about: Entry[], again: boolean) {
   const [{ id, language = 'en' }] = about
   const details = unpack(about[0].packed!)!
-  const record = await readEscrow(id)
+  const record = await outside.readEscrow(id)
   return !!record && await isReal('approver', details, record)
     && post(group.approver, noticeForGroup(group, idOf(group), packed, language, again), { root: `${idOf(group)}.approver`, again }, language)
 }
 export async function remindAlone(who: Who, { id, details, entry }: { id: string, details: Details, entry?: Entry }) {
-  const record = await readEscrow(id)
+  const record = await outside.readEscrow(id)
   // Whoever has a wallet only waits.
   return !!record && !(who === 'receiver' && record.wallet) && sendLetter(who, entry!, details, record, true)
 }
@@ -107,7 +107,7 @@ export async function tellReceiver(entry: Entry, what: 'ready' | 'delivered') {
   entry.told = [...new Set([...told, 'deliver' as const])]
   save(entry)
   try {
-    const record = await readEscrow(id)
+    const record = await outside.readEscrow(id)
     if (!record || !(await isReal('receiver', details, record))) return
     await post(details.receiver!, noticeToDeliver(what, { id, packed, details, record, language, again: true }), { root: `${id}.receiver`, again: !!entry.letters?.receiver || told.includes('deliver'), replyTo: ADDRESS }, language)
   } catch (reason) {
@@ -126,7 +126,7 @@ export async function tellNews(kept?: Entry | List) {
   const people = group ? group.people.map((member, index) => ({ id: member.id, details: detailsOf(group, index), person: member.name, job: member.job || group.name }))
     : [{ id: kept.id, details: unpack(kept.packed)! }].map(({ id, details }) => ({ id, details, person: details.receiver?.email ?? '', job: details.name }))
   try {
-    const records = group ? await getEscrows(people.map(({ id }) => id)) : [await readEscrow(kept.id)]
+    const records = group ? await outside.getEscrows(people.map(({ id }) => id)) : [await outside.readEscrow(kept.id)]
     const news = people.flatMap(({ id, person, job }, index) => records[index] ? factsOf(id, records[index], entries.get(id)?.handed ?? []).map(fact => ({ fact, record: records[index]!, person, job })) : [])
     let waiting = false
     for (const reader of kept.news ?? []) {
@@ -167,8 +167,9 @@ export async function takeReader({ sender, subject, keyName }: SignedEmail) {
     const [start, stop] = await Promise.all([true, false].map(wanted => newsToken(textOf(kept), wanted)))
     if (token !== start && token !== stop) continue
     const to = sender.toLowerCase()
-    const others = (kept.news ?? []).filter(reader => reader.to !== to)
-    if (token === start && others.length === kept.news?.length) return true // they already get them
+    const { news = [] } = kept
+    const others = news.filter(reader => reader.to !== to)
+    if (token === start && others.length < news.length) return true // they already get them
     if (token === start && others.length >= MAX_READERS) throw new Error(say('Too many people get these news.'))
     kept.news = token === stop || isSimulated(keyName) && !process.env.KEEP_SIMULATED ? others : [...others, { to, language: /^Avisos/.test(subject) ? 'es' : 'en', told: [], letters: [] }]
     save(kept)

@@ -4,13 +4,12 @@ import { fingerprintOf, lock, readContent, sealDelivery } from '../src/delivery'
 import { signerOf, unpack } from '../src/details'
 import { hasSignedBody, keyHash, type SignedEmail } from '../src/mail'
 import { concerns, signersOf } from '../src/match'
-import { writeDown } from '../src/stellar'
-import { readEscrow } from '../src/trustless'
 import { say } from '../src/words'
 import { jobOf, milestoneOf, read, Refused, TryLater } from './emails'
 import { feeKeys, inTurn, keepAlive } from './fees'
 import { takeReader, tellApprover, tellNews, tellReceiver, toTell } from './letters'
 import { line } from './line'
+import { outside } from './outside'
 import { canPost } from './post'
 import { accept, enqueue, forget, heldIn, isReady, progressFor, proofs, reject } from './proofs'
 import { entries, forgetFile, keptFor, lists, log, originalOf, ORIGINALS, save, sizeOf, withoutAddresses, type Entry, type List } from './store'
@@ -25,7 +24,7 @@ const ROOM = { emails: 20, escrow: 60e6, all: 3e9 }
 /** The receiver says that a job is done, with a normal email. Its text and its files are signed too. */
 const takeDelivery = (entry: Entry, email: SignedEmail, raw: Uint8Array) => inDesk(async () => {
   const details = unpack(entry.packed!)!
-  const record = await readEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
+  const record = await outside.readEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
   if (!record || !signersOf(record).receiver.includes(signerOf(email.sender, keyHash(email.modulus), details.code))) {
     throw new Error(say('Its mail service signed it with a different key than the ones in this escrow. Ask the payer for a new one.'))
   }
@@ -60,7 +59,7 @@ async function recordDeliveries(entry: Entry) {
   try {
     for (const delivery of entry.handed ?? []) {
       if (delivery.transaction) continue
-      delivery.transaction = await inTurn(async () => writeDown(delivery.fingerprint, await feeKeys()))
+      delivery.transaction = await inTurn(async () => outside.writeDown(delivery.fingerprint, await feeKeys()))
       save(entry)
     }
   } catch (reason) {
