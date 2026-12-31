@@ -148,7 +148,16 @@ export function merge(others: Remembered[]) {
   localStorage.setItem(STORE, JSON.stringify([...known, ...others.filter(({ id }) => !mine.some(entry => entry.id === id))].slice(0, 50)))
 }
 export const forget = (id: string) => localStorage.setItem(STORE, JSON.stringify(remembered().filter(other => other.id !== id)))
-export const forgetAll = () => localStorage.removeItem(STORE)
+export const forgetAll = () => {
+  localStorage.removeItem(STORE)
+  forgetDraft()
+}
+
+/** What someone was writing outlives a reload, in this tab and only until the deposit. */
+const DRAFT = 'postpaid:draft'
+export const keepDraft = (draft: object) => sessionStorage.setItem(DRAFT, JSON.stringify(draft))
+export const readDraft = <Draft>() => JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null') as Draft | null
+export const forgetDraft = () => sessionStorage.removeItem(DRAFT)
 
 /** The page of the payer. The other two are the links that the payer sends. */
 export const depositLink = (id: string, details: string) => `#/deposit/${id}/${details}`

@@ -55,10 +55,13 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
   await accessible(page)
   for (const width of [320, 1280]) await fitsIn(page, width)
 
-  // The decimal sign is the one of the language.
+  // The list is still there after a reload, and the decimal sign is the one of the language.
   await page.reload()
+  await expect(next).toHaveText('Deposit 135.5 USDC')
+  await expect(page.locator('[name=due]')).toHaveCount(3)
   await page.locator('#language').click()
   await expect(page.locator('#title')).toHaveText('Pagar a varias personas')
+  await expect(page.locator('#people-error')).toContainText('Línea 3: “45.5” no es un monto') // so that question opens again
   await list.fill('Ana, ana@studio.example, 60,5\nBruno, bruno@studio.example, 45.5')
   await next.click()
   await expect(page.locator('#people-error')).toHaveText('Línea 2: “45.5” no es un monto. Escríbelo como 1250,5, sin otros signos.')

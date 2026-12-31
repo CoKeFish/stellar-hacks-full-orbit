@@ -280,15 +280,18 @@ test('a payer answers one question at a time, and can change any answer', async 
   await subject.fill('Approved: diseño 1')
   await next.click()
   await expect(page.locator('#milestones .error')).toContainText('without accents')
-  await subject.fill('Approved')
-  await expect(page.locator('#subject-hint')).toContainText('Better with a reference')
-  await subject.fill('Approved: invoice 1')
-  await expect(page.locator('#subject-hint')).toBeEmpty()
+  // Another email with the same subject could release the money.
+  for (const generic of ['Approved', 'Approved 1', 'Milestone 2 is done']) {
+    await subject.fill(generic)
+    await next.click()
+    await expect(page.locator('#milestones .error')).toContainText('Add a reference that only this job has')
+  }
+  await subject.fill('Approved: invoice 1042')
   await amount.fill('12.5')
   await due.fill('2099-01-31')
   // What will happen, and one button that says how much.
   await expect(page.locator('.agreement:visible')).toHaveText(
-    `If dana@studio.example sends “Approved: invoice 1” by the end of January 31, 2099, 12.5 USDC go to ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}. If not, you can get a refund from February 7, 2099.`)
+    `If dana@studio.example sends “Approved: invoice 1042” by the end of January 31, 2099, 12.5 USDC go to ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}. If not, you can get a refund from February 7, 2099.`)
   await expect(next).toHaveText('Deposit 12.5 USDC')
   await page.locator('#currency').selectOption('XLM')
   await expect(next).toHaveText('Deposit 12.5 XLM')
@@ -312,6 +315,60 @@ test('a payer answers one question at a time, and can change any answer', async 
   await page.locator('#receiver').press('Enter')
   await expect(page.locator('#review-note')).toHaveText(/dana@studio\.example approves their own payment/i)
   await accessible(page)
+})
+
+test('a reload erases nothing that the payer wrote', async ({ page }) => {
+  await offline(page)
+  await page.goto('/#/new/milestones')
+  const question = page.locator('#stages [aria-current=step] > h2')
+  await page.locator('#receiver').fill('ana@studio.example')
+  await page.reload()
+  await expect(question).toHaveText('Who receives the money?')
+  await expect(page.locator('#receiver')).toHaveValue('ana@studio.example')
+
+  await answer(page, 'zoe@studio.example', 'dana@studio.example')
+  await page.locator('#name').fill('Bakery website')
+  await page.locator('#currency').selectOption('XLM')
+  await page.locator('.remove').first().click()
+  await page.locator('#edit-subjects').click()
+  await page.locator('[name=subject]').last().fill('Invoice BK1042')
+  for (const [index, amount] of ['50', '70'].entries()) await page.locator('[name=amount]').nth(index).fill(amount)
+  const first = await page.locator('[name=subject]').first().inputValue()
+  await page.reload()
+  await expect(question).toHaveText('How much?')
+  await expect(page.locator('#receiver-answer')).toHaveText('zoe@studio.example')
+  await expect(page.locator('#approver-answer')).toHaveText('dana@studio.example')
+  await expect(page.locator('#name')).toHaveValue('Bakery website')
+  for (const [index, subject] of [first, 'Invoice BK1042'].entries()) await expect(page.locator('[name=subject]').nth(index)).toHaveValue(subject)
+  await expect(page.locator('#deposit')).toHaveText('Deposit 120 XLM')
+
+  // An answer that was open stays open, and the others keep theirs.
+  await page.getByRole('button', { name: 'Change who approves' }).click()
+  await page.reload()
+  await expect(question).toHaveText('Who approves?')
+  await expect(page.getByRole('radio', { name: 'Someone else' })).toBeChecked()
+  await page.locator('#deposit').click()
+  await expect(page.locator('#deposit')).toHaveText('Deposit 120 XLM')
+
+  // It is not for another form, nor for another browser tab.
+  await page.goto('/#/several')
+  await expect(page.locator('#people')).toBeEmpty()
+  await page.goto('/#/new')
+  await expect(page.locator('#receiver')).toBeEmpty()
+  await page.locator('#receiver').fill('ana@studio.example')
+  const other = await page.context().newPage()
+  await other.goto('/#/new')
+  await expect(other.locator('#receiver')).toBeEmpty()
+
+  // A link that fills in the form starts again only if it is another one.
+  await page.goto('/#/new/for/receiver=ana%40studio.example&amount=30')
+  await answer(page, 'bruno@studio.example', 'dana@studio.example')
+  await page.reload()
+  await expect(page.locator('#receiver-answer')).toHaveText('bruno@studio.example')
+  await expect(page.locator('#deposit')).toHaveText('Deposit 30 USDC')
+  await page.goto('/#/new/for/receiver=carla%40studio.example&amount=45')
+  await expect(page.locator('#receiver')).toHaveValue('carla@studio.example')
+  await expect(page.locator('#receiver')).toBeVisible()
 })
 
 test('whoever paid before chooses people instead of writing them', async ({ page }) => {

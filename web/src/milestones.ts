@@ -98,6 +98,22 @@ export function resetMilestones(count: number) {
   while (list.children.length < count) addMilestone()
 }
 
+/** The milestones as they are written, to write them again after the page reloads. */
+export const writtenMilestones = () => ({
+  proposed, open: list.classList.contains('subjects'), rows: rows().map(({ subject, due, amount }) => ({ subject: subject.value, due: due.value, amount: amount.value })),
+})
+export function rewriteMilestones(written: ReturnType<typeof writtenMilestones>) {
+  resetMilestones(written.rows.length)
+  proposed = written.proposed
+  showSubjects(written.open)
+  for (const [index, { subject, due, amount }] of rows().entries()) {
+    const row = written.rows[index]
+    subject.value = row.subject
+    due.value = row.due
+    amount.value = row.amount
+  }
+}
+
 /** Writes the first subject unless the payer did, and numbers the ones that follow. */
 export function suggest(subject: string) {
   const [first, ...others] = rows()
@@ -120,10 +136,14 @@ export function unsuggest(next: boolean) {
   if (written && !next) suggest(proposed)
 }
 
+/** Something that names one job, such as BK41-1 or an invoice number. “Approved” or “Milestone 1” can be in other emails. */
+const hasReference = (subject: string) => subject.split(/\s+/).some(word => /\d/.test(word) && word.replace(/[^a-z\d]/gi, '').length >= 4)
+
 export function subjectProblem(row: Row) {
   const text = subjectOf(row)
   if (!text) return t('Write the subject that releases this amount.')
   if (/[^\x20-\x7e]/.test(text)) return t('Write the subject without accents or symbols. Mail servers change them on the way.')
+  if (!hasReference(row.subject.value)) return t('Add a reference that only this job has, such as an invoice number. Without it, another email from the same person could release the money.')
   if (text.length > MAX_SUBJECT) return t('The subject can have up to {max} characters.', { max: String(MAX_SUBJECT) })
   if (rows().some(other => other.row !== row.row && subjectOf(other) === text)) return t('Each milestone needs its own subject.')
   return ''

@@ -1,13 +1,13 @@
 import { sync } from './account'
 import { unpack } from './details'
-import { amountProblem, depositLink, emailDrop, forget, formatDate, get, message, myWallet, parseAmount, followUpLink, remember, remembered, shortKey, showAddress, walk, type Remembered } from './dom'
+import { amountProblem, depositLink, emailDrop, forget, forgetDraft, formatDate, get, keepDraft, message, myWallet, parseAmount, followUpLink, readDraft, remember, remembered, shortKey, showAddress, walk, type Remembered } from './dom'
 import { showFileHelp } from './files'
 import { idOf, MAX_PARTS, unpackGroup } from './group'
 import { t, translate } from './i18n'
 import { readList, totalOf } from './list'
 import { domainOf, isSimulated, keyHash, readEmail, signsForItself, SIMULATED, type SignedEmail } from './mail'
 import { canSendLinks } from './mailbox'
-import { emailBy, onMilestones, reference, refundFrom, resetMilestones, rows, showSubjects, subjectOf, subjectProblem, suggest, unsuggest } from './milestones'
+import { emailBy, onMilestones, reference, refundFrom, resetMilestones, rewriteMilestones, rows, showSubjects, subjectOf, subjectProblem, suggest, unsuggest, writtenMilestones } from './milestones'
 import { addTestMoney, balanceOf, stock, testWallet, TOKENS, type Currency } from './money'
 import { orderForMany, orderForOne } from './order'
 import { hasPasskeys, passkeyWallet } from './passkey'
@@ -76,7 +76,10 @@ function reset(milestones = 1) {
   edited = false
   resetMilestones(milestones)
 }
-onMilestones(update)
+onMilestones(() => {
+  update()
+  keep()
+})
 
 const chosen = (who: string) => get<HTMLInputElement>(`#who [value=${who}]`)
 const demoList = () => [
@@ -85,6 +88,7 @@ const demoList = () => [
 ].join('\n')
 /** Empties the form, or writes the example of the demo. */
 function start() {
+  forgetDraft()
   if (sample) useSample()
   reset()
   // Whoever paid before starts from what they chose then.
@@ -116,9 +120,39 @@ function fillIn(answers: string) {
   edited = true
 }
 
+/** The answers of the form that is open. The kind says which one: they are not for another. */
+const written = () => ({
+  kind: [demo, alone, many].join(), filled, stage, reached, me: chosen('me').checked, name: name.value, currency: currency.value,
+  receiver: receiver.input.value, approver: approver.input.value, people: people.input.value, milestones: writtenMilestones(),
+})
+type Draft = ReturnType<typeof written>
+/** An email of the approver is not kept, nor what was written after it. While it pays, nothing is. */
+function keep() {
+  if (!sample && !deposit.disabled) keepDraft(written())
+}
+function rewrite(draft: Draft) {
+  keepDraft(draft) // until the payer writes something else
+  chosen(draft.me ? 'me' : 'other').checked = true
+  name.value = draft.name
+  currency.value = draft.currency
+  for (const [field, text] of [[receiver, draft.receiver], [approver, draft.approver], [people, draft.people]] as const) field.input.value = text
+  rewriteMilestones(draft.milestones)
+  edited = true
+}
+/** Opens the question that was open, or the first one whose answer does not work any more. */
+async function goBack({ kind, ...draft }: Draft, lookingUp: Promise<void>[]) {
+  busy(t('Checking…'))
+  await Promise.all(lookingUp)
+  busy()
+  if (kind !== written().kind) return // they already left for another form
+  reached = !payees().found() ? 0 : !approves() ? 1 : draft.reached
+  go(Math.min(draft.stage, reached))
+}
+
 type Form = { demo?: boolean, alone?: boolean, many?: boolean, milestones?: boolean, answers?: string }
 export function openDeposit({ answers, milestones, ...form }: Form) {
   const fresh = answers !== undefined && answers !== filled
+  let draft: Draft | null = null
   if (demo !== !!form.demo || alone !== !!form.alone || many !== !!form.many || fresh) {
     demo = !!form.demo
     alone = !!form.alone
@@ -127,18 +161,22 @@ export function openDeposit({ answers, milestones, ...form }: Form) {
     get('#by-list').hidden = !many
     get('#pay-many').hidden = demo
     get('#milestones').classList.toggle('many', many)
+    draft = readDraft<Draft>()
+    if (draft?.kind !== written().kind || answers !== undefined && answers !== draft.filled) draft = null
     start()
+    if (draft) rewrite(draft)
+    else if (fresh) fillIn(answers)
   }
-  if (fresh) fillIn(answers)
-  filled = answers ?? filled
+  filled = answers ?? draft?.filled ?? filled
   if (!edited && !sample) reset(milestones ? 3 : 1)
   result.hidden = true
   showSigner()
   go(stage)
-  for (const person of [approver, payees()]) { // the notes are in the language of their moment
+  const lookingUp = [approver, payees()].map(person => { // the notes are in the language of their moment
     person.clear()
-    person.lookUp()
-  }
+    return person.lookUp()
+  })
+  if ((draft || stage) && !deposit.disabled) goBack(draft ?? written(), lookingUp) // not while it pays
 }
 
 /** Opens one question. The ones that were answered show their answer. */
@@ -161,6 +199,7 @@ function go(next: number) {
   offerKnown()
   update()
   describeWallet()
+  if (reached) keep()
 }
 for (const [i, step] of stages.entries()) step.querySelector('.then button')?.addEventListener('click', () => {
   go(i)
@@ -281,11 +320,7 @@ function update() {
   // Only a few mail services need more than the address.
   get('#sample-help').hidden = !!sample || !approver.problem() || !/@/.test(approver.input.value)
   showFileHelp(get('#sample-help'), approver.input.value)
-  const vague = all.some(({ subject }) => subject.value && !/\d/.test(subject.value))
-  get('#subject-hint').textContent = [
-    all[0]?.subject.readOnly && t('The first subject has accents or symbols, so the escrow needs exactly that one.'),
-    vague && t('Better with a reference that only this job has, such as an invoice number. Any email from this person with the same subject can release the money.'),
-  ].filter(Boolean).join(' ')
+  get('#subject-hint').textContent = all[0]?.subject.readOnly ? t('The first subject has accents or symbols, so the escrow needs exactly that one.') : ''
   get('#total').textContent = priced(total())
   for (const label of document.querySelectorAll('#milestones .currency')) label.textContent = all.length > 1 ? currency.value : currency.value === 'USDC' ? t('Amount in USDC (dollars)') : t('Amount in {currency}', { currency: currency.value })
   const own = approvesTheirs()
@@ -313,6 +348,7 @@ get('#deposit-form').addEventListener('input', ({ target }) => {
   result.hidden = true
   if (target instanceof HTMLInputElement) unmark(target)
   update()
+  keep()
 })
 
 /** Shows every problem of this question and moves to the first one. */
@@ -456,7 +492,9 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     busy(waiting)
     const transaction = await order.send(wallet, accepted => {
       // Before the money moves: only this browser has the code that the receivers need.
+      // And after a reload nobody finds the form ready to pay again.
       ids = accepted
+      forgetDraft()
       const details = order.packed(ids)
       remember(entry = {
         id: many ? idOf(unpackGroup(details)!) : ids[0], title: order.title, details, receipts: {}, mine: true, demo, self: chosen('me').checked, ...many && { group: true },
@@ -484,4 +522,5 @@ async function pay(connect: () => Promise<Wallet>, waiting: string) {
     }
   }
   busy()
+  if (!result.hidden) keep() // it was not paid
 }

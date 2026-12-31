@@ -66,7 +66,7 @@ export const es = {
   'If {approver} sends “{subject}” by the end of {date}, {amount} go to {receiver}. If not, you can get a refund from {refund}.': 'Si {approver} envía “{subject}” antes de que termine el {date}, {amount} van a {receiver}. Si no, puedes pedir el reembolso desde el {refund}.',
   'Each email from {approver} releases its milestone to {receiver}, {amount} in all. What nobody collects is refunded to you from a week after its date.': 'Cada correo de {approver} libera su hito para {receiver}, {amount} en total. Lo que no se apruebe a tiempo se te reembolsa desde una semana después de su fecha.',
   'The first subject has accents or symbols, so the escrow needs exactly that one.': 'El primer asunto tiene acentos o símbolos, así que hace falta exactamente ese.',
-  'Better with a reference that only this job has, such as an invoice number. Any email from this person with the same subject can release the money.': 'Mejor con una referencia que solo tenga este trabajo, como un número de factura. Cualquier correo de esta persona con el mismo asunto puede liberar el dinero.',
+  'Add a reference that only this job has, such as an invoice number. Without it, another email from the same person could release the money.': 'Añade una referencia que solo tenga este trabajo, como un número de factura. Sin ella, otro correo de la misma persona podría liberar el dinero.',
   'The deposit was not made': 'El depósito no se hizo',
   'Who approves?': '¿Quién aprueba?',
   'Exact subject of the email': 'Asunto exacto del correo',
