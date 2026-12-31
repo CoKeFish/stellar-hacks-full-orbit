@@ -27,14 +27,25 @@ export const formatMoment = (seconds: number | bigint) => new Date(Number(second
 // the current language is accepted.
 const decimalSign = () => locale() === 'es' ? ',' : '.'
 
-/** XLM and its smallest unit, without floating point. Zero if it is not an amount. */
+/**
+ * With three decimals, 1.234 is also how the other half of the world writes a
+ * thousand. These are the two amounts that it could be, without any doubt.
+ */
+export function twoReadings(text: string) {
+  const [, whole, decimals] = text.trim().replace(decimalSign(), '_').match(/^([1-9]\d{0,2})_(\d{3})$/) ?? []
+  return whole ? { big: whole + decimals, small: `${whole}${decimalSign()}${decimals}0` } : undefined
+}
+/** XLM and its smallest unit, without floating point. Zero if it is not an amount, or if it could be two. */
 export function parseAmount(text: string) {
+  if (twoReadings(text)) return 0n
   const match = text.trim().replace(decimalSign(), '_').match(/^(\d{1,12})(?:_(\d{1,7}))?$/)
   return match ? BigInt(match[1]) * 10_000_000n + BigInt((match[2] ?? '').padEnd(7, '0')) : 0n
 }
 /** Why it is not an amount. Empty if it is. */
 export function amountProblem(text: string) {
   if (parseAmount(text)) return ''
+  const readings = twoReadings(text)
+  if (readings) return t('It could be {big} or {small}. Write it in one of those two ways.', readings)
   const [amount, whole = ''] = text.trim().replace(decimalSign(), '_').match(/^(\d+)(?:_\d+)?$/) ?? []
   if (/^-|^[0.,]*$/.test(text.trim())) return t('Write an amount above zero, such as 12.5.')
   if (/^\d{1,3}([.,' ]\d{3})+([.,]\d+)?$/.test(text.trim())) return t('Write the amount without a sign for the thousands, such as 1000 or 12.5.')

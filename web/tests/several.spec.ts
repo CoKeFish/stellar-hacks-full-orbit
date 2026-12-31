@@ -65,6 +65,10 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
   await list.fill('Ana, ana@studio.example, 60,5\nBruno, bruno@studio.example, 45.5')
   await next.click()
   await expect(page.locator('#people-error')).toHaveText('Línea 2: “45.5” no es un monto. Escríbelo como 1250,5, sin otros signos.')
+  // A thousand, as in English, is not one with 234 thousandths.
+  await list.fill('Ana, ana@studio.example, 1,234\nBruno, bruno@studio.example, 0,125')
+  await next.click()
+  await expect(page.locator('#people-error')).toHaveText('Línea 1: “1,234” puede ser 1234 o 1,2340. Escríbelo de una de esas dos formas.')
 })
 
 test('an amount is divided without losing a cent, and the link of a group is whole or nothing', () => {

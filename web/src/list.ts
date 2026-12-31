@@ -1,4 +1,4 @@
-import { parseAmount } from './dom'
+import { parseAmount, twoReadings } from './dom'
 import { domainIn, MAX_PEOPLE } from './group'
 import { t } from './i18n'
 import { keysOf, type Key } from './mail'
@@ -34,10 +34,12 @@ export async function readList(text: string, currency: Currency): Promise<Payee[
     const rest = bare(after)
     const [, digits = '', job] = rest.match(REST[currency]) ?? []
     const amount = parseAmount(digits)
+    const readings = twoReadings(digits)
     const problem = !email ? t('Line {line}: the email address is missing.', { line })
       : !isEmail(email) ? t('Line {line}: “{email}” is not a whole email address.', { line, email })
         : seen.has(email) ? t('Line {line}: {email} is already on line {other}.', { line, email, other: seen.get(email)! })
           : !rest ? t('Line {line}: the amount is missing, after the email address.', { line })
+            : readings ? t('Line {line}: “{amount}” could be {big} or {small}. Write it in one of those two ways.', { line, amount: digits, ...readings })
             : !amount ? t('Line {line}: “{amount}” is not an amount. Write it like 1250.5, without other signs.', { line, amount: digits || rest.slice(0, 40) }) : ''
     if (email) seen.set(email, seen.get(email) ?? line)
     if (problem) problems.push(problem)

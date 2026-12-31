@@ -269,7 +269,7 @@ test('a payer answers one question at a time, and can change any answer', async 
   await expect(amount).toBeFocused()
   await expect(subject).toBeHidden() // the app wrote it
   await expect(next).toHaveText('Deposit')
-  for (const [wrong, reason] of [['0', 'above zero'], ['-5', 'above zero'], ['1,000', 'without a sign for the thousands'], ['12,5', 'only the number'], ['1.12345678', 'seven decimals'], ['1234567890123', 'a smaller amount']]) {
+  for (const [wrong, reason] of [['0', 'above zero'], ['-5', 'above zero'], ['1,000', 'without a sign for the thousands'], ['12,5', 'only the number'], ['1.234', 'It could be 1234 or 1.2340'], ['1.12345678', 'seven decimals'], ['1234567890123', 'a smaller amount']]) {
     await amount.fill(wrong)
     await expect(page.locator('#milestones .error')).toBeEmpty() // it is being corrected
     await expect(amount).toHaveAttribute('aria-invalid', 'false')
@@ -640,6 +640,9 @@ test('the language changes in place and stays', async ({ page }) => {
   await page.locator('[name=amount]').fill('1.000') // a thousand here, one in English
   await page.locator('#deposit').click()
   await expect(page.locator('#milestones .error')).toContainText('sin separar los miles, como 1000 o 12,5')
+  await page.locator('[name=amount]').fill('1,234') // a thousand in English
+  await page.locator('#deposit').click()
+  await expect(page.locator('#milestones .error')).toHaveText('Puede ser 1234 o 1,2340. Escríbelo de una de esas dos formas.')
   await page.locator('[name=amount]').fill('1000,5')
   await expect(page.locator('#summary')).toContainText('1000,5 USDC van a')
   await page.getByRole('button', { name: 'Cambiar quién aprueba' }).click()
