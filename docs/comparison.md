@@ -21,6 +21,10 @@ A proof of a signed email already moved money:
 - **[AGIRAILS](https://www.agirails.io/cases/email-escrow/):** an agent with its own wallet releases an escrow when its owner answers an email. That is a rule of the agent, on top of the contract.
 - **[Email Wallet](https://docs.zk.email/email-wallet/):** a wallet on Ethereum that its owner uses by email.
 
+## Related work
+
+No code was taken from any of these: OpenZeppelin's [registry of email keys](https://github.com/OpenZeppelin/stellar-contracts/tree/main/packages/zk-email), in development, which would let the contract check whose key it is; [Federation](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0002.md) and [Soroban Domains](https://sorobandomains.org).
+
 ## What is new here
 
 An escrow for a job where the email of the approver is what releases the money: no passkey, wallet or account of theirs. The payer names them, so they can be a third person, such as the client of an agency. The receiver also chooses their wallet and hands in the work by email. We did not find another project that does this.

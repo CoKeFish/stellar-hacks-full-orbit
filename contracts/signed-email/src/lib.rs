@@ -41,7 +41,8 @@ pub struct Email {
 pub enum Subject {
     /// Only the fingerprint of the Subject is known.
     Hidden(U256),
-    /// The email shows its Subject, so the contract can read it.
+    /// The email shows its Subject, so the contract can read it. The proof only
+    /// covers the first 124 bytes: refuse a longer one before calling `check`.
     Shown(Bytes),
 }
 
