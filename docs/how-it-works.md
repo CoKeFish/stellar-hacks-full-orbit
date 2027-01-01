@@ -76,7 +76,7 @@ The kit has a public index to find a wallet from another device, but it does not
 
 Whoever opens a wallet with a fingerprint is also signed in: on another device, *Sign in* brings their wallet, their escrows and the people in them. Nobody has to, and whoever only approves never sees it.
 
-There is no password and no user name. While the passkey signs, it also gives a secret that only it can compute ([PRF](https://www.w3.org/TR/webauthn-3/#prf-extension)). The browser derives a key from it, encrypts the list and leaves it in the mailbox, which stores bytes that it cannot read under a name that says nothing. On a device whose passkeys have no PRF, everything stays in that browser and the page says so.
+There is no password and no user name. While the passkey signs, it also gives a secret that only it can compute ([PRF](https://www.w3.org/TR/webauthn-3/#prf-extension)). The browser derives a key from it, encrypts the list and leaves it in the mailbox, which stores bytes that it cannot read under a name that says nothing. It takes 5,000 of them, and 20 new ones a day from the same network. On a device whose passkeys have no PRF, everything stays in that browser and the page says so.
 
 ## USDC and XLM
 
