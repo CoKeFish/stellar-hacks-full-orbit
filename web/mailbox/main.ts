@@ -104,11 +104,13 @@ mail.on('error', reason => console.log(`mail: ${reason.message}`))
 const calls = new Map<string, number>()
 setInterval(() => calls.clear(), 60_000).unref()
 /** The proxy adds the address of the visitor at the end. */
-function tooMany(request: IncomingMessage) {
-  const visitor = String(request.headers['x-forwarded-for'] ?? request.socket.remoteAddress)
+const visitorOf = (request: IncomingMessage) =>
+  String(request.headers['x-forwarded-for'] ?? request.socket.remoteAddress)
     .split(',')
     .pop()!
     .trim()
+function tooMany(request: IncomingMessage) {
+  const visitor = visitorOf(request)
   const count = (calls.get(visitor) ?? 0) + 1
   calls.set(visitor, count)
   return count > 240
@@ -133,7 +135,8 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
     return stored ? [200, stored] : [404, {}]
   }
   if (notebook && request.method === 'POST') {
-    return (await writeNotebook(notebook, JSON.parse((await bodyOf(request)).toString('utf8')))) ? [200, {}] : [409, {}]
+    const written = await writeNotebook(notebook, JSON.parse((await bodyOf(request)).toString('utf8')), visitorOf(request))
+    return written ? [200, {}] : [409, {}]
   }
   // About one payment or a whole list: the body says it as a link does.
   const [, asked] = pathname.match(/^\/groups(|\/links|\/reminders|\/deliveries|\/originals)$/) ?? []

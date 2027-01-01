@@ -83,6 +83,7 @@ const { receive, receiveFor } = await import('../mailbox/desk')
 const { deliveriesOf, originalFor, progressOf, register, remind } = await import('../mailbox/books')
 const { sendLinks, tellNews } = await import('../mailbox/letters')
 const { entries } = await import('../mailbox/store')
+const { readNotebook, writeNotebook } = await import('../mailbox/notebooks')
 const { ADDRESS, TryLater } = await import('../mailbox/emails')
 
 /** The escrows of a small Stellar, and what the mailbox sent there. */
@@ -379,6 +380,22 @@ test('nobody finds out the wallet of a person with a deposit for their address, 
   const [stranger, next] = [await escrow({ to }), await escrow({ to, payer })]
   await expect.poll(() => next.record.wallet).toBe(wallet)
   expect([stranger.record.wallet, stateOf(stranger.id)]).toEqual([undefined, {}])
+})
+
+test('only who started a notebook writes in it, and one visitor cannot take the room of everyone', async () => {
+  const [name, hex] = [randomBytes(32).toString('hex'), () => randomBytes(32).toString('hex')]
+  const pass = hex()
+  const write = (name: string, version: number, pass: string, from: string) =>
+    writeNotebook(name, { version, data: 'bm9pc2U=', pass }, from)
+  expect(await write(name, 1, pass, '203.0.113.7')).toBe(true)
+  await expect(write(name, 2, hex(), '203.0.113.7')).rejects.toThrow('Another key')
+  expect(await write(name, 1, pass, '203.0.113.7')).toBe(false) // another browser wrote it before
+  // Every address of the same home network counts as one.
+  for (let count = 0; count < 20; count++) expect(await write(hex(), 1, pass, `2001:db8:1:2::${count}`)).toBe(true)
+  await expect(write(hex(), 1, pass, '2001:db8:1:2::ffff')).rejects.toThrow('Too many new notebooks')
+  expect(await write(hex(), 1, pass, '203.0.113.7')).toBe(true)
+  expect(await write(name, 2, pass, '2001:db8:1:2::ffff')).toBe(true) // and nobody loses theirs
+  expect(await readNotebook(name)).toEqual({ version: 2, data: 'bm9pc2U=' })
 })
 
 test('one email chooses the wallet of all the escrows of a person, also when strangers name them in theirs', async () => {
