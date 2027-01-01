@@ -2,7 +2,7 @@ import { poseidon1 } from 'poseidon-lite/poseidon1'
 import { poseidon9 } from 'poseidon-lite/poseidon9'
 import exampleRecords from '../../circuits/fixtures/dns.json' with { type: 'json' }
 import { domainOf, hashInput, publishedModuli, readEmail as read, signEmail, type Lookup } from '../../circuits/lib/email.ts'
-import { NoAnswer } from './words'
+import { NoAnswer } from './words.ts'
 
 export {
   bodyStart,

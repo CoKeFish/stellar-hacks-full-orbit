@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { AxeBuilder } from '@axe-core/playwright'
 import { Keypair, xdr } from '@stellar/stellar-sdk/base'
+import { execFileSync } from 'node:child_process'
 import { createSign, generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { wholePage } from '../pages'
@@ -739,6 +740,13 @@ test('a link carries its private details whole or not at all', () => {
   expect(subjectHash(subject, BigInt(code)).toString()).toBe(proved)
 })
 
+test('Node can load the code that reads the keys, as the script that checks the companies does', () => {
+  test.skip(!process.features.typescript, 'This version of Node does not read TypeScript')
+  const load = "const { keysOf } = await import('./src/mail.ts'); console.log(typeof keysOf)"
+  const answer = execFileSync(process.execPath, ['--input-type=module', '-e', load], { cwd: new URL('..', import.meta.url) })
+  expect(answer.toString().trim()).toBe('function')
+})
+
 test('the home says if the email of someone is enough to approve, and if not why', async ({ page }) => {
   const [good, short] = [2048, 1024].map(modulusLength =>
     generateKeyPairSync('rsa', { modulusLength }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
@@ -766,7 +774,7 @@ test('the home says if the email of someone is enough to approve, and if not why
   const [field, note] = [page.getByLabel('Does the email of your approver work?'), page.locator('#check-note')]
   for (const [email, answer] of [
     ['dana', 'Write an email address.'],
-    ['Dana@agency.com', 'It works: agency.com signs its emails with a key that Postpaid can check.'],
+    ['Dana@agency.com', 'This address is enough: agency.com publishes a key that Postpaid can check.'],
     ['dana@old-company.com', 'old-company.com has an old key of 1024 bits, which does not work. Use another address of this person.'],
     ['dana@nobody-there.com', 'nobody-there.com does not publish any mail server. Check how it is written.'],
     ['dana@no-email.com', 'no-email.com does not publish any mail server. Check how it is written.'],

@@ -28,7 +28,7 @@ async function check(email: string): Promise<Answer> {
     ]
   return isSimulated(key.name)
     ? ['', t('Simulated sender')]
-    : ['success', t('It works: {domain} signs its emails with a key that Postpaid can check.', { domain })]
+    : ['success', t('This address is enough: {domain} publishes a key that Postpaid can check.', { domain })]
 }
 
 let asked = 0

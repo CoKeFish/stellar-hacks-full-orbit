@@ -197,6 +197,18 @@ test('the bar of the demo says that it is writing the email of someone', async (
   answer()
   await expect(button).toHaveText('Stellar Testnet did not answer. Try again.')
   await expect(button).toBeEnabled()
+
+  // The approver has nobody to simulate, and the email that was being written does not bring the button back.
+  await button.click()
+  await expect(button).toHaveText('Writing the email…')
+  await page.goto(`/#/approvals/${idOf(all)}/${packGroup(all)}`)
+  await expect(page.locator('#intro')).toContainText('You approve these payments')
+  await expect(button).toBeHidden()
+  const ended = page.waitForEvent('requestfailed')
+  answer()
+  await ended
+  await page.waitForTimeout(500)
+  await expect(button).toBeHidden()
 })
 
 test('the payer follows everyone in one page, and what needs attention comes first', async ({ page }) => {

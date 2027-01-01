@@ -1,5 +1,6 @@
 import './check'
 import { contract, explorer, samples } from './claims'
+import { offer } from './demo'
 import { approvalLink, approvalsLink, depositLink, escrowLink, followUpLink, get, remembered, showWalletLink, workLink } from './dom'
 import { openExample, showSubject } from './example'
 import { locale, localize, switchLanguage, t } from './i18n'
@@ -49,7 +50,8 @@ async function showRoles(view: string, id = '') {
       : {}
   const role = { 'follow-up': 'deposit', 'approvals': 'approve' }[view] ?? view
   get('#roles').hidden = !(role in links)
-  if (!['escrow', 'follow-up'].includes(view)) get('#simulate').hidden = get('#simulated-download').hidden = true
+  // The other pages have no email to simulate, not even one that was still being written.
+  if (!['escrow', 'follow-up'].includes(view)) offer()
   if (entry)
     for (const [name, link] of Object.entries(links)) {
       const tab = get<HTMLAnchorElement>(`#roles [data-role=${name}]`)

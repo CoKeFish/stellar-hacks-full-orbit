@@ -377,8 +377,8 @@ export const es = {
     '{domain} tiene una llave antigua de 1024 bits, que no sirve. Usa otra dirección de esa persona.',
   'Postpaid does not answer now. The emails that you already sent are not lost: mail services try again on their own.':
     'Postpaid no responde en este momento. Los correos que ya enviaste no se pierden: los servicios de correo lo vuelven a intentar solos.',
-  'It works: {domain} signs its emails with a key that Postpaid can check.':
-    'Sirve: {domain} firma sus correos con una llave que Postpaid puede comprobar.',
+  'This address is enough: {domain} publishes a key that Postpaid can check.':
+    'Esta dirección basta: {domain} publica una llave que Postpaid puede comprobar.',
   'These are examples. The payer chooses who and what.': 'Son ejemplos. Quien paga elige quién y qué.',
   'By milestones': 'Por hitos',
   'One deposit. Each part is released with its own email.': 'Un solo depósito. Cada parte se libera con su propio correo.',
