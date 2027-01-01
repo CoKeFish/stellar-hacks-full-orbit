@@ -65,7 +65,20 @@ docker compose run --rm tools node circuits/scripts/test-real-emails.mjs        
 (cd web && npm run prover && LIVE_TESTNET=1 npm test)                                # several people and devices, real proofs, testnet
 ```
 
-GitHub runs the first, the second, the fourth and the fifth on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml). The fourth also runs the mailbox, with signed emails and a mail server, and only simulates Stellar, the DNS and the proofs (`web/tests/desk.spec.ts`). In your computer, the circuit tests need `setup.sh`; GitHub only compiles the circuit, because they do not use the key. In the live ones, the test that does without the mailbox needs the prover files, and five need a mailbox of your own: `MAILBOX_SMTP=host:port` is its mail server, `MAILBOX_RELAY=port` receives in your computer what it sends to people, and `MAILBOX_KEEPS=1` says that it runs with `KEEP_SIMULATED=1`. The web app is a static site: `npm run build` writes it to `web/dist/`.
+GitHub runs the first, the second, the fourth and the fifth on [every change](https://github.com/CoKeFish/stellar-hacks-full-orbit/actions/workflows/tests.yml). The fourth also runs the mailbox, with signed emails and a mail server, and only simulates Stellar, the DNS and the proofs (`web/tests/desk.spec.ts`). In your computer, the circuit tests need `setup.sh`; GitHub only compiles the circuit, because they do not use the key. In the live ones, the test that does without the mailbox needs the prover files. The web app is a static site: `npm run build` writes it to `web/dist/`.
+
+Five live tests, such as the deliveries and the reminders, need a mailbox of your own. This starts one in your computer and runs everything, in about 15 minutes:
+
+```sh
+docker build -f web/mailbox/Dockerfile -t postpaid-mailbox .
+docker run -d --rm --name postpaid-mailbox-test -p 127.0.0.1:4225:2525 -p 127.0.0.1:4280:8025 --tmpfs /tmp \
+  -e KEEP_SIMULATED=1 -e MAIL_RELAY=smtp://host.docker.internal:4226 -e 'MAIL_FROM=Postpaid <postpaid@localhost>' -e APP_URL=http://localhost:4273 \
+  --add-host host.docker.internal:host-gateway -v "$PWD/web/public/prover:/prover:ro" -v /data postpaid-mailbox
+(cd web && LIVE_TESTNET=1 VITE_MAILBOX_URL=http://localhost:4280 MAILBOX_SMTP=localhost:4225 MAILBOX_RELAY=4226 MAILBOX_KEEPS=1 npm test)
+docker stop postpaid-mailbox-test
+```
+
+`MAILBOX_SMTP` is its mail server, `MAILBOX_RELAY` is the port that receives in your computer what it sends to people, and `MAILBOX_KEEPS` says that it runs with `KEEP_SIMULATED=1`.
 
 ## Where to start reading
 
@@ -73,13 +86,13 @@ Most files say at the top what they are for. These are the ones that matter most
 
 | To change | Read |
 |---|---|
-| When the money moves | `contracts/postpaid/src/lib.rs`, and `contracts/signed-email` for the check of the email |
+| When the money moves | `contracts/postpaid/src/lib.rs`, and `contracts/signed-email` for the check of the email. `contracts/signed-email/tests/agreement.rs` is the smallest contract that uses it |
 | What an email proves | `circuits/src/subject_proof.circom`, and `circuits/lib/email.ts`, which reads the email for the app, the mailbox and the tests |
 | What the mailbox does with an email | `web/mailbox/desk.ts` receives it, `proofs.ts` proves it and pays, `letters.ts` writes to people, `outside.ts` has what it asks of Stellar |
 | The form of the payer | `web/src/deposit.ts` goes step by step and `form.ts` has the answers. `summary.ts` puts them in words, `milestones.ts` has the amounts and the subjects, `funds.ts` finds the money, `order.ts` makes what they sign and `pay.ts` deposits it |
 | The page of an escrow | `web/src/escrow.ts` opens and shows it, `current.ts` has what happens to it, `payer.ts` and `collect.ts` have the steps of each person and `take.ts` the email that someone brings |
 | What an email means for an escrow | `web/src/match.ts`, which the web and the mailbox share |
-| The page of several payments | `web/src/follow-up.ts` |
+| The page of several payments | `web/src/follow-up.ts`, with whose turn it is in `turns.ts` and one person of the list in `row.ts` |
 
 ## Testnet examples
 

@@ -34,7 +34,7 @@ Postpaid is an escrow on Stellar for work that people already agree on by email.
 | [SwiftEx recovery](https://dev.to/swiftex/how-we-built-zk-email-wallet-recovery-on-stellar-soroban-groth16-dkim-2558) | An email from the owner of a wallet who lost its key, after a wait. It is the closest one: also DKIM and Groth16 | Nobody: each owner gets back their own money |
 | [Sorostamp](https://github.com/ffarinas/sorostamp), [Solvent](https://github.com/karagozemin/Solvent) | Nothing: they prove what an email says | Does not apply |
 
-Outside Stellar, [ZKP2P](https://github.com/zkp2p/zk-p2p-v1) already released an escrow with a proof of a signed email: the receipt that a payment app sends. What is new here is who writes it: a person that the payer chooses, to say that the work is done.
+Outside Stellar, a proof of a signed email already moved money. With [zkEmail Safe](https://ethglobal.com/showcase/zkemail-safe-z8dps) (2023) and [SAMM](https://www.openzeppelin.com/news/oxorio-samm-module-audit-1), the signers of a shared wallet approve its transactions by email. [ZKP2P](https://devfolio.co/projects/zkpp-23ef) releases money with the receipt that a payment app sends. What we found nowhere is the whole job by email: an escrow for each person, with a date and a refund, where the payer names an approver only by their address, and the receiver chooses their wallet and hands in the work by email too.
 
 > **Testnet only.** Not audited and not for real funds. See [What is not done](#what-is-not-done).
 
@@ -84,6 +84,8 @@ docker compose run --rm tools bash -c 'cd contracts && cargo test'    # the cont
 (cd web && npm run prover && LIVE_TESTNET=1 npm test)                 # whole payments on testnet; downloads 244 MB once
 ```
 
+The last one skips the deliveries, the reminders and the other tests that need [a mailbox of your own](docs/development.md#tests).
+
 To run your own mailbox, create your own proving key or deploy the contracts, see [Development](docs/development.md).
 
 ## Check it on testnet
@@ -130,7 +132,7 @@ The rest, with the details, is in [What is not done](docs/limits.md).
 
 | Folder | What it has |
 |---|---|
-| [`contracts/`](contracts/) | `postpaid`, `together` (many escrows with one signature), `approver` (for Trustless Work) and `signed-email`, the check that `postpaid` and `approver` share. Any other Soroban contract can use it, under the license of this repository (GPL-3.0) |
+| [`contracts/`](contracts/) | `postpaid`, `together` (many escrows with one signature), `approver` (for Trustless Work) and `signed-email`, the check that `postpaid` and `approver` share. Any other Soroban contract can use it, under the license of this repository (GPL-3.0). Here is [the smallest one](contracts/signed-email/tests/agreement.rs) |
 | [`circuits/`](circuits/) | The circuit, and the scripts that create the key and test it |
 | [`web/`](web/) | The app, in English and Spanish, and the mailbox in `web/mailbox` |
 | [`gmail/`](gmail/) | The panel for Gmail |
