@@ -9,6 +9,9 @@ export function get<T extends HTMLElement = HTMLElement>(selector: string) {
   return element
 }
 
+/** Whether the page that someone looks at is one of these. What arrives late for another one must not write on it. */
+export const isOpen = (...views: string[]) => views.includes(location.hash.split('/')[1])
+
 /** Lets a long email address break after the @ instead of anywhere. */
 export function showAddress(target: HTMLElement, address: string) {
   const host = address.lastIndexOf('@') + 1

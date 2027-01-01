@@ -1,6 +1,6 @@
 import { contract, explorer } from './claims'
 import { pack } from './details'
-import { get, message, remember, remembered, shortKey } from './dom'
+import { get, isOpen, message, remember, remembered, shortKey } from './dom'
 import { t, translate } from './i18n'
 import { bookOf, progressOfBook, whenPaid, type BookProgress, type Progress } from './mailbox'
 import { receiptsOf, type Page } from './page'
@@ -88,7 +88,7 @@ export function showReceipt(transaction?: string) {
 
 /** Shows the escrow again if the person is still on its page. */
 export function refresh(id: string) {
-  if (current?.id !== id) return false
+  if (current?.id !== id || !isOpen('escrow', 'deposit')) return false
   get('#intro').textContent = draw(current)
   return true
 }

@@ -2,7 +2,7 @@ import { explorer } from './claims'
 import { showCompose } from './compose'
 import type { Handed } from './delivery'
 import { pack } from './details'
-import { escrowLink, formatDate, formatPercent, get, shortKey, showAddress } from './dom'
+import { escrowLink, formatDate, formatPercent, get, isOpen, shortKey, showAddress } from './dom'
 import { showSubject } from './example'
 import { localize, t, translate } from './i18n'
 import { canSimulate, isSimulated, simulateEmail } from './mail'
@@ -175,7 +175,7 @@ function show(page: Page): [title: string, intro: string] {
 /** Changes something in the page, if it is still open. */
 function update(page: Page, changes: Partial<Page>) {
   Object.assign(page, changes)
-  if (current !== page) return
+  if (current !== page || !isOpen('approve')) return
   const [title, intro] = show(page)
   get('#title').textContent = title
   get('#intro').textContent = intro

@@ -1010,6 +1010,36 @@ test('someone who comes back after both emails reads about the payment last', as
   await expect(page.locator('#escrow-result')).toContainText('9 USDC sent', { timeout: 20_000 })
 })
 
+test('news about the page that someone left does not write on the next one', async ({ page }) => {
+  await deposit(page, 'Approved: BK7731-1', ['9'])
+  await as(page, 'The receiver')
+  // The mailbox answers the email of Ana when the page of the approver is already open.
+  let late: (() => void) | undefined
+  await page.route(/\/emails$/, async route => {
+    await new Promise<void>(resolve => {
+      late = resolve
+    })
+    await route.fulfill({ status: 202, headers: { 'access-control-allow-origin': '*' }, json: { wallet: { state: 'queued' } } })
+  })
+  await page.getByRole('button', { name: 'Simulate the email of Ana' }).click()
+  await expect.poll(() => late, { timeout: 60_000 }).toBeDefined()
+  await as(page, 'The approver')
+  const intro = page.locator('#intro')
+  await expect(intro).toHaveText(/^You approve .* One email of yours releases the money\.$/)
+  const said = await intro.evaluateHandle(intro => {
+    const said: string[] = []
+    new MutationObserver(() => said.push(intro.textContent!)).observe(intro, { childList: true })
+    return said
+  })
+  const answered = page.waitForResponse(/\/emails$/)
+  late!()
+  await answered
+  // Time for the contract to answer too.
+  for (let count = 0; count < 3; count++) await page.waitForResponse(/\/groups$/)
+  expect((await said.jsonValue()).filter(text => !text.startsWith('You approve'))).toEqual([])
+  await expect(page.locator('#simulate')).toBeHidden()
+})
+
 test('finished escrows show how they ended', async ({ page }) => {
   const { id, release, refund } = deployment.escrows.concert
   await page.goto(`/#/escrow/${id}`)
