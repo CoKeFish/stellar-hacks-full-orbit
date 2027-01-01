@@ -64,6 +64,9 @@ export const MOVING = ['queued', 'proving', 'done']
 export const jobOf = ({ progress }: Row, about: string | number) => progress[about]?.state ?? 'failed'
 
 export const isHeld = ({ progress }: Row) => Object.values(progress).some(({ state }) => state === 'held')
+/** An approval arrived, and its money is still in escrow. */
+export const isArriving = (row: Row) =>
+  milestonesOf(row).some(({ state, index }) => state !== 'paid' && state !== 'refunded' && ['held', ...MOVING].includes(jobOf(row, index)))
 
 export function nextOf(page: Page, row: Row): Next {
   const milestones = milestonesOf(row)

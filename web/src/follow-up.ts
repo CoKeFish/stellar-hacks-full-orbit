@@ -13,7 +13,20 @@ import { milestonesOf, type State } from './record'
 import { priced, showRow, urlOf, type Doing } from './row'
 import { failureOf, feeAccount, getEscrows, refundMilestone } from './stellar'
 import { newsBox, readDeliveries } from './story'
-import { entryOf, FILTERS, isSoon, nextOf, note, passes, placeOf, type Filter, type Milestone, type Page, type Row } from './turns'
+import {
+  entryOf,
+  FILTERS,
+  isArriving,
+  isSoon,
+  nextOf,
+  note,
+  passes,
+  placeOf,
+  type Filter,
+  type Milestone,
+  type Page,
+  type Row,
+} from './turns'
 
 // Several payments in one page: what was agreed with each person, what comes
 // next, who has to do it and what already happened. Whoever pays follows them
@@ -128,7 +141,9 @@ function show(page: Page): string {
     : approving && !paying
       ? toApprove
         ? t('You approve these payments. Each one needs an email of yours.')
-        : t('There is nothing left to approve.')
+        : rows.some(isArriving)
+          ? t('Your approvals arrived. Each payment leaves when its turn comes and the receiver has a wallet.')
+          : t('There is nothing left to approve.')
       : approving
         ? t('You pay and approve. What needs attention comes first.')
         : t('You pay. What needs attention comes first.')

@@ -94,6 +94,10 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
   await list.fill('Ana, ana@studio.example, 1,234\nBruno, bruno@studio.example, 0,125')
   await next.click()
   await expect(page.locator('#people-error')).toHaveText('Línea 1: “1,234” puede ser 1234 o 1,2340. Escríbelo de una de esas dos formas.')
+  // As a spreadsheet copies it, and as someone separates it with commas.
+  await list.fill('Ana\tana@studio.example\t1.234,50\tLogo\nBruno, bruno@studio.example, 1,000.25, Menú')
+  await next.click()
+  await expect(page.locator('#stages')).toContainText('Personas: 2. En total: 2234,75 USDC.')
 })
 
 test('an amount is divided without losing a cent, and the link of a group is whole or nothing', () => {
@@ -149,6 +153,21 @@ test('an approval that waited for the wallet is being paid, and nobody reads tha
     await expect(statusOf(ready)).toHaveText('Paying now. It usually takes less than a minute.')
   for (const waiting of ['Carla Mena', 'Diego Paz'])
     await expect(statusOf(waiting)).toHaveText(`Already approved. ${waiting} has to choose a wallet.`)
+})
+
+test('whoever approved everyone reads that it arrived, also before the wallets are ready', async ({ page }) => {
+  const all = group()
+  const heard = written()
+  for (const person of heard.people) person.progress = { wallet: { state: 'queued' }, 0: { state: 'held' } }
+  await world(page, all, { heard, lives: PEOPLE.map(() => ({})) })
+  await page.goto(`/#/approvals/${idOf(all)}/${packGroup(all)}`)
+  await expect(page.locator('#intro')).toHaveText(
+    'Your approvals arrived. Each payment leaves when its turn comes and the receiver has a wallet.',
+  )
+  await expect(rows(page).locator('.status')).toHaveText(
+    PEOPLE.map(() => 'Already approved. Postpaid is saving their wallet, and then it pays.'),
+  )
+  await accessible(page)
 })
 
 test('the page says when the mailbox does not answer, until it is back', async ({ page }) => {

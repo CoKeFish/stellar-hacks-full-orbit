@@ -282,6 +282,8 @@ export const es = {
   'Approve': 'Aprobar',
   'I approve “{name}”.': 'Apruebo “{name}”.',
   'There is nothing left to approve.': 'No queda nada por aprobar.',
+  'Your approvals arrived. Each payment leaves when its turn comes and the receiver has a wallet.':
+    'Tus aprobaciones llegaron. Cada pago sale cuando le llega su turno y quien recibe tiene billetera.',
   'The day to approve it has passed': 'Ya pasó el día para aprobarlo',
   'Approved: {reference}': 'Aprobado: {reference}',
 
@@ -542,6 +544,8 @@ export const es = {
   '{person} has to choose a wallet.': '{person} tiene que elegir su billetera.',
   'Already approved. {person} has to choose a wallet.': 'Ya está aprobado. {person} tiene que elegir su billetera.',
   'Postpaid is saving their wallet.': 'Postpaid está guardando su billetera.',
+  'Already approved. Postpaid is saving their wallet, and then it pays.':
+    'Ya está aprobado. Postpaid está guardando su billetera y después paga.',
   '{person} has to approve it.': '{person} tiene que aprobarlo.',
   'You approve it when the job is done.': 'Lo apruebas tú, cuando el trabajo esté hecho.',
   'Nobody approved it in time. The money can go back to the payer.': 'Nadie lo aprobó a tiempo. El dinero puede volver a quien paga.',

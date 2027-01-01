@@ -294,6 +294,8 @@ test('a payer answers one question at a time, and can change any answer', async 
     ['1,000', 'without a sign for the thousands'],
     ['12,5', 'only the number'],
     ['1.234', 'It could be 1234 or 1.2340'],
+    ['1,23,456.5', 'only the number'],
+    ['1,234.123456789', 'seven decimals'],
     ['1.12345678', 'seven decimals'],
     ['1234567890123', 'a smaller amount'],
   ]) {
@@ -314,6 +316,16 @@ test('a payer answers one question at a time, and can change any answer', async 
     await expect(page.locator('#milestones .error')).toContainText('Add a reference that only this job has')
   }
   await subject.fill('Approved: invoice 1042')
+  // A spreadsheet writes the thousands, and with both signs there is no doubt.
+  for (const [copied, pays] of [
+    ['1,234.50', '1,234.5'],
+    ['1.234,50', '1,234.5'],
+    ['1,234,567', '1,234,567'],
+    ['1.234.567,125', '1,234,567.125'],
+  ]) {
+    await amount.fill(copied)
+    await expect(next).toHaveText(`Deposit ${pays} USDC`)
+  }
   await amount.fill('12.5')
   const year = nextJanuary()
   await due.fill(`${year}-01-31`)

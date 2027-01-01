@@ -50,11 +50,22 @@ export function twoReadings(text: string) {
       .match(/^([1-9]\d{0,2})_(\d{3})$/) ?? []
   return whole ? { big: whole + decimals, small: `${whole}${decimalSign()}${decimals}0` } : undefined
 }
+/**
+ * As spreadsheets show them: 1,234.50 and 1.234,50 are the same amount in any
+ * language, because each sign only makes sense in one place. So is 1.234.567.
+ */
+function withoutThousands(text: string) {
+  const [, whole, , decimals] =
+    text.trim().match(/^([1-9]\d{0,2}(?:,\d{3})+)(\.(\d+))$/) ??
+    text.trim().match(/^([1-9]\d{0,2}(?:\.\d{3})+)(,(\d+))$/) ??
+    text.trim().match(/^([1-9]\d{0,2}(?:(?:,\d{3}){2,}|(?:\.\d{3}){2,}))$/) ??
+    []
+  return whole ? whole.replace(/[.,]/g, '') + (decimals ? decimalSign() + decimals : '') : text.trim()
+}
 /** XLM and its smallest unit, without floating point. Zero if it is not an amount, or if it could be two. */
 export function parseAmount(text: string) {
   if (twoReadings(text)) return 0n
-  const match = text
-    .trim()
+  const match = withoutThousands(text)
     .replace(decimalSign(), '_')
     .match(/^(\d{1,12})(?:_(\d{1,7}))?$/)
   return match ? BigInt(match[1]) * 10_000_000n + BigInt((match[2] ?? '').padEnd(7, '0')) : 0n
@@ -65,12 +76,11 @@ export function amountProblem(text: string) {
   const readings = twoReadings(text)
   if (readings) return t('It could be {big} or {small}. Write it in one of those two ways.', readings)
   const [amount, whole = ''] =
-    text
-      .trim()
+    withoutThousands(text)
       .replace(decimalSign(), '_')
       .match(/^(\d+)(?:_\d+)?$/) ?? []
   if (/^-|^[0.,]*$/.test(text.trim())) return t('Write an amount above zero, such as 12.5.')
-  if (/^\d{1,3}([.,' ]\d{3})+([.,]\d+)?$/.test(text.trim()))
+  if (/^\d{1,3}([.,' ]\d{3})+([.,]\d+)?$/.test(withoutThousands(text)))
     return t('Write the amount without a sign for the thousands, such as 1000 or 12.5.')
   if (!amount) return t('Write only the number, such as 1000 or 12.5.')
   return whole.length > 12 ? t('Write a smaller amount.') : t('Write seven decimals or fewer.')

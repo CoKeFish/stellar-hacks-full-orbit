@@ -23,7 +23,9 @@ function wordsFor(page: Page, row: Row, { turn, about }: Next): string {
     link: () => t('Send {person} their link.', { person }),
     wallet: () =>
       MOVING.includes(jobOf(row, 'wallet'))
-        ? t('Postpaid is saving their wallet.')
+        ? isHeld(row)
+          ? t('Already approved. Postpaid is saving their wallet, and then it pays.')
+          : t('Postpaid is saving their wallet.')
         : isHeld(row)
           ? t('Already approved. {person} has to choose a wallet.', { person })
           : t('{person} has to choose a wallet.', { person }),
