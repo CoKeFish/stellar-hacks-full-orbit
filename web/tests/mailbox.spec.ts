@@ -93,3 +93,24 @@ test('emails wait in line, and each one knows how many go first', async () => {
   await Promise.all([slow, last])
   expect(order).toEqual([1, 2])
 })
+
+test('the emails of the demo let the real ones go first', async () => {
+  const done: string[] = []
+  const open: (() => void)[] = []
+  const proofs = queue<string>(
+    async name => {
+      await new Promise<void>(resolve => open.push(resolve))
+      done.push(name)
+    },
+    name => name.startsWith('demo'),
+  )
+  for (const name of ['demo 1', 'demo 2', 'demo 3', 'real 1', 'real 2']) proofs.add(name)
+  // The one that already started goes on.
+  expect(['real 1', 'real 2', 'demo 2', 'demo 3'].map(name => proofs.ahead(other => other === name))).toEqual([1, 2, 3, 4])
+  expect(['real 3', 'demo 4'].map(proofs.before)).toEqual([3, 5])
+  for (let count = 1; count <= 5; count++) {
+    await expect.poll(() => open.length).toBe(count)
+    open.at(-1)!()
+  }
+  await expect.poll(() => done).toEqual(['demo 1', 'real 1', 'real 2', 'demo 2', 'demo 3'])
+})

@@ -10,8 +10,11 @@ export function line() {
   }
 }
 
-/** One at a time too, but nobody waits for the result: they can ask how many go first. */
-export function queue<Job>(work: (job: Job) => Promise<unknown>) {
+/**
+ * One at a time too, but nobody waits for the result: they can ask how many go first.
+ * @param last the jobs that let all the others go before them
+ */
+export function queue<Job>(work: (job: Job) => Promise<unknown>, last: (job: Job) => boolean = () => false) {
   const waiting: Job[] = []
   let busy = false
   async function go() {
@@ -24,7 +27,8 @@ export function queue<Job>(work: (job: Job) => Promise<unknown>) {
   }
   return {
     add(job: Job) {
-      waiting.push(job)
+      const place = last(job) ? -1 : waiting.findIndex(last)
+      waiting.splice(place < 0 ? waiting.length : place, 0, job)
       void go()
     },
     /** How many go before this one. Undefined if it does not wait. */
@@ -33,5 +37,7 @@ export function queue<Job>(work: (job: Job) => Promise<unknown>) {
       return place < 0 ? undefined : place + Number(busy)
     },
     count: () => waiting.length + Number(busy),
+    /** How many would go before this one if it came now. */
+    before: (job: Job) => (last(job) ? waiting : waiting.filter(other => !last(other))).length + Number(busy),
   }
 }

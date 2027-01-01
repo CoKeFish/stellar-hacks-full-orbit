@@ -212,6 +212,38 @@ test('an approval waits for the wallet of the receiver, and then pays once', asy
   expect(actionsOf(id)).toHaveLength(2)
 })
 
+test('an approval does not wait for a wallet that arrived at the same time', async () => {
+  const {
+    id,
+    approver,
+    receiver,
+    subjects: [subject],
+  } = await escrow()
+  const [approval, choice] = [
+    await mail({ from: approver, subject }),
+    await mail({ from: receiver, subject: WALLET_SUBJECT + newWallet() }),
+  ]
+  // Stellar answers about the approval as it was before the wallet, and late.
+  const { checkEmail } = outside
+  let answer!: () => void
+  const late = new Promise<void>(resolve => {
+    answer = resolve
+  })
+  outside.checkEmail = async (id, action, ...rest) => {
+    if (!('milestone' in action)) return checkEmail(id, action, ...rest)
+    outside.checkEmail = checkEmail
+    await late
+    throw new Error(`Error(Contract, #${Failure.NoWallet})`)
+  }
+  const received = receive(approval)
+  await expect.poll(() => outside.checkEmail === checkEmail).toBe(true)
+  await receive(choice)
+  await expect.poll(() => stateOf(id)).toEqual({ wallet: 'done' })
+  answer()
+  await received
+  await expect.poll(() => stateOf(id)).toEqual({ 0: 'done', wallet: 'done' })
+})
+
 test('each email approves only its milestone, and only if its person signed it', async () => {
   const { id, approver, subjects, record } = await escrow({ milestones: 2, wallet: newWallet() })
   const [first, second] = subjects

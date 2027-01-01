@@ -1,7 +1,7 @@
 import flight from '../../circuits/fixtures/flight.claim.json' with { type: 'json' }
 import { encodeProof } from '../../circuits/lib/proof.ts'
 import { unpack } from '../src/details'
-import { circuitInput, nullifierOf, type SignedEmail } from '../src/mail'
+import { circuitInput, isSimulated, nullifierOf, type SignedEmail } from '../src/mail'
 import { aboutOf, purposeOf, reasonOf } from '../src/match'
 import { claimantSignal, Failure, failureOf, Status, type EncodedProof } from '../src/stellar'
 import { isWork } from '../src/trustless'
@@ -29,7 +29,8 @@ const MAX_WAITING = 50
 export async function accept(entry: Entry, email: SignedEmail, raw: Uint8Array) {
   const { about, claimant } = await check(entry, email)
   if (!take(entry, about, raw)) return
-  if (claimant) enqueue(entry, about)
+  // The wallet may have arrived while the contract answered.
+  if (claimant || entry.progress.wallet?.state === 'done') enqueue(entry, about)
   else hold(entry, about)
 }
 /** Goes in line without asking the contract first: it is asked when its turn comes. */
@@ -41,7 +42,8 @@ export function follow(entry: Entry, email: SignedEmail, raw: Uint8Array) {
 function take(entry: Entry, about: string, raw: Uint8Array) {
   const now = entry.progress[about]?.state
   if (now === 'queued' || now === 'proving') return false
-  if (proofs.count() > MAX_WAITING) throw new TryLater(say('Too many emails are waiting. Try again in a few minutes.'))
+  if (proofs.before({ entry, about, attempt: 1 }) > MAX_WAITING)
+    throw new TryLater(say('Too many emails are waiting. Try again in a few minutes.'))
   entry.emails[about] = signedHeaders(raw)
   return true
 }
@@ -90,9 +92,11 @@ async function check(entry: Entry, email: SignedEmail) {
   }
 }
 
-// One proof at a time: each one takes a gigabyte of memory for some seconds.
 type Work = { entry: Entry; about: string; attempt: number }
-export const proofs = queue<Work>(finish)
+/** Nobody real waits for the people of the demo. */
+const isDemo = ({ entry: { packed } }: Work) => !!packed && unpack(packed)!.approver.keys.some(isSimulated)
+// One proof at a time: each one takes a gigabyte of memory for some seconds.
+export const proofs = queue<Work>(finish, isDemo)
 export function enqueue(entry: Entry, about: string, attempt = 1) {
   entry.progress[about] = { state: 'queued' }
   save(entry)
