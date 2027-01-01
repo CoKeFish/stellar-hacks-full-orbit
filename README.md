@@ -2,7 +2,7 @@
 
 *An email releases the money. Whoever approves needs no wallet, no account and no app.*
 
-**[Try the demo](https://postpaid-stellar.vercel.app)** · **[Watch the video (2:31)](https://youtu.be/nX46cp5quPI)** · [DoraHacks](https://dorahacks.io/build/57607)
+**[Try the demo](https://postpaid-stellar.vercel.app)** · **[Watch the video (2:21)](https://youtu.be/nX46cp5quPI)** · [DoraHacks](https://dorahacks.io/build/57607)
 
 Postpaid is an escrow on Stellar for work that people already agree on by email. Take an agency that pays its freelancers when the client says yes. With Postpaid, the client says it in an email that opens already written, and that email moves the money.
 
