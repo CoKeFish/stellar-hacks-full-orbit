@@ -24,6 +24,7 @@
         "argsIgnorePattern": "^_"
       }
     ],
+    "import/no-unassigned-import": "off",
     "promise/always-return": "off",
     "promise/no-callback-in-promise": "off",
     "unicorn/consistent-function-scoping": "off",

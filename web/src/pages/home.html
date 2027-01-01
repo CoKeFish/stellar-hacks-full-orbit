@@ -126,8 +126,14 @@
   </section>
   <section class="band">
     <div>
-      <h2>Whoever has an email can approve</h2>
+      <h2>Approved with a normal email</h2>
       <p class="lead">These are examples. The payer chooses who and what.</p>
+      <form id="check-form" class="share" novalidate>
+        <label for="check-email">Does the email of your approver work?</label>
+        <div><input id="check-email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="check-note"><button class="secondary">Check it</button></div>
+        <p class="note" id="check-note" role="status"></p>
+        <p class="hint">Only what comes after the @ is looked up.</p>
+      </form>
     </div>
     <div class="paper">
       <ul class="inbox">

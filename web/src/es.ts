@@ -365,7 +365,14 @@ export const es = {
   'Try the demo': 'Probar la demo',
   'Did you get a link?': '¿Te enviaron un enlace?',
   'Open it': 'Ábrelo',
-  'Whoever has an email can approve': 'Quien tenga un correo puede aprobar',
+  'Approved with a normal email': 'Se aprueba con un correo normal',
+  'Does the email of your approver work?': '¿Sirve el correo de quien aprueba?',
+  'Check it': 'Comprobar',
+  'Only what comes after the @ is looked up.': 'Solo se consulta lo que va después de la @.',
+  'The address is not enough. To deposit, you need an email that this person already sent you, and some companies sign with an old key that does not work.':
+    'La dirección no basta. Para depositar necesitas un correo que esa persona ya te haya enviado, y algunas empresas firman con una llave antigua que no sirve.',
+  'It works: {domain} signs its emails with a key that Postpaid can check.':
+    'Sirve: {domain} firma sus correos con una llave que Postpaid puede comprobar.',
   'These are examples. The payer chooses who and what.': 'Son ejemplos. Quien paga elige quién y qué.',
   'By milestones': 'Por hitos',
   'One deposit. Each part is released with its own email.': 'Un solo depósito. Cada parte se libera con su propio correo.',

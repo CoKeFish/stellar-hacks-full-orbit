@@ -160,6 +160,8 @@
 .band .lead { margin-top: 14px; }
 .band .buttons { margin-top: 24px; }
 .band .buttons > * { padding-inline: 18px; }
+.band .share { margin-top: 26px; }
+.band .share .hint { margin-top: 10px; }
 .band + .band { padding-top: 0; }
 .terms { padding: 0 var(--side) 76px; }
 .terms dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 34px 48px; padding-top: 34px; border-top: 1px dashed var(--line); }

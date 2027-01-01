@@ -1,3 +1,4 @@
+import './check'
 import { contract, explorer, samples } from './claims'
 import { approvalLink, approvalsLink, depositLink, escrowLink, followUpLink, get, remembered, showWalletLink, workLink } from './dom'
 import { openExample, showSubject } from './example'

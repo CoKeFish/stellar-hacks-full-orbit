@@ -669,7 +669,7 @@ test('a fingerprint window that never opened can be asked for again', async ({ p
   await expect(page.locator('#find-wallet')).toBeEnabled()
 })
 
-test('every style that names an element finds it in the page', () => {
+test('every style that names an element finds it in the page, and no two have the same name', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   const html = wholePage(read('../index.html'))
   const css = [...read('../src/style.css').matchAll(/@import '(.+?)'/g)].map(([, file]) => read(`../src/${file}`)).join('')
@@ -680,6 +680,8 @@ test('every style that names an element finds it in the page', () => {
   )
   expect(named.size).toBeGreaterThan(10)
   expect([...named].filter(id => !html.includes(`id="${id}"`))).toEqual([])
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => id)
+  expect(ids.filter((id, place) => ids.indexOf(id) !== place)).toEqual([])
 })
 
 test('a link carries its private details whole or not at all', () => {
@@ -728,6 +730,31 @@ test('a link carries its private details whole or not at all', () => {
   // They are what the circuit computed for the example emails.
   const { code, subject, subjectHash: proved } = samples.concert.claim
   expect(subjectHash(subject, BigInt(code)).toString()).toBe(proved)
+})
+
+test('the home says if the email of someone is enough to approve', async ({ page }) => {
+  const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+  const asked: string[] = []
+  await page.route(/dns\.google|cloudflare-dns/, route => {
+    const name = new URL(route.request().url()).searchParams.get('name')!
+    asked.push(name)
+    return route.fulfill({ json: { Answer: name === 'google._domainkey.agency.com' ? [{ type: 16, data: `"v=DKIM1; p=${key}"` }] : [] } })
+  })
+  await page.goto('/')
+  const [field, note] = [page.getByLabel('Does the email of your approver work?'), page.locator('#check-note')]
+  const ask = async (email: string) => {
+    await field.fill(email)
+    await expect(note).toBeEmpty()
+    await field.press('Enter')
+  }
+  await ask('dana')
+  await expect(note).toHaveText('Write an email address.')
+  await ask('Dana@agency.com')
+  await expect(note).toHaveText('It works: agency.com signs its emails with a key that Postpaid can check.')
+  await ask('dana@old-company.com')
+  await expect(note).toContainText('The address is not enough.')
+  expect(asked.filter(name => /dana/i.test(name))).toEqual([])
+  expect((await new AxeBuilder({ page }).include('#check-form').analyze()).violations).toEqual([])
 })
 
 test('the keys of a company are the ones of the mailbox of its people, not of the programs that write for it', async () => {
