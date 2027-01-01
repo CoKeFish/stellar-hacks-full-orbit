@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { ADDRESS, jobOf, milestoneOf } from '../mailbox/emails'
 import { line, queue } from '../mailbox/line'
 import type { Entry } from '../mailbox/store'
+import { daily } from '../mailbox/visitors'
 import { pack } from '../src/details'
 import { detailsOf } from '../src/group'
 import type { SignedEmail } from '../src/mail'
@@ -113,4 +114,13 @@ test('the emails of the demo let the real ones go first', async () => {
     open.at(-1)!()
   }
   await expect.poll(() => done).toEqual(['demo 1', 'real 1', 'real 2', 'demo 2', 'demo 3'])
+})
+
+test('what a visitor can do in a day counts for their whole network, and only what fits', () => {
+  const can = daily(3)
+  expect(can('2001:db8:1:2::1', 2)).toBe(true)
+  expect(can('2001:db8:1:2::2', 2)).toBe(false)
+  expect(can('2001:db8:1:2:ffff::3')).toBe(true)
+  expect(can('2001:db8:1:2::4')).toBe(false)
+  expect(['2001:db8:1:3::1', '203.0.113.7', '203.0.113.8'].map(visitor => can(visitor, 3))).toEqual([true, true, true])
 })

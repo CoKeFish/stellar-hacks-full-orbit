@@ -81,7 +81,7 @@ Object.assign(process.env, {
 const { outside } = await import('../mailbox/outside')
 const { receive, receiveFor } = await import('../mailbox/desk')
 const { deliveriesOf, originalFor, progressOf, register, remind } = await import('../mailbox/books')
-const { sendLinks, tellNews } = await import('../mailbox/letters')
+const { canAsk, sendLinks, tellNews } = await import('../mailbox/letters')
 const { entries } = await import('../mailbox/store')
 const { readNotebook, writeNotebook } = await import('../mailbox/notebooks')
 const { ADDRESS, TryLater } = await import('../mailbox/emails')
@@ -362,6 +362,17 @@ test('nobody can use a link to write to someone who is not in the escrow', async
   for (const { id } of again) left.push(await sendLinks(id, 'en receiver'))
   expect(left).toEqual([true, true, true, true, true, false])
   expect(lettersTo('busy@gmail.com')).toHaveLength(5)
+})
+
+test('one visitor cannot spend the letters of everyone', async () => {
+  const { id, approver, receiver } = await escrow()
+  const [busy, other] = ['203.0.113.7', '203.0.113.8']
+  expect(canAsk(busy, 39)).toBe(true)
+  expect(await sendLinks(id, 'en', busy)).toBe(false) // there is room for one, and they are two
+  expect([approver, receiver].flatMap(lettersTo)).toEqual([])
+  expect(await sendLinks(id, 'en', other)).toBe(true)
+  expect([approver, receiver].map(person => lettersTo(person).length)).toEqual([1, 1])
+  expect(await sendLinks(id, 'en', busy)).toBe(true) // nobody is missing now
 })
 
 test('whoever asks for the news gets each thing once, until they stop them', async () => {

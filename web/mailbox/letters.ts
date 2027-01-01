@@ -11,6 +11,7 @@ import { ADDRESS } from './emails'
 import { outside } from './outside'
 import { APP_URL, canPost, noticeFor, noticeForGroup, noticeOfDelivery, noticeOfNews, noticeToDeliver, post } from './post'
 import { entries, isList, lists, log, save, textOf, withoutAddresses, type Entry, type List, type Who } from './store'
+import { daily } from './visitors'
 
 // What Postpaid writes to people, and to whom. The addresses come from the
 // links, so nobody gets a letter unless the escrow has their fingerprint.
@@ -47,22 +48,26 @@ export const canRemind = (who: Who, { letters }: Entry) => {
   return sent.length === 1 || (sent.length > 1 && Date.now() - sent.at(-1)! > A_DAY)
 }
 
+/** Half of the letters of a day: a whole list, and some more. */
+export const canAsk = daily(40)
 /**
  * Sends each person their link, once.
  * @param request the language and, if the payer is the other person, the only one to write to: `es receiver`
+ * @param visitor who asks, unless it is for a list that was already counted
  * @returns false if someone did not get it
  */
-export async function sendLinks(id: string, request: string) {
+export async function sendLinks(id: string, request: string, visitor?: string) {
   const [language, only] = request.split(' ')
   const entry = entries.get(id)
   if (!canPost || !entry?.packed) return false
   const details = unpack(entry.packed)!
   const record = await outside.readEscrow(id)
   if (!record) return false
+  const missing = (['receiver', 'approver'] as const).filter(who => details[who] && (!only || who === only) && !entry.told?.includes(who))
+  if (visitor !== undefined && !canAsk(visitor, missing.length)) return false
   entry.language ??= languageOf(language)
   let all = true
-  for (const who of ['receiver', 'approver'] as const) {
-    if (!details[who] || (only && who !== only) || entry.told?.includes(who)) continue
+  for (const who of missing) {
     all = (await writeTo(who, [entry], () => sendLetter(who, entry, details, record, false))) && all
   }
   return all

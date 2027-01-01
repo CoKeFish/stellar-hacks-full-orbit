@@ -144,7 +144,7 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
     if (request.method !== 'POST') return [405, {}]
     const body = (await bodyOf(request)).toString('utf8')
     if (asked === '/links' || asked === '/reminders')
-      return (await (asked === '/links' ? sendGroupLinks : remind)(body)) ? [202, {}] : [503, {}]
+      return (await (asked === '/links' ? sendGroupLinks(body, visitorOf(request)) : remind(body))) ? [202, {}] : [503, {}]
     const found = await (asked === '/originals' ? originalFor : asked ? deliveriesOf : progressOfBook)(body)
     return found ? [200, found] : [422, { problem: 'This link is not about this escrow.' }]
   }
@@ -156,7 +156,7 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
   }
   if (request.method !== 'POST') return [405, {}]
   const body = await bodyOf(request, part === 'emails' ? 6 * MB : undefined)
-  if (part === 'links') return (await sendLinks(id, body.toString('utf8'))) ? [200, {}] : [503, {}]
+  if (part === 'links') return (await sendLinks(id, body.toString('utf8'), visitorOf(request))) ? [200, {}] : [503, {}]
   if (!part) {
     const progress = await register(id, body.toString('utf8'))
     return progress ? [200, progress] : [422, { problem: 'This link is not about this escrow.' }]

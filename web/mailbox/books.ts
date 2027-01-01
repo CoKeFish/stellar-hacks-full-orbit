@@ -5,7 +5,7 @@ import { detailsOf, idOf, packGroup, unpackGroup, type Group } from '../src/grou
 import { fits } from '../src/match'
 import { Status, type Record as Escrow } from '../src/stellar'
 import { bytes, read } from './emails'
-import { canRemind, languageOf, remindAlone, sendLinks, sendToApprover, writeTo } from './letters'
+import { canAsk, canRemind, languageOf, remindAlone, sendLinks, sendToApprover, writeTo } from './letters'
 import { outside } from './outside'
 import { canPost } from './post'
 import { accept, progressFor } from './proofs'
@@ -129,8 +129,9 @@ export async function progressOfBook(text: string): Promise<BookProgress | undef
  * Each person gets their link, and whoever approves only one for all of them.
  * It takes a while with many people, so nobody waits for it here.
  * @param request as for one escrow, and the private part of the link on the second line
+ * @returns false if it cannot write, or this visitor already asked for too many
  */
-export async function sendGroupLinks(request: string) {
+export async function sendGroupLinks(request: string, visitor: string) {
   const [first, packed = ''] = request.split('\n')
   const [language, only] = first.split(' ')
   const { group, people } = (canPost ? await openBook(packed) : undefined) ?? {}
@@ -138,12 +139,14 @@ export async function sendGroupLinks(request: string) {
   if (!group || !about.length) return false
   const id = idOf(group)
   if (sending.has(id)) return true
+  const wanted = (who: 'receiver' | 'approver') => about.filter(({ told }) => !told?.includes(who)).length
+  const toApprover = only !== 'receiver' && wanted('approver') === about.length
+  if (!canAsk(visitor, wanted('receiver') + Number(toApprover))) return false
   sending.add(id)
   void (async () => {
     // First whoever approves: they are the one who moves the money of everyone.
     for (const entry of about) entry.language ??= languageOf(language)
-    if (only !== 'receiver' && !about.some(({ told }) => told?.includes('approver')))
-      await writeTo('approver', about, () => sendToApprover(group, packed, about, false))
+    if (toApprover) await writeTo('approver', about, () => sendToApprover(group, packed, about, false))
     for (const entry of about) await sendLinks(entry.id, `${language} receiver`)
   })()
     .catch(reason => log(about[0], 'letters', withoutAddresses(reason)))

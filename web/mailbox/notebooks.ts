@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readdirSync } from 'node:fs'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { daily } from './visitors'
 
 // What someone wants to find on any device: their escrows and the people in
 // them. Their browser encrypts it with a key that only their passkey gives, so
@@ -9,12 +10,8 @@ import { join } from 'node:path'
 const FOLDER = join(process.env.DATA_DIR ?? './data', 'notebooks')
 mkdirSync(FOLDER, { recursive: true })
 const MOST = 5000
-/** Nobody has so many accounts, and without this one visitor could take the room of everyone. */
-const MOST_A_DAY = 20
-const made = new Map<string, number>()
-setInterval(() => made.clear(), 86_400_000).unref()
-/** Someone with IPv6 has millions of addresses that start the same. */
-const networkOf = (visitor: string) => visitor.split(':').slice(0, 4).join(':')
+/** Nobody has so many accounts. */
+const canStart = daily(20)
 const names = new Set(readdirSync(FOLDER).filter(name => /^[0-9a-f]{64}$/.test(name)))
 
 export type Notebook = { version: number; data: string }
@@ -50,9 +47,7 @@ export function writeNotebook(name: string, { version, data, pass }: Notebook & 
     .then(async () => {
       const stored = await open(name)
       if (!stored && names.size >= MOST) throw Object.assign(new Error('No room for more notebooks'), { responseCode: 503 })
-      const network = networkOf(visitor)
-      const count = made.get(network) ?? 0
-      if (!stored && count >= MOST_A_DAY) throw Object.assign(new Error('Too many new notebooks'), { responseCode: 429 })
+      if (!stored && !canStart(visitor)) throw Object.assign(new Error('Too many new notebooks'), { responseCode: 429 })
       const lock = lockOf(pass)
       if (stored && !timingSafeEqual(Buffer.from(stored.lock), Buffer.from(lock)))
         throw Object.assign(new Error('Another key'), { responseCode: 403 })
@@ -61,7 +56,6 @@ export function writeNotebook(name: string, { version, data, pass }: Notebook & 
       await writeFile(path + '.new', JSON.stringify({ version, data, lock } satisfies Stored), { mode: 0o600 })
       await rename(path + '.new', path)
       names.add(name)
-      if (!stored) made.set(network, count + 1)
       return true
     })
   last = write
