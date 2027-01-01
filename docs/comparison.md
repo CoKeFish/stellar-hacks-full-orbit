@@ -5,10 +5,11 @@
 | On Stellar | What releases the money | Who can approve |
 |---|---|---|
 | **Postpaid** | An email that the person sends | Whoever the payer chooses, with a subject that only that job has. Some mail services [need a past email](limits.md) |
+| [Inbux](https://github.com/OyeyipoEmmanuel/inbux), from this same hackathon | The passkey of the payer, for an email that they sent. It is the closest one: its deals hold money for a job, and answering the email with “Done” delivers it. The contract checks Gmail's signature on both emails. If the payer says nothing in seven days, the receiver gets paid | The payer, with an Inbux account. Both people need a `@gmail.com` address |
 | [Trustless Work](https://github.com/Trustless-Work) | A signature with a wallet | Whoever has a wallet. Postpaid adds the email |
 | [Veya](https://github.com/kaleababayneh/veya), [No Fake Alert](https://github.com/Gbangbolaoluwagbemiga/no-fake-alert) | The email of a bank about a transfer | The banks that they support |
 | [Zarf](https://developers.stellar.org/meetings/2026/07/02) | Signing in with Google, which proves that an email address is yours | Nobody: whoever has the address claims the tokens |
-| [SwiftEx recovery](https://dev.to/swiftex/how-we-built-zk-email-wallet-recovery-on-stellar-soroban-groth16-dkim-2558) | An email from the owner of a wallet who lost its key, after a wait. It is the closest one: also DKIM and Groth16 | Nobody: each owner gets back their own money |
+| [SwiftEx recovery](https://dev.to/swiftex/how-we-built-zk-email-wallet-recovery-on-stellar-soroban-groth16-dkim-2558) | An email from the owner of a wallet who lost its key, after a wait. Also with DKIM and Groth16 | Nobody: each owner gets back their own money |
 | [Sorostamp](https://github.com/ffarinas/sorostamp), [Solvent](https://github.com/karagozemin/Solvent) | Nothing: they prove what an email says | Does not apply |
 
 ## Outside Stellar
@@ -22,6 +23,8 @@ A proof of a signed email already moved money:
 
 ## What is new here
 
-We did not find both things for a whole job: an escrow for each person, with a date and a refund, where the contract checks the email of an approver that the payer names, and where the receiver chooses their wallet and hands in the work by email too.
+An escrow for a job where the email of the approver is what releases the money: no passkey, wallet or account of theirs. The payer names them, so they can be a third person, such as the client of an agency. The receiver also chooses their wallet and hands in the work by email. We did not find another project that does this.
+
+Inbux does two things that Postpaid does not: a silent payer does not stop the payment, and no email alone moves money, so someone who gets into a mailbox is not enough.
 
 This is what we found until December 31, 2026. If something is missing, open an issue.
