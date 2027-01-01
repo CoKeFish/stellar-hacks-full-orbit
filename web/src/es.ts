@@ -295,7 +295,7 @@ export const es = {
   'Postpaid runs on Stellar Testnet. Its money has no value, and the contract has not been audited.': 'Postpaid funciona en Stellar Testnet. Su dinero no tiene valor y el contrato no está auditado.',
 
   // Home and help
-  'One person or many. The money waits in escrow, and an email releases it.': 'A una persona o a muchas. El dinero espera en garantía y un correo lo libera.',
+  'One person or many. The money waits in escrow, and an email releases it. Whoever approves needs no wallet and no account.': 'A una persona o a muchas. El dinero espera en garantía y un correo lo libera. Quien aprueba no necesita billetera ni cuenta.',
   'Everyone on one page': 'Todos en una página',
   'Paste a list and sign once. Then you see who has to act, until when and what was paid.': 'Pega una lista y firma una vez. Después ves a quién le toca actuar, hasta cuándo y qué se pagó.',
   'See an example': 'Ver un ejemplo',
