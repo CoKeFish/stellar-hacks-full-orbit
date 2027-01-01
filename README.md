@@ -34,7 +34,7 @@ Postpaid is an escrow on Stellar for work that people already agree on by email.
 | [SwiftEx recovery](https://dev.to/swiftex/how-we-built-zk-email-wallet-recovery-on-stellar-soroban-groth16-dkim-2558) | An email from the owner of a wallet who lost its key, after a wait. It is the closest one: also DKIM and Groth16 | Nobody: each owner gets back their own money |
 | [Sorostamp](https://github.com/ffarinas/sorostamp), [Solvent](https://github.com/karagozemin/Solvent) | Nothing: they prove what an email says | Does not apply |
 
-Outside Stellar, a proof of a signed email already moved money. With [zkEmail Safe](https://ethglobal.com/showcase/zkemail-safe-z8dps) (2023) and [SAMM](https://www.openzeppelin.com/news/oxorio-samm-module-audit-1), the signers of a shared wallet approve its transactions by email. [ZKP2P](https://devfolio.co/projects/zkpp-23ef) releases money with the receipt that a payment app sends. What we found nowhere is the whole job by email: an escrow for each person, with a date and a refund, where the payer names an approver only by their address, and the receiver chooses their wallet and hands in the work by email too.
+Outside Stellar, a proof of a signed email already moved money. With [zkEmail Safe](https://ethglobal.com/showcase/zkemail-safe-z8dps) (2023) and [SAMM](https://www.openzeppelin.com/news/oxorio-samm-module-audit-1), the signers of a shared wallet approve its transactions by email. [ZKP2P](https://devfolio.co/projects/zkpp-23ef) releases money with the receipt that a payment app sends. In [AGIRAILS](https://www.agirails.io/cases/email-escrow/) an agent with its own wallet releases an escrow when its owner answers an email: that is a rule of the agent, on top of the contract. What we did not find is both things for a whole job: an escrow for each person, with a date and a refund, where the contract checks the email of an approver that the payer names only by their address, and the receiver chooses their wallet and hands in the work by email too.
 
 > **Testnet only.** Not audited and not for real funds. See [What is not done](#what-is-not-done).
 
@@ -44,7 +44,7 @@ Outside Stellar, a proof of a signed email already moved money. With [zkEmail Sa
 2. **The receiver** opens theirs, creates a wallet with a fingerprint or brings one, and confirms it with an email that is already written.
 3. **The approver** opens theirs, taps *Approve* and sends the email that appears.
 4. **The mailbox** gets both emails. Mail servers already sign what they send (DKIM), and it turns that signature into a Groth16 proof: *the holder of this key signed an email from this address, with this subject, on this date*.
-5. **The contract** checks the proof with Stellar's native BN254 pairing and pays. If the time ends without a payment, the payer gets a refund with one click.
+5. **The contract** checks the proof with Stellar's native BN254 pairing and pays. A week after the last day to approve, if nobody was paid, the payer gets a refund with one click. That week is for the receiver to collect.
 
 **With several people,** a small contract opens one escrow for each in the same transaction. The app takes up to 30 people, because a Stellar transaction has a maximum size. Each one ends on its own, and whoever approves gets a single notice with the whole list.
 
@@ -112,7 +112,7 @@ docker compose run --rm tools bash -c 'cd contracts && stellar contract build &&
 # 272c96b9ddcf152dfcf55664e92f7b51c6084299d967bc7f846b69d4eea3d830  together
 ```
 
-The author made these tests with their own accounts, so no outside user has tried it yet. In the Gmail one, the same wallet paid and received. All the examples are in [Development](docs/development.md#testnet-examples), and the ids in [`deployments/testnet.json`](deployments/testnet.json).
+The author made these tests with their own accounts, so no outside user has tried it yet. A transaction shows that the contract accepted an email, not which service signed it: the page of an escrow checks that, as the one linked at the top of this file. The links of the others stay private, because they carry email addresses. In the Gmail one, the same wallet paid and received. All the examples are in [Development](docs/development.md#testnet-examples), and the ids in [`deployments/testnet.json`](deployments/testnet.json).
 
 ## What is not done
 
