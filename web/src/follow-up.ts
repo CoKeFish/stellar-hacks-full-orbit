@@ -1,233 +1,25 @@
 import { showCompose } from './compose'
-import type { Handed } from './delivery'
 import { offer } from './demo'
-import { pack, type Details } from './details'
-import { approvalsLink, copyButton, escrowLink, formatDate, get, message, remember, remembered, shortKey, showAddress } from './dom'
-import { detailsOf, idOf, packGroup, unpackGroup, type Group, type Member } from './group'
-import { localize, t, translate } from './i18n'
-import { letterToGroupApprover, letterToReceiver, reminderToApprover, reminderToReceiver } from './letters'
+import { pack } from './details'
+import { approvalsLink, copyButton, escrowLink, get, message, shortKey, showAddress } from './dom'
+import { detailsOf, idOf, packGroup, unpackGroup } from './group'
+import { t, translate } from './i18n'
+import { letterToGroupApprover } from './letters'
 import { isSimulated, simulateEmail, WALLET_SUBJECT } from './mail'
-import { approvalEmail, canSendLinks, handIn, canRemind, progressOfBook, remind, sendGroupLinks, watch, whenPaid, type BookProgress, type Progress } from './mailbox'
+import { canSendLinks, handIn, progressOfBook, remind, sendGroupLinks, watch, type BookProgress, type Progress } from './mailbox'
 import { fits, reasonOf } from './match'
 import { currencyOf, receiverWallet } from './money'
-import { milestonesOf, money, type State } from './record'
-import { SOON } from './news'
-import { failureOf, feeAccount, getEscrows, refundMilestone, type Record } from './stellar'
-import { eventsOf, isDelivered, lastFor, newsBox, readDeliveries, showDelivery, showHistory, type Event } from './story'
+import { milestonesOf, type State } from './record'
+import { priced, showRow, urlOf, type Doing } from './row'
+import { failureOf, feeAccount, getEscrows, refundMilestone } from './stellar'
+import { newsBox, readDeliveries } from './story'
+import { entryOf, FILTERS, isSoon, nextOf, note, passes, placeOf, type Filter, type Milestone, type Page, type Row } from './turns'
 
 // Several payments in one page: what was agreed with each person, what comes
 // next, who has to do it and what already happened. Whoever pays follows them
 // here, and whoever approves does it here too, with one email for each person.
 
-type Row = {
-  index: number
-  member: Member
-  details: Details
-  record: Record
-  progress: Progress
-  /** When Postpaid wrote to them. */
-  letters: number[]
-  /** What they delivered. */
-  handed: Handed[]
-}
-type Page = {
-  id: string
-  group: Group
-  packed: string
-  rows: Row[]
-  /** This person makes the payments. */
-  paying: boolean
-  /** This person approves them. It can be the same one. */
-  approving: boolean
-  demo: boolean
-  /** What the mailbox said last, and whether it already had time to say something. */
-  heard?: BookProgress
-  asked?: boolean
-  /** Whether the mailbox can write to people. */
-  posts?: boolean
-  /** The rows whose history is open, and the subjects whose email was opened. */
-  open: Set<number>
-  written: Set<string>
-  /** The row whose money is going back. */
-  refunding?: number
-  filter: Filter
-}
 let current: Page | undefined
-
-/** What comes next for someone, in the order in which it needs attention. */
-const TURNS = ['refund', 'delivered', 'link', 'wallet', 'approve', 'late', 'busy', 'paid', 'refunded'] as const
-type Turn = typeof TURNS[number]
-/** Whoever approves can do nothing about a refund, so it goes with what ended. */
-const placeOf = (turn: Turn, approving: boolean) => approving && turn === 'refund' ? TURNS.indexOf('paid') - .5 : TURNS.indexOf(turn)
-type Milestone = ReturnType<typeof milestonesOf>[number]
-type Next = {
-  turn: Turn
-  /** The milestone that it is about, unless everything ended. */
-  about?: Milestone
-  /** The one that still needs an approval, which can also come before the wallet. */
-  toApprove?: Milestone
-}
-
-const MOVING = ['queued', 'proving', 'done']
-const jobOf = ({ progress }: Row, about: string | number) => progress[about]?.state ?? 'failed'
-
-const isHeld = ({ progress }: Row) => Object.values(progress).some(({ state }) => state === 'held')
-
-function nextOf(page: Page, row: Row): Next {
-  const milestones = milestonesOf(row)
-  const first = (wanted: State) => milestones.find(({ state }) => state === wanted)
-  const toApprove = milestones.find(({ state, index }) => state === 'open' && jobOf(row, index) === 'failed')
-  const moving = milestones.find(({ state, index }) => state !== 'paid' && MOVING.includes(jobOf(row, index)))
-  const [expired, open] = [first('expired'), first('open') ?? first('late')]
-  if (expired) return { turn: 'refund', about: expired, toApprove }
-  if (moving) return { turn: 'busy', about: moving, toApprove }
-  if (!open) return { turn: milestones.every(({ state }) => state === 'paid') ? 'paid' : 'refunded' }
-  const turn = toApprove && isDelivered(row.handed, toApprove.index) ? 'delivered' : 'approve'
-  if (toApprove && !page.paying) return { turn, about: toApprove, toApprove }
-  // Too late to approve it, a wallet only matters if the approval already waits for it.
-  if (!row.record.wallet && (open.state === 'open' || isHeld(row))) return { turn: hasLink(page, row) ? 'wallet' : 'link', about: toApprove ?? open, toApprove }
-  return toApprove ? { turn, about: toApprove, toApprove } : { turn: 'late', about: open }
-}
-/** Postpaid sends the links. If it cannot, the payer does. */
-const hasLink = ({ id, heard, asked, demo }: Page, { index, letters }: Row) =>
-  demo || !asked || !!heard?.sending || letters.length > 0 || entryOf(id)?.receipts[`${index}:link`] !== undefined
-
-const isSoon = ({ turn, about }: Next) => ['wallet', 'approve', 'delivered', 'link'].includes(turn) && about?.state === 'open' && Number(about.email_by) - Date.now() / 1000 < SOON
-
-// The parts of the list that someone can look at alone.
-const FILTERS = ['all', 'soon', 'delivered', 'wallet', 'approve', 'refund', 'paid'] as const
-type Filter = typeof FILTERS[number]
-const passes = (filter: Filter, next: Next) => filter === 'all' || (filter === 'soon' ? isSoon(next) : filter === 'wallet' ? next.turn === 'wallet' || next.turn === 'link' : filter === 'approve' ? next.turn === 'approve' || next.turn === 'delivered' : next.turn === filter)
-const nameOf = (filter: Filter) => ({
-  all: () => t('Everyone'), soon: () => t('Due soon'), delivered: () => t('Delivered'), wallet: () => t('No wallet yet'), approve: () => t('To approve'), refund: () => t('To refund'), paid: () => t('Paid'),
-})[filter]()
-
-const entryOf = (id: string) => remembered().find(entry => entry.id === id && entry.group)
-/** Writes down something of this group in this browser, and in the account of whoever signed in. */
-function note(id: string, receipts: { [about: string]: string }) {
-  const entry = entryOf(id)
-  if (entry && Object.entries(receipts).some(([about, value]) => entry.receipts[about] !== value)) remember({ ...entry, receipts: { ...entry.receipts, ...receipts } })
-}
-
-const urlOf = (link: string) => new URL(link, location.href).href
-const totalOf = ({ record: { escrow } }: Row) => escrow.milestones.reduce((sum, { amount }) => sum + amount, 0n)
-const priced = (page: Page, amount: bigint) => money(amount, page.rows[0].record.escrow)
-
-/** Who has to do something now, and what. */
-function wordsFor(page: Page, row: Row, { turn, about }: Next): string {
-  const person = row.member.name
-  const words = {
-    refund: () => page.refunding === row.index ? t('Refunding…') : t('Nobody approved it in time. The money can go back to the payer.'),
-    link: () => t('Send {person} their link.', { person }),
-    wallet: () => MOVING.includes(jobOf(row, 'wallet')) ? t('Postpaid is saving their wallet.')
-      : isHeld(row) ? t('Already approved. {person} has to choose a wallet.', { person }) : t('{person} has to choose a wallet.', { person }),
-    approve: () => !page.approving ? t('{person} has to approve it.', { person: page.group.approver.email })
-      : page.written.has(about!.signed!) ? t('Waiting for your email. It can take a minute.') : t('You approve it when the job is done.'),
-    delivered: () => !page.approving ? t('Delivered. {person} has to approve it.', { person: page.group.approver.email })
-      : page.written.has(about!.signed!) ? t('Waiting for your email. It can take a minute.') : t('Delivered. Approve it if it is right.'),
-    late: () => t('The day to approve it has passed'),
-    busy: () => whenPaid(row.progress[about!.index]),
-    paid: () => t('Paid {date}', { date: formatDate(milestonesOf(row).at(-1)!.at) }),
-    refunded: () => t('Refunded {date}', { date: formatDate(milestonesOf(row).at(-1)!.at) }),
-  }[turn]()
-  return about && page.group.milestones > 1 && turn !== 'link' && turn !== 'wallet' ? `${t('Milestone {number}', { number: String(about.index + 1) })}: ${words}` : words
-}
-
-type Action = {
-  label: string
-  /** The email that it opens, already written. Without one, this page does it. */
-  draft?: Parameters<typeof showCompose>[1]
-  act?: () => unknown
-}
-/** What this person can do now about a row, the most important first. */
-function actionsFor(page: Page, row: Row, { turn, about, toApprove }: Next): Action[] {
-  const { group, demo, paying, approving, id, written } = page
-  const { name, email, job } = row.member
-  const [amount, what] = [priced(page, totalOf(row)), job ? `${name}, ${job}` : name]
-  const actions: Action[] = []
-  if (turn === 'refund' && paying && page.refunding === undefined) actions.push({ label: t('Refund {amount}', { amount: priced(page, about!.amount) }), act: () => refund(page, row) })
-  if (toApprove && approving) actions.push(demo ? { label: t('Approve {amount}', { amount: priced(page, toApprove.amount) }), act: () => approveInDemo(page, row, toApprove) } : {
-    label: written.has(toApprove.signed!) ? t('Open it again') : t('Approve {amount}', { amount: priced(page, toApprove.amount) }),
-    draft: approvalEmail({ ...row.details, name: what }, toApprove.subject), act: () => written.add(toApprove.signed!),
-  })
-  if (!paying || demo) return actions
-  const link = urlOf(escrowLink(row.member.id, pack(row.details)))
-  const { subject, text } = letterToReceiver(t, { name: row.details.name, amount })
-  if (turn === 'link') actions.push({ label: t('Write the email'), draft: { to: email, subject, body: `${text}\n\n${link}` }, act: () => note(id, { [`${row.index}:link`]: String(Date.now()) }) })
-  const toApprover = (turn === 'approve' || turn === 'delivered') && !approving
-  if (turn === 'wallet' && jobOf(row, 'wallet') === 'failed' || toApprover) {
-    const letters = toApprover ? page.heard?.approver ?? [] : row.letters
-    if (!page.posts || !letters.length) actions.push({ label: t('Remind them'), draft: toApprover
-      ? { to: group.approver.email, subject: `Re: ${letterToGroupApprover(t, { name: group.name, count: page.rows.length }).subject}`, body: `${reminderToApprover(t, { name: what })}\n\n${urlOf(approvalsLink(id, page.packed))}` }
-      : { to: email, subject: `Re: ${subject}`, body: `${reminderToReceiver(t, { name: row.details.name, amount })}\n\n${link}` } })
-    // Postpaid does it in the thread of its first email, once a day.
-    else if (canRemind(letters)) actions.push({ label: t('Remind them'), act: () => askAgain(page, toApprover ? 'approver' : row.index) })
-  }
-  return actions
-}
-function showAction(page: Page, { label, draft, act }: Action, main: boolean) {
-  const control = document.createElement(draft ? 'a' : 'button')
-  control.textContent = label
-  control.className = main ? page.approving ? 'primary' : 'secondary' : 'text-link'
-  if (control instanceof HTMLButtonElement) {
-    control.type = 'button'
-    control.addEventListener('click', () => act!())
-  } else {
-    showCompose(control, draft!, page.approving ? page.group.approver.email : undefined)
-    control.addEventListener('click', () => setTimeout(() => { // after the browser follows the link
-      act?.()
-      refresh(page)
-    }))
-  }
-  return control
-}
-
-/** What already happened, with its moment and its transaction. */
-function historyOf(page: Page, { record, progress, index, letters, handed }: Row) {
-  const receipts = entryOf(page.id)?.receipts ?? {}
-  const byHand = receipts[`${index}:link`]
-  const more: Event[] = byHand ? [{ at: Number(byHand) / 1000, words: t('You wrote to them with their link') }] : []
-  return eventsOf({ record, handed, letters, more, transactionOf: about => about === 'deposit' ? receipts.deposit : progress[about]?.transaction ?? receipts[`${index}:${about}`] })
-}
-
-function showRow(page: Page, row: Row, next: Next) {
-  const { member, details, index } = row
-  const part = get<HTMLTemplateElement>('#follow-row').content.cloneNode(true) as DocumentFragment
-  localize(part)
-  const find = <T extends HTMLElement>(selector: string) => part.querySelector<T>(selector)!
-  const place = find('.place')
-  place.textContent = String(index + 1)
-  const state = next.turn === 'refund' ? 'expired' : next.turn
-  place.dataset.state = state
-  find('strong').textContent = member.name
-  find('.job').textContent = member.job
-  const status = find('.status')
-  status.textContent = wordsFor(page, row, next)
-  status.dataset.state = state
-  const due = find('.due')
-  if (next.turn === 'late') due.textContent = t('It can be refunded from {date}', { date: formatDate(next.about!.refund_from) })
-  else if (next.about?.state === 'open' && next.turn !== 'busy') due.textContent = t('Until {date}', { date: formatDate(next.about.email_by) })
-  due.toggleAttribute('data-soon', isSoon(next))
-  find('b').textContent = priced(page, totalOf(row))
-  const [first, ...others] = actionsFor(page, row, next)
-  if (first) find('.act').append(showAction(page, first, true))
-
-  const history = find<HTMLDetailsElement>('details')
-  history.open = page.open.has(index)
-  history.addEventListener('toggle', () => page.open[history.open ? 'add' : 'delete'](index))
-  showHistory(find('.history'), historyOf(page, row))
-  const delivery = next.toApprove && lastFor(row.handed, next.toApprove.index)
-  if (delivery) find('.handed').append(showDelivery(delivery, details))
-  const more = find('.more')
-  more.hidden = !page.paying || page.demo
-  more.prepend(...others.map(action => showAction(page, action, false)))
-  const write = find<HTMLAnchorElement>('.write')
-  write.textContent = t('Write to {person}', { person: member.name })
-  const { subject } = letterToReceiver(t, { name: details.name, amount: priced(page, totalOf(row)) })
-  showCompose(write, { to: member.email, subject: `Re: ${subject}` }, page.approving ? page.group.approver.email : undefined)
-  copyButton(find<HTMLButtonElement>('.copy'), () => urlOf(escrowLink(member.id, pack(details))))
-  return part
-}
 
 /** Whoever approves has to know: with a letter of Postpaid, or with one that the payer sends. */
 function showApproverLetter({ group, heard, asked, demo, paying, approving, id, packed, rows }: Page) {
@@ -241,7 +33,14 @@ function showApproverLetter({ group, heard, asked, demo, paying, approving, id, 
   showCompose(get<HTMLAnchorElement>('#write-group-approver'), { to: group.approver.email, subject, body: `${text}\n\n${urlOf(approvalsLink(id, packed))}` })
 }
 
+const nameOf = (filter: Filter) => ({
+  all: () => t('Everyone'), soon: () => t('Due soon'), delivered: () => t('Delivered'), wallet: () => t('No wallet yet'), approve: () => t('To approve'), refund: () => t('To refund'), paid: () => t('Paid'),
+})[filter]()
+
 const news = newsBox(get('#group-news'))
+const doing = (page: Page): Doing => ({
+  refund: row => refund(page, row), approve: (row, milestone) => approveInDemo(page, row, milestone), remind: who => askAgain(page, who), refresh: () => refresh(page),
+})
 /** Shows everything, and returns the introduction of the page. */
 function show(page: Page): string {
   const { group, rows, approving, paying } = page
@@ -267,7 +66,7 @@ function show(page: Page): string {
     label.append(input, words)
     return label
   }))
-  get('#group-rows').replaceChildren(...all.filter(({ next }) => passes(page.filter, next)).map(({ row, next }) => showRow(page, row, next)))
+  get('#group-rows').replaceChildren(...all.filter(({ next }) => passes(page.filter, next)).map(({ row, next }) => showRow(page, row, next, doing(page))))
 
   const toApprove = all.some(({ next }) => next.toApprove)
   get('#group-help').hidden = !approving || !toApprove
