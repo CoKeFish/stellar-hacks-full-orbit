@@ -61,7 +61,7 @@ async function check(entry: Entry, email: SignedEmail) {
   })
   const choosing = 'wallet' in action
   const shown = { signer, nullifier: nullifierOf(email.signature), date: email.date }
-  const job = { about: choosing ? 'wallet' : String(action.milestone), claimant, code: details.code }
+  const job = { about: choosing ? 'wallet' : String(action.milestone), claimant, code: details.code, payer: record.escrow.payer }
   if (isWork(entry.id) && !choosing) {
     return { ...job, send: async (proof: EncodedProof) => inTurn(async () => outside.approveWork(entry.id, action.milestone, shown, proof, await feeAccount())) }
   }
@@ -98,11 +98,11 @@ async function finish({ entry, about, attempt }: Work) {
   try {
     entry.progress[about] = { state: 'proving' }
     const email = await read(bytes(entry.emails[about]))
-    const { claimant, code, send } = await check(entry, email)
+    const { claimant, code, payer, send } = await check(entry, email)
     if (!claimant) return hold(entry, about)
     const { proof } = await outside.prove(circuitInput(email, await claimantSignal(claimant), code))
     const transaction = await send(encodeProof(proof))
-    if (about === 'wallet') keepChoice(email, entry.emails[about])
+    if (about === 'wallet') keepChoice(email, entry.emails[about], payer)
     entry.progress[about] = { state: 'done', transaction }
     delete entry.emails[about]
     log(entry, about, `done in ${((Date.now() - start) / 1000).toFixed(1)} s`)

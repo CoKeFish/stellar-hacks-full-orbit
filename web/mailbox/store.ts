@@ -70,14 +70,17 @@ export const textOf = (kept: Entry | List) => isList(kept) ? kept.packed : `${ke
 export const originalOf = (fingerprint: string) => join(ORIGINALS, fingerprint)
 export const sizeOf = (names: string[]) => names.reduce((all, name) => all + (existsSync(originalOf(name)) ? statSync(originalOf(name)).size : 0), 0)
 
-/** The last email with which someone chose a wallet. */
-const choiceOf = (address: string) => join(CHOICES, createHash('sha256').update(address.toLowerCase()).digest('hex'))
-export function lastChoice(address: string): { sentAt: number, headers: string } | undefined {
-  const path = choiceOf(address)
+/**
+ * The last email with which someone chose a wallet for the money of a payer. Only that payer finds it again:
+ * anyone else could deposit a cent for an address just to see its wallet.
+ */
+const choiceOf = (address: string, payer: string) => join(CHOICES, createHash('sha256').update(`${address.toLowerCase()} ${payer}`).digest('hex'))
+export function lastChoice(address: string, payer: string): { sentAt: number, headers: string } | undefined {
+  const path = choiceOf(address, payer)
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined
 }
-export function keepChoice({ sender, sentAt, keyName }: SignedEmail, headers: string) {
+export function keepChoice({ sender, sentAt, keyName }: SignedEmail, headers: string, payer: string) {
   // The simulated people of the demo are the same for everybody, so only the tests keep theirs.
-  if (isSimulated(keyName) && !process.env.KEEP_SIMULATED || (lastChoice(sender)?.sentAt ?? 0) >= sentAt) return
-  writeFileSync(choiceOf(sender), JSON.stringify({ sentAt, headers }), { mode: 0o600 })
+  if (isSimulated(keyName) && !process.env.KEEP_SIMULATED || (lastChoice(sender, payer)?.sentAt ?? 0) >= sentAt) return
+  writeFileSync(choiceOf(sender, payer), JSON.stringify({ sentAt, headers }), { mode: 0o600 })
 }

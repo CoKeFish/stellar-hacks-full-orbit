@@ -31,9 +31,9 @@ function learn(id: string, packed: string, { outcomes }: Escrow) {
   save(entry)
   return true
 }
-/** That email is good for every escrow, so nobody has to choose again in the next one. */
-async function recall(id: string, { receiver }: Details, { wallet }: Escrow) {
-  const choice = receiver && !wallet ? lastChoice(receiver.email) : undefined
+/** That email is good for every escrow, so nobody has to choose again in the next one of the same payer. */
+async function recall(id: string, { receiver }: Details, { wallet, escrow: { payer } }: Escrow) {
+  const choice = receiver && !wallet ? lastChoice(receiver.email, payer) : undefined
   if (!choice) return
   const entry = entries.get(id)!
   // If their mail service changed its keys, they choose again.

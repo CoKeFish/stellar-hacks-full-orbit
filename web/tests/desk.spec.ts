@@ -107,7 +107,7 @@ const newWallet = () => StrKey.encodeContract(randomBytes(32))
 
 let people = 0
 /** An escrow that the mailbox knows, between people that no other test has. */
-async function escrow({ milestones = 1, wallet, to, named = {} }: { milestones?: number, wallet?: string, to?: string, /** Who the contract knows, if the link says someone else. */ named?: { approver?: string, receiver?: string } } = {}) {
+async function escrow({ milestones = 1, wallet, to, payer = newWallet(), named = {} }: { milestones?: number, wallet?: string, to?: string, payer?: string, /** Who the contract knows, if the link says someone else. */ named?: { approver?: string, receiver?: string } } = {}) {
   people++
   const [approver, receiver] = [`dana.${people}@gmail.com`, to ?? `ana.${people}@gmail.com`]
   const [id, code, job] = [randomBytes(32).toString('hex'), newCode(), `Bakery ${people}`]
@@ -116,7 +116,7 @@ async function escrow({ milestones = 1, wallet, to, named = {} }: { milestones?:
   chain.set(id, {
     created_at: BigInt(now() - DAY), named_at: 0n, wallet, outcomes: details.subjects.map(() => ({ status: Status.Open, at: 0n })),
     escrow: {
-      payer: newWallet(), token: TOKENS.USDC, approver: [signerOf(named.approver ?? approver, hash, code)], receiver: { tag: 'Email', values: [[signerOf(named.receiver ?? receiver, hash, code)]] },
+      payer, token: TOKENS.USDC, approver: [signerOf(named.approver ?? approver, hash, code)], receiver: { tag: 'Email', values: [[signerOf(named.receiver ?? receiver, hash, code)]] },
       milestones: details.subjects.map(subject => ({ amount: 50_0000000n, subject: subjectHash(subject, code), email_by: BigInt(now() + 5 * DAY), refund_from: BigInt(now() + 12 * DAY) })),
     },
   })
@@ -289,6 +289,16 @@ test('nobody asks for the news of another person, or stops them, with an email t
   await ask('News', true, 'someone@team.other.org', OTHER_NAME) // a company signs for its teams
   expect(readers()).toEqual([payer, 'someone@team.other.org'])
   expect(lettersTo(victim)).toHaveLength(0)
+})
+
+test('nobody finds out the wallet of a person with a deposit for their address, and who already paid them does not ask again', async () => {
+  const [to, payer, wallet] = ['private@gmail.com', newWallet(), newWallet()]
+  const first = await escrow({ to, payer })
+  await receive(await mail({ from: to, subject: WALLET_SUBJECT + wallet }))
+  await expect.poll(() => stateOf(first.id)).toEqual({ wallet: 'done' })
+  const [stranger, next] = [await escrow({ to }), await escrow({ to, payer })]
+  await expect.poll(() => next.record.wallet).toBe(wallet)
+  expect([stranger.record.wallet, stateOf(stranger.id)]).toEqual([undefined, {}])
 })
 
 test('one email chooses the wallet of all the escrows of a person, also when strangers name them in theirs', async () => {
