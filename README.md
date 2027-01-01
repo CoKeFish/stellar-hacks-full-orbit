@@ -4,9 +4,9 @@
 
 **[Try the demo](https://postpaid-stellar.vercel.app)** · **[Watch the video (2:31)](https://youtu.be/nX46cp5quPI)** · [DoraHacks](https://dorahacks.io/build/57607)
 
-Postpaid is an escrow on Stellar for work that people already agree on by email. Take an agency that pays its freelancers when the client says yes: that yes already comes by email, and here it moves the money. Whoever hires several people has it spread over threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
+Postpaid is an escrow on Stellar for work that people already agree on by email. Take an agency that pays its freelancers when the client says yes. That yes already travels by email. With Postpaid, the client sends it in one that opens already written, and that email moves the money. Whoever hires several people has it spread over threads: who finished, who has to approve, who was paid. Postpaid puts the money in those emails.
 
-1. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: 87UN-1”, and the receiver gets paid, in less than a minute if no other email is in line. A zero-knowledge proof of its signature reaches the contract, never the email.
+1. **An email pays.** Whoever approves sends one with an exact subject, such as “Approved: 87UN-1”, and the receiver gets paid, in less than a minute if no other email is in line. A zero-knowledge proof of its signature reaches the contract, never the email. It works from Gmail and Microsoft 365. Some companies sign with an old key that does not work: the home of the app checks any address.
 2. **Pay one person or many.** Paste a list and sign once. The money, in USDC or XLM, waits in a Stellar contract.
 3. **Follow up on one page.** For each person: what was agreed, who has to act now, until when and what was paid. Reminders go in the same thread, which so far was only checked in a test mail server.
 4. **The job is delivered with a normal email.** The receiver answers Postpaid, says what they did and attaches the files. That email is already signed, and its fingerprint is written on Stellar with the date. Whoever has the link can check who delivered what.
@@ -44,7 +44,7 @@ There is no admin, and nobody can change an escrow. The mailbox cannot send the 
 **It also works:**
 
 - **Inside Trustless Work.** A second contract lets an email approve the milestones of their escrows. [Try it](https://postpaid-stellar.vercel.app/#/trustless).
-- **Inside Gmail.** A panel next to your emails to deposit, see what was delivered, remind someone and approve. It is a prototype that you [install as your own copy](gmail/README.md). A real Gmail account approved from it; the deliveries and the reminders were only tried in a simulated one.
+- **Inside Gmail.** A panel next to your emails to deposit, see what was delivered, remind someone and approve. It is a prototype that you [install as your own copy](gmail/README.md), which says what was tried with a real account.
 
 More in [How it works](docs/how-it-works.md): the mailbox, the wallet, what is public and what is private, and the functions of the contract.
 
@@ -112,7 +112,7 @@ The author made these tests with their own accounts, so no outside user has trie
 - **An approval is all or nothing.** There are no disputes, except in Trustless Work, which has its own.
 - **A delivery proves who said what and when**, not that the work is good. Its mailbox keeps the only copy of the files, encrypted, for 90 days.
 - **The approver has to write to the mailbox.** A notice that a company sends on its own does not arrive there: the receiver has to download it and drop it on the page.
-- **There is one mailbox, and its operator can see who approves what.** It proves one email at a time, about 15 seconds each, so many at once wait in line. Anyone can run another.
+- **There is one mailbox, and its operator can see who approves what.** It proves one email at a time, about 15 seconds each, so many at once wait in line, and the ones of the demo go last. Anyone can run another.
 - **Only Gmail and Microsoft 365 were tested with real accounts.** Gmail put one of the notices of Postpaid in Spam. On a real phone, the fingerprint wallet only worked with a passkey service turned on.
 - **The keys of mail services are a list updated by hand**, because DNS does not list them. For a service that is not in it, the payer needs a past email of the approver. Of 41 known companies that we tried, the address was enough in 14, and 15 publish a key of 1024 bits, with which nobody can approve. The home of the app checks any address.
 - **Nobody outside has used it.** That many people need this is our assumption: there were no interviews.
