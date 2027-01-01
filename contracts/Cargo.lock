@@ -1652,6 +1652,8 @@ dependencies = [
 name = "signed-email"
 version = "0.1.0"
 dependencies = [
+ "hex",
+ "serde_json",
  "soroban-sdk",
 ]
 
