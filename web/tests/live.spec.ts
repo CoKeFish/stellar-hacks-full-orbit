@@ -363,11 +363,14 @@ test('the owner of an email gets paid in a wallet made with a fingerprint, and n
   await expect(page.locator('#escrow-wallet')).toHaveText('Not chosen yet')
   await expect(step(page, '#collect')).toHaveText('Choose your wallet')
 
+  // The simulated people live in the browser of the payer, and this is another one.
+  await expect(page.locator('#escrow-signer')).toContainText('only live in the browser that made it', { timeout: 20_000 })
+
   // A link that names someone else as the receiver opens with a warning.
   const [, id, packed] = page.url().match(/escrow\/([0-9a-f]{64})\/(.+)/)!
   const details = unpack(packed)!
   const altered = await page.context().newPage()
-  await altered.goto(`${new URL(page.url()).origin}/#/escrow/${id}/${pack({ ...details, receiver: { ...details.receiver!, email: 'bob@studio.example' } })}`)
+  await altered.goto(`${new URL(page.url()).origin}/#/escrow/${id}/${pack({ ...details, receiver: { email: 'bob@gmail.com', keys: ['20260707._domainkey.gmail.com'] } })}`)
   await expect(altered.locator('#escrow-signer')).toContainText('is not the one of the receiver', { timeout: 20_000 })
   await altered.close()
 

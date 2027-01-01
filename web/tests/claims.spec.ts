@@ -3,6 +3,7 @@ import { AxeBuilder } from '@axe-core/playwright'
 import { Keypair, xdr } from '@stellar/stellar-sdk/base'
 import { createSign, generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { wholePage } from '../pages'
 import { samples } from '../samples'
 import { composeLink } from '../src/compose'
 import { newCode, pack, signerOf, subjectHash, unpack } from '../src/details'
@@ -586,7 +587,7 @@ test('a fingerprint window that never opened can be asked for again', async ({ p
 
 test('every style that names an element finds it in the page', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-  const html = read('../index.html')
+  const html = wholePage(read('../index.html'))
   const css = [...read('../src/style.css').matchAll(/@import '(.+?)'/g)].map(([, file]) => read(`../src/${file}`)).join('')
   const named = new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap(rule => [...rule[1].matchAll(/#([a-z][\w-]*)/g)].map(id => id[1])))
   expect(named.size).toBeGreaterThan(10)
@@ -704,7 +705,7 @@ test('every text has a translation with the same values', async ({ page }) => {
         ...[...element.childNodes].filter(node => node.nodeType === 3).map(node => node.nodeValue!),
         element.getAttribute('aria-label') ?? '', element.getAttribute('placeholder') ?? '',
       ]))
-  }, used('../index.html'))
+  }, wholePage(used('../index.html')))
   const same = /^[\d.,:…\s_]*$|^\d+ USDC$|^USDC$|^XLM$|^[GC]…$|\.example$|^(Gmail|Apple Mail):$|^Stellar Testnet$/
   const errors = [...(used('../../circuits/lib/email.ts') + used('../src/mail.ts')).matchAll(/Error\((['`])(.+?)\1\)/g)]
     .map(match => match[2].replace('${MAX_SUBJECT}', '{max}').replace(/\$\{(\w+\.)?\w+\}/, '{domain}'))

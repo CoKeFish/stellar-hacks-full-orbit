@@ -24,6 +24,10 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
     'Line 5: “a lot” is not an amount. Write it like 1250.5, without other signs.', 'Line 6: the amount is missing, after the email address.', 'Line 7: the email address is missing.',
   ].join('\n'), { useInnerText: true })
   await accessible(page)
+  // Only the titles of the columns are left out: any other line is a person.
+  await list.fill('Ana Ruiz, Mail design\nBruno, bruno@studio.example, 45\nCarla, carla@studio.example, 30')
+  await next.click()
+  await expect(page.locator('#people-error')).toHaveText('Line 1: the email address is missing.')
   await list.fill('Ana, ana@studio.example, 60')
   await next.click()
   await expect(page.locator('#people-error')).toContainText('at least two people')

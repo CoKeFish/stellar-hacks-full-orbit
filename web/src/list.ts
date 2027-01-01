@@ -18,11 +18,13 @@ const bare = (text = '') => text.replace(/^[\s,;"'<>]+|[\s,;"'<>]+$/g, '')
 /** An amount, which can have a decimal comma, and then the job. */
 const REST = { USDC: /^(?:\$\s*)?(\d(?:[\d.,]*\d)?)(?:\s*USDC?)?"?\s*(?:[\t,;](.*))?$/i, XLM: /^(\d(?:[\d.,]*\d)?)(?:\s*XLM)?"?\s*(?:[\t,;](.*))?$/i }
 
+/** A spreadsheet often starts with the titles of its columns. Any other line without an address is a person who lacks it. */
+const isTitles = (text: string) => text.split(/[,;\t]/).some(cell => /^(e-?mail|mail|correo)( address| electr[oó]nico)?$/i.test(bare(cell)))
+
 /** Fails with every problem of the list, one on each line. */
 export async function readList(text: string, currency: Currency): Promise<Payee[]> {
   const lines = text.split(/\r?\n/).map((text, index) => ({ text: text.trim(), line: String(index + 1) })).filter(({ text }) => text)
-  // A spreadsheet often starts with the titles of its columns.
-  if (lines.length > 1 && !/[@\d]/.test(lines[0].text)) lines.shift()
+  if (lines.length && isTitles(lines[0].text)) lines.shift()
   if (lines.length < 2) throw new Error(t('Write at least two people, one on each line.'))
   if (lines.length > MAX_PEOPLE) throw new Error(t('One deposit pays up to {max} people, and this list has {count}. Make another one for the rest.', { max: String(MAX_PEOPLE), count: String(lines.length) }))
 
