@@ -1,7 +1,24 @@
 import { unpack } from './details'
 import { amountProblem, forgetDraft, get, parseAmount, remembered, shortKey, showAddress, walk } from './dom'
 import { draftFor, isFilled, keep, kindOf, rewrite, setFilled, type Draft } from './draft'
-import { approver, approves, busy, chosen, currency, deposit, form, LAST, name, onAnswers, payees, people, receiver, result, stages, total } from './form'
+import {
+  approver,
+  approves,
+  busy,
+  chosen,
+  currency,
+  deposit,
+  form,
+  LAST,
+  name,
+  onAnswers,
+  payees,
+  people,
+  receiver,
+  result,
+  stages,
+  total,
+} from './form'
 import { describeWallet, showAction, walletStatus, way } from './funds'
 import { t } from './i18n'
 import { SIMULATED } from './mail'
@@ -33,10 +50,13 @@ function reset(milestones = 1) {
   resetMilestones(milestones)
 }
 const addressOf = (person: string) => person.match(/<(.+)>/)![1]
-const demoList = () => [
-  `Ana Ruiz, ana@studio.example, 60, ${t('Logo design')}`, `Bruno Díaz, bruno@studio.example, 45, ${t('Menu translation')}`,
-  `Carla Mena, carla@studio.example, 30, ${t('Photos of the shop')}`, `Diego Paz, diego@studio.example, 25, ${t('Window lettering')}`,
-].join('\n')
+const demoList = () =>
+  [
+    `Ana Ruiz, ana@studio.example, 60, ${t('Logo design')}`,
+    `Bruno Díaz, bruno@studio.example, 45, ${t('Menu translation')}`,
+    `Carla Mena, carla@studio.example, 30, ${t('Photos of the shop')}`,
+    `Diego Paz, diego@studio.example, 25, ${t('Window lettering')}`,
+  ].join('\n')
 /** Empties the form, or writes the example of the demo. */
 function start() {
   const { demo, alone, many } = form
@@ -45,7 +65,7 @@ function start() {
   reset()
   // Whoever paid before starts from what they chose then.
   const last = demo ? undefined : payments()[0]
-  chosen(demo ? alone ? 'me' : 'other' : last && !last.self ? 'other' : 'me').checked = true
+  chosen(demo ? (alone ? 'me' : 'other') : last && !last.self ? 'other' : 'me').checked = true
   name.value = !demo ? '' : many ? t('Bakery opening') : t('Bakery website')
   approver.set(demo ? addressOf(SIMULATED.approver) : chosen('me').checked ? myEmail() : '')
   currency.value = 'USDC'
@@ -86,7 +106,7 @@ async function goBack(draft: Pick<Draft, 'stage' | 'reached'>, lookingUp: Promis
   go(first ? form.stage : upTo(draft.stage))
 }
 
-type Opening = { demo?: boolean, alone?: boolean, many?: boolean, milestones?: boolean, answers?: string }
+type Opening = { demo?: boolean; alone?: boolean; many?: boolean; milestones?: boolean; answers?: string }
 export function openDeposit({ demo = false, alone = false, many = false, milestones, answers }: Opening) {
   const fresh = answers !== undefined && !isFilled(answers)
   let draft: Draft | undefined
@@ -108,7 +128,8 @@ export function openDeposit({ demo = false, alone = false, many = false, milesto
   result.hidden = true
   showSigner()
   go(form.stage)
-  const lookingUp = [approver, payees()].map(person => { // the notes are in the language of their moment
+  const lookingUp = [approver, payees()].map(person => {
+    // the notes are in the language of their moment
     person.clear()
     return person.lookUp()
   })
@@ -124,7 +145,10 @@ const upTo = (question: number) => Math.min(question, !payees().found() ? 0 : !a
 function go(next: number) {
   form.stage = next
   form.reached = Math.max(form.reached, next)
-  walk(get('#stages'), stages.map((_, i) => i !== next && i < form.reached))
+  walk(
+    get('#stages'),
+    stages.map((_, i) => i !== next && i < form.reached),
+  )
   stages[next].querySelector('.now')!.append(get('#deposit-buttons'))
   showAnswers()
   offerKnown()
@@ -145,38 +169,49 @@ function showAnswers() {
   showAddress(get('#approver-answer'), from.email)
   if (chosen('me').checked) get('#approver-answer').prepend(t('Me'), ', ')
 }
-for (const [i, step] of stages.entries()) step.querySelector('.then button')?.addEventListener('click', () => {
-  go(i)
-  focusFirst()
-})
-const focusFirst = () => [...stages[form.stage].querySelectorAll<HTMLElement>('.order :is(input, textarea)')].find(input => input.checkVisibility())?.focus()
+for (const [i, step] of stages.entries())
+  step.querySelector('.then button')?.addEventListener('click', () => {
+    go(i)
+    focusFirst()
+  })
+const focusFirst = () =>
+  [...stages[form.stage].querySelectorAll<HTMLElement>('.order :is(input, textarea)')].find(input => input.checkVisibility())?.focus()
 
 // The people of other deposits.
 
 /** The real deposits of this browser, the newest first. */
-const payments = () => remembered().flatMap(({ details, mine, demo, work, group, self }) => {
-  const known = mine && !demo && !work && !group ? unpack(details) : undefined
-  return known ? [{ ...known, self }] : []
-})
+const payments = () =>
+  remembered().flatMap(({ details, mine, demo, work, group, self }) => {
+    const known = mine && !demo && !work && !group ? unpack(details) : undefined
+    return known ? [{ ...known, self }] : []
+  })
 /** The address with which this payer approved before. */
 const myEmail = () => payments().find(({ self }) => self)?.approver.email ?? ''
 /** People from other deposits, so nobody writes the same address twice. */
 function offerKnown() {
   const all = form.demo ? [] : payments()
   const offer = (field: typeof receiver | typeof approver, emails: (string | undefined)[]) => {
-    get(`#${field.input.id}-known`).replaceChildren(...[...new Set(emails)].filter(email => email !== undefined).slice(0, 4).map(email => {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.className = 'person'
-      showAddress(button, email)
-      button.addEventListener('click', () => {
-        field.set(email)
-        get<HTMLFormElement>('#deposit-form').requestSubmit(deposit)
-      })
-      return button
-    }))
+    get(`#${field.input.id}-known`).replaceChildren(
+      ...[...new Set(emails)]
+        .filter(email => email !== undefined)
+        .slice(0, 4)
+        .map(email => {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.className = 'person'
+          showAddress(button, email)
+          button.addEventListener('click', () => {
+            field.set(email)
+            get<HTMLFormElement>('#deposit-form').requestSubmit(deposit)
+          })
+          return button
+        }),
+    )
   }
-  offer(receiver, all.map(({ receiver }) => receiver?.email))
+  offer(
+    receiver,
+    all.map(({ receiver }) => receiver?.email),
+  )
   offer(approver, chosen('me').checked ? [] : all.filter(({ self }) => !self).map(({ approver }) => approver.email))
 }
 
@@ -219,19 +254,26 @@ get('#deposit-form').addEventListener('focusout', ({ target }) => {
 type Check = [field: HTMLElement, output: Element, problem: string]
 /** What each question needs before the next one. */
 const checksOf = [
-  (): Check[] => [[payees().input, payees().error, payees().found() ? '' : payees().problem() ?? t('Write who receives the money.')]],
-  (): Check[] => [[approver.input, approver.error, approves() ? '' : approver.problem() ?? t('Write the email of who approves.')]],
-  (): Check[] => rows().flatMap((row): Check[] => {
-    const due: Check = [row.due, row.error, dueProblem(row)]
-    return form.many ? [due] : [[row.subject, row.error, subjectProblem(row)], [row.amount, row.error, amountProblem(row.amount.value)], due]
-  }),
+  (): Check[] => [[payees().input, payees().error, payees().found() ? '' : (payees().problem() ?? t('Write who receives the money.'))]],
+  (): Check[] => [[approver.input, approver.error, approves() ? '' : (approver.problem() ?? t('Write the email of who approves.'))]],
+  (): Check[] =>
+    rows().flatMap((row): Check[] => {
+      const due: Check = [row.due, row.error, dueProblem(row)]
+      return form.many
+        ? [due]
+        : [[row.subject, row.error, subjectProblem(row)], [row.amount, row.error, amountProblem(row.amount.value)], due]
+    }),
 ]
 /** Shows every problem of this question and moves to the first one. */
 function validate() {
   const checks = checksOf[form.stage]()
   if (form.stage === LAST && !form.many && rows().some(subjectProblem)) showSubjects(true)
   for (const output of new Set(checks.map(([, output]) => output))) {
-    output.textContent = checks.filter(check => check[1] === output).map(([, , problem]) => problem).filter(Boolean).join(' ')
+    output.textContent = checks
+      .filter(check => check[1] === output)
+      .map(([, , problem]) => problem)
+      .filter(Boolean)
+      .join(' ')
   }
   for (const [field, , problem] of checks) if (field instanceof HTMLInputElement) field.setAttribute('aria-invalid', String(!!problem))
   const first = checks.find(([, , problem]) => problem)
@@ -256,9 +298,12 @@ get('#deposit-form').addEventListener('submit', async event => {
     return focusFirst()
   }
   switch (way()) {
-    case 'test': return payWith(() => testWallet(currency.value as Currency, total()), t('Depositing…'))
-    case 'varial': return payWith(varial, t('Confirm in Varial…'))
-    case 'create': if (!(await getWallet(deposit, walletStatus, 'create', [currency.value as Currency, total()]))) return
+    case 'test':
+      return payWith(() => testWallet(currency.value as Currency, total()), t('Depositing…'))
+    case 'varial':
+      return payWith(varial, t('Confirm in Varial…'))
+    case 'create':
+      if (!(await getWallet(deposit, walletStatus, 'create', [currency.value as Currency, total()]))) return
   }
   // A new wallet asks for the finger again, to pay. A browser that wants another
   // tap for that says no, and the button is there to try again.
@@ -270,4 +315,6 @@ get('#find-passkey').addEventListener('click', async ({ currentTarget }) => {
   showAction()
   describeWallet()
 })
-get('#use-varial').addEventListener('click', () => { if (validate()) payWith(varial, t('Confirm in Varial…')) })
+get('#use-varial').addEventListener('click', () => {
+  if (validate()) payWith(varial, t('Confirm in Varial…'))
+})

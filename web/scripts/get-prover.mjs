@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 
 const { contract } = JSON.parse(await readFile(new URL('../../deployments/testnet.json', import.meta.url), 'utf8'))
-const SOURCE = process.env.PROVER_SOURCE
-  ?? `https://github.com/CoKeFish/stellar-hacks-full-orbit/releases/download/prover-${contract.slice(0, 8)}/`
+const SOURCE =
+  process.env.PROVER_SOURCE ?? `https://github.com/CoKeFish/stellar-hacks-full-orbit/releases/download/prover-${contract.slice(0, 8)}/`
 const TARGET = new URL('../public/prover/', import.meta.url)
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 

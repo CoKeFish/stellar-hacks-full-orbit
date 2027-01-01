@@ -23,7 +23,8 @@ const KEY_NAME = '20260707._domainkey.gmail.com'
 /** Of someone else, who can sign any email with it. */
 const OTHER_NAME = 'mail._domainkey.other.org'
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
-const newKey = () => crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign', 'verify'])
+const newKey = () =>
+  crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign', 'verify'])
 
 /** What a mail service signs, and what the DNS says of it. */
 const service = await newKey()
@@ -31,30 +32,52 @@ const published = `"p=${Buffer.from(await crypto.subtle.exportKey('spki', servic
 let online = true
 const { fetch } = globalThis
 // The next file can run in this same process, and it may need the real one.
-test.afterAll(() => { globalThis.fetch = fetch })
+test.afterAll(() => {
+  globalThis.fetch = fetch
+})
 globalThis.fetch = async url => {
   if (!online || !/dns/.test(String(url))) throw new Error('Nothing else is asked')
-  return Response.json({ Answer: [KEY_NAME, OTHER_NAME].some(name => String(url).endsWith(encodeURIComponent(name))) ? [{ type: 16, data: published }] : [] })
+  return Response.json({
+    Answer: [KEY_NAME, OTHER_NAME].some(name => String(url).endsWith(encodeURIComponent(name))) ? [{ type: 16, data: published }] : [],
+  })
 }
 
-type Letter = { to: string, raw: string, text: string }
+type Letter = { to: string; raw: string; text: string }
 const letters: Letter[] = []
-const relay = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, { envelope }, done) {
-  const chunks: Buffer[] = []
-  stream.on('data', chunk => chunks.push(chunk)).on('end', () => {
-    const raw = Buffer.concat(chunks).toString()
-    letters.push({ to: envelope.rcptTo.map(({ address }) => address).join(), raw, text: raw.replace(/=\r?\n/g, '').replace(/=3D/g, '=') })
-    done()
-  })
-} })
+const relay = new SMTPServer({
+  authOptional: true,
+  disabledCommands: ['STARTTLS'],
+  onData(stream, { envelope }, done) {
+    const chunks: Buffer[] = []
+    stream
+      .on('data', chunk => chunks.push(chunk))
+      .on('end', () => {
+        const raw = Buffer.concat(chunks).toString()
+        letters.push({
+          to: envelope.rcptTo.map(({ address }) => address).join(),
+          raw,
+          text: raw.replace(/=\r?\n/g, '').replace(/=3D/g, '='),
+        })
+        done()
+      })
+  },
+})
 await new Promise<void>(open => relay.listen(0, '127.0.0.1', open))
 test.afterAll(() => new Promise<void>(closed => relay.close(closed)))
 const lettersTo = (person: string) => letters.filter(({ to }) => to === person)
-const header = ({ raw }: Letter, name: string) => raw.replace(/\r?\n[ \t]+/g, ' ').match(new RegExp(`^${name}: (.*)$`, 'im'))?.[1].trim()
+const header = ({ raw }: Letter, name: string) =>
+  raw
+    .replace(/\r?\n[ \t]+/g, ' ')
+    .match(new RegExp(`^${name}: (.*)$`, 'im'))?.[1]
+    .trim()
 
 // The mailbox reads its settings when it starts.
 const DATA = mkdtempSync(join(tmpdir(), 'mailbox-'))
-Object.assign(process.env, { DATA_DIR: DATA, MAIL_RELAY: `smtp://127.0.0.1:${(relay.server.address() as AddressInfo).port}`, MAIL_FROM: 'Postpaid <postpaid@mail.example>' })
+Object.assign(process.env, {
+  DATA_DIR: DATA,
+  MAIL_RELAY: `smtp://127.0.0.1:${(relay.server.address() as AddressInfo).port}`,
+  MAIL_FROM: 'Postpaid <postpaid@mail.example>',
+})
 const { outside } = await import('../mailbox/outside')
 const { receive, receiveFor } = await import('../mailbox/desk')
 const { deliveriesOf, originalFor, progressOf, register, remind } = await import('../mailbox/books')
@@ -64,10 +87,10 @@ const { ADDRESS, TryLater } = await import('../mailbox/emails')
 
 /** The escrows of a small Stellar, and what the mailbox sent there. */
 const chain = new Map<string, Record>()
-const sent: { id: string, action: Action }[] = []
+const sent: { id: string; action: Action }[] = []
 const written: string[] = []
 /** What the network says before it works again. */
-const trouble: { check: Error[], prove: Error[] } = { check: [], prove: [] }
+const trouble: { check: Error[]; prove: Error[] } = { check: [], prove: [] }
 const point: [string, string] = ['1', '2']
 Object.assign(outside, {
   openAccount: async () => {},
@@ -97,9 +120,17 @@ Object.assign(outside, {
 } satisfies Partial<{ [name in keyof typeof outside]: unknown }>)
 
 const bytesOf = (text: string) => Uint8Array.from(Buffer.from(text, 'latin1'))
-type Mail = { from: string, subject: string, body?: string, date?: number, key?: CryptoKey, keyName?: string }
+type Mail = { from: string; subject: string; body?: string; date?: number; key?: CryptoKey; keyName?: string }
 async function mail({ from, subject, body = 'Hi', date = now(), key = service.privateKey, keyName = KEY_NAME }: Mail) {
-  const text = await signEmail({ from: `Someone <${from}>`, to: ADDRESS, subject, body, keyName, key, date: new Date(date * 1000).toUTCString().replace('GMT', '+0000') })
+  const text = await signEmail({
+    from: `Someone <${from}>`,
+    to: ADDRESS,
+    subject,
+    body,
+    keyName,
+    key,
+    date: new Date(date * 1000).toUTCString().replace('GMT', '+0000'),
+  })
   return bytesOf(text)
 }
 const hash = keyHash((await readEmail(await mail({ from: 'a@gmail.com', subject: 'Hi' }))).modulus)
@@ -107,17 +138,46 @@ const newWallet = () => StrKey.encodeContract(randomBytes(32))
 
 let people = 0
 /** An escrow that the mailbox knows, between people that no other test has. */
-async function escrow({ milestones = 1, wallet, to, payer = newWallet(), named = {} }: { milestones?: number, wallet?: string, to?: string, payer?: string, /** Who the contract knows, if the link says someone else. */ named?: { approver?: string, receiver?: string } } = {}) {
+async function escrow({
+  milestones = 1,
+  wallet,
+  to,
+  payer = newWallet(),
+  named = {},
+}: {
+  milestones?: number
+  wallet?: string
+  to?: string
+  payer?: string
+  /** Who the contract knows, if the link says someone else. */ named?: { approver?: string; receiver?: string }
+} = {}) {
   people++
   const [approver, receiver] = [`dana.${people}@gmail.com`, to ?? `ana.${people}@gmail.com`]
   const [id, code, job] = [randomBytes(32).toString('hex'), newCode(), `Bakery ${people}`]
   const person = (email: string) => ({ email, keys: [KEY_NAME] })
-  const details: Details = { name: job, code, approver: person(approver), receiver: person(receiver), subjects: Array.from({ length: milestones }, (_, index) => `Approved: BK${people}-${index + 1}`) }
+  const details: Details = {
+    name: job,
+    code,
+    approver: person(approver),
+    receiver: person(receiver),
+    subjects: Array.from({ length: milestones }, (_, index) => `Approved: BK${people}-${index + 1}`),
+  }
   chain.set(id, {
-    created_at: BigInt(now() - DAY), named_at: 0n, wallet, outcomes: details.subjects.map(() => ({ status: Status.Open, at: 0n })),
+    created_at: BigInt(now() - DAY),
+    named_at: 0n,
+    wallet,
+    outcomes: details.subjects.map(() => ({ status: Status.Open, at: 0n })),
     escrow: {
-      payer, token: TOKENS.USDC, approver: [signerOf(named.approver ?? approver, hash, code)], receiver: { tag: 'Email', values: [[signerOf(named.receiver ?? receiver, hash, code)]] },
-      milestones: details.subjects.map(subject => ({ amount: 50_0000000n, subject: subjectHash(subject, code), email_by: BigInt(now() + 5 * DAY), refund_from: BigInt(now() + 12 * DAY) })),
+      payer,
+      token: TOKENS.USDC,
+      approver: [signerOf(named.approver ?? approver, hash, code)],
+      receiver: { tag: 'Email', values: [[signerOf(named.receiver ?? receiver, hash, code)]] },
+      milestones: details.subjects.map(subject => ({
+        amount: 50_0000000n,
+        subject: subjectHash(subject, code),
+        email_by: BigInt(now() + 5 * DAY),
+        refund_from: BigInt(now() + 12 * DAY),
+      })),
     },
   })
   const packed = pack(details)
@@ -128,7 +188,12 @@ const actionsOf = (escrow: string) => sent.filter(({ id }) => id === escrow).map
 const stateOf = (id: string) => Object.fromEntries(Object.entries(progressOf(id) ?? {}).map(([about, { state }]) => [about, state]))
 
 test('an approval waits for the wallet of the receiver, and then pays once', async () => {
-  const { id, approver, receiver, subjects: [subject] } = await escrow()
+  const {
+    id,
+    approver,
+    receiver,
+    subjects: [subject],
+  } = await escrow()
   const approval = await mail({ from: approver, subject })
   await receive(approval)
   expect(stateOf(id)).toEqual({ 0: 'held' })
@@ -153,7 +218,9 @@ test('each email approves only its milestone, and only if its person signed it',
   await expect(receiveFor(id, await mail({ from: approver, subject: 'Approved' }))).rejects.toThrow('Its subject is “Approved”')
   const other = Buffer.from(await mail({ from: approver, subject: `${first}0` })).toString('latin1')
   await expect(receive(bytesOf(other.replace(`${first}0`, first)))).rejects.toThrow('was changed after it was sent')
-  await expect(receive(await mail({ from: approver, subject: first, key: (await newKey()).privateKey }))).rejects.toThrow('was changed after it was sent')
+  await expect(receive(await mail({ from: approver, subject: first, key: (await newKey()).privateKey }))).rejects.toThrow(
+    'was changed after it was sent',
+  )
   expect([actionsOf(id), stateOf(id)]).toEqual([[], {}])
 
   await receive(await mail({ from: approver, subject: second }))
@@ -164,7 +231,11 @@ test('each email approves only its milestone, and only if its person signed it',
 })
 
 test('what the contract refuses is not tried again, and what the network lost is', async () => {
-  const { id, approver, subjects: [subject] } = await escrow({ wallet: newWallet() })
+  const {
+    id,
+    approver,
+    subjects: [subject],
+  } = await escrow({ wallet: newWallet() })
   const approval = await mail({ from: approver, subject })
   // Before it takes the email. Whoever sent it gets the reason, and so does the page.
   trouble.check.push(new Error('fetch failed'))
@@ -185,7 +256,10 @@ test('what the contract refuses is not tried again, and what the network lost is
 })
 
 test('without the DNS nobody is refused: their mail service sends the email again', async () => {
-  const { approver, subjects: [subject] } = await escrow({ wallet: newWallet() })
+  const {
+    approver,
+    subjects: [subject],
+  } = await escrow({ wallet: newWallet() })
   const approval = await mail({ from: approver, subject })
   online = false
   await expect(receive(approval)).rejects.toThrow(TryLater)
@@ -199,8 +273,12 @@ test('a delivery is kept closed, leaves its fingerprint on Stellar and reaches w
   const email = await mail(done)
   await receive(email)
   await receive(email) // mail services can send it twice
-  await expect.poll(async () => (await deliveriesOf(link))!.people[0][0]).toMatchObject({ milestone: 0, transaction: 'b'.repeat(64), content: { note: done.body, files: [] } })
-  const { people: [[{ fingerprint }, ...others]] } = (await deliveriesOf(link))!
+  await expect
+    .poll(async () => (await deliveriesOf(link))!.people[0][0])
+    .toMatchObject({ milestone: 0, transaction: 'b'.repeat(64), content: { note: done.body, files: [] } })
+  const {
+    people: [[{ fingerprint }, ...others]],
+  } = (await deliveriesOf(link))!
   expect([others, written.filter(other => other === fingerprint)]).toEqual([[], [fingerprint]])
   expect(actionsOf(id)).toEqual([]) // it moves no money
 
@@ -256,7 +334,8 @@ test('nobody can use a link to write to someone who is not in the escrow', async
 test('whoever asks for the news gets each thing once, until they stop them', async () => {
   const { id, link, approver, job, subjects } = await escrow({ milestones: 2, wallet: newWallet() })
   const [payer, partner, ...others] = ['payer', 'partner', 'third', 'fourth'].map(name => `${name}.${id.slice(0, 6)}@gmail.com`)
-  const ask = async (words: string, wanted: boolean, from = payer) => receive(await mail({ from, subject: subjectWith(words, job, await newsToken(link, wanted)) }))
+  const ask = async (words: string, wanted: boolean, from = payer) =>
+    receive(await mail({ from, subject: subjectWith(words, job, await newsToken(link, wanted)) }))
   await ask('News', true)
   await expect.poll(() => lettersTo(payer).length).toBe(1)
   await ask('News', true) // they already get them
@@ -280,7 +359,8 @@ test('whoever asks for the news gets each thing once, until they stop them', asy
 test('nobody asks for the news of another person, or stops them, with an email that they signed themselves', async () => {
   const { id, link, job } = await escrow({ wallet: newWallet() })
   const [payer, victim] = ['payer', 'victim'].map(name => `${name}.${id.slice(0, 6)}@gmail.com`)
-  const ask = async (words: string, wanted: boolean, from: string, keyName?: string) => receive(await mail({ from, keyName, subject: subjectWith(words, job, await newsToken(link, wanted)) }))
+  const ask = async (words: string, wanted: boolean, from: string, keyName?: string) =>
+    receive(await mail({ from, keyName, subject: subjectWith(words, job, await newsToken(link, wanted)) }))
   const readers = () => (entries.get(id)!.news ?? []).map(({ to }) => to)
   await ask('News', true, payer)
   await expect(ask('News', true, victim, OTHER_NAME)).rejects.toThrow('Another domain signed this email')
@@ -304,7 +384,9 @@ test('nobody finds out the wallet of a person with a deposit for their address, 
 test('one email chooses the wallet of all the escrows of a person, also when strangers name them in theirs', async () => {
   const to = 'many@gmail.com'
   // Their links name this person, and their contracts know somebody else.
-  const strangers = await Promise.all(Array.from({ length: 25 }, (_, index) => escrow({ to, named: { receiver: `nobody.${index}@gmail.com` } })))
+  const strangers = await Promise.all(
+    Array.from({ length: 25 }, (_, index) => escrow({ to, named: { receiver: `nobody.${index}@gmail.com` } })),
+  )
   const theirs = await Promise.all(Array.from({ length: 24 }, () => escrow({ to })))
   const wallet = newWallet()
   const choice = await mail({ from: to, subject: WALLET_SUBJECT + wallet })

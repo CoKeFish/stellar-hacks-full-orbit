@@ -86,8 +86,15 @@ verify.addEventListener('click', async () => {
     const matched = await checkRecord(sample, request.signal)
     if (request.signal.aborted) return
     if (!matched) return retry(t('Transaction mismatch'), t('The proof is valid, but the testnet record does not match this payment.'))
-    message(result, 'success', t('Payment confirmed on Stellar Testnet'),
-      t('The receiver got {amount} test XLM in transaction {transaction}.', { amount: String(amount), transaction: `${sample.transaction.slice(0, 8)}…${sample.transaction.slice(-8)}` }))
+    message(
+      result,
+      'success',
+      t('Payment confirmed on Stellar Testnet'),
+      t('The receiver got {amount} test XLM in transaction {transaction}.', {
+        amount: String(amount),
+        transaction: `${sample.transaction.slice(0, 8)}…${sample.transaction.slice(-8)}`,
+      }),
+    )
     verify.hidden = true
     transaction.hidden = false
     revealAction(transaction)

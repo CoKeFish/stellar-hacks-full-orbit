@@ -16,11 +16,15 @@ export const result = get('#escrow-result')
 export const receipt = get<HTMLAnchorElement>('#receipt')
 let current: Page | undefined
 export const currentPage = () => current
-export const openPage = (page: Page) => { current = page }
+export const openPage = (page: Page) => {
+  current = page
+}
 
 let draw: (page: Page) => string = () => ''
 /** @param show writes the whole page, and returns its introduction */
-export const onChange = (show: typeof draw) => { draw = show }
+export const onChange = (show: typeof draw) => {
+  draw = show
+}
 
 /** Changes something in the page and shows its next step. */
 export function update(changes: Partial<Page>) {
@@ -35,7 +39,9 @@ export const ask = async (page: Page) => {
 }
 export async function hearAll(page: Page, heard: BookProgress) {
   const [{ progress, handed }] = heard.people
-  const [delivered] = await readDeliveries(bookOf(page.id, pack(page.details!)), [{ id: page.id, details: page.details!, record: page.record, notices: handed }])
+  const [delivered] = await readDeliveries(bookOf(page.id, pack(page.details!)), [
+    { id: page.id, details: page.details!, record: page.record, notices: handed },
+  ])
   Object.assign(page, { heard, handed: delivered })
   await hear(page, progress)
 }
@@ -44,20 +50,24 @@ export async function hear(page: Page, progress: Progress) {
   const before = page.progress
   page.progress = progress
   if (current !== page || working()) return
-  const changed = Object.entries(progress).filter(([about, { state }]) => before && before[about]?.state !== state)
+  const changed = Object.entries(progress)
+    .filter(([about, { state }]) => before && before[about]?.state !== state)
     .sort(([a], [b]) => Number(b === 'wallet') - Number(a === 'wallet')) // the payment is the last news, if both came at once
-  if (!before || changed.some(([, { state }]) => state === 'done')) page.record = await getEscrow(page.id).catch(() => undefined) ?? page.record
+  if (!before || changed.some(([, { state }]) => state === 'done'))
+    page.record = (await getEscrow(page.id).catch(() => undefined)) ?? page.record
   if (!refresh(page.id)) return
   for (const [about, { state, transaction = '', problem }] of changed) {
     if (state === 'failed') message(result, 'warning', t('Not done yet'), translate(problem ?? ''))
-    if (state === 'held' && !page.paying) message(result, 'success', t('Approved'), t('The money leaves as soon as the wallet of the receiver is ready.'))
+    if (state === 'held' && !page.paying)
+      message(result, 'success', t('Approved'), t('The money leaves as soon as the wallet of the receiver is ready.'))
     if (state !== 'done') continue
     if (about === 'wallet') {
       page.chosen = undefined
       page.changing = page.wrote = false
       refresh(page.id)
       const approved = Object.values(progress).find(({ state }) => state === 'held' || state === 'queued' || state === 'proving')
-      if (!page.paying) message(result, 'success', t('Wallet confirmed'), approved ? whenPaid(approved) : t('Now only the approval is missing.'))
+      if (!page.paying)
+        message(result, 'success', t('Wallet confirmed'), approved ? whenPaid(approved) : t('Now only the approval is missing.'))
     } else {
       message(result, 'success', ...sent(page, Number(about)))
       showReceipt(transaction)
@@ -85,13 +95,20 @@ export function refresh(id: string) {
 
 /** Writes down how a milestone ended, without asking the network again. */
 export function settle(page: Page, index: number, status: Status, transaction: string) {
-  const { id, record: { escrow, outcomes }, details } = page
+  const {
+    id,
+    record: { escrow, outcomes },
+    details,
+  } = page
   outcomes[index] = { status, at: BigInt(Math.floor(Date.now() / 1000)) }
   const known = remembered().find(entry => entry.id === id)
   if (!known && !details) return
   const total = escrow.milestones.reduce((sum, { amount }) => sum + amount, 0n)
   remember({
-    title: `${details?.name}, ${money(total, escrow)}`, details: details ? pack(details) : '',
-    ...known, id, receipts: { ...known?.receipts, ...receiptsOf(page), [index]: transaction },
+    title: `${details?.name}, ${money(total, escrow)}`,
+    details: details ? pack(details) : '',
+    ...known,
+    id,
+    receipts: { ...known?.receipts, ...receiptsOf(page), [index]: transaction },
   })
 }

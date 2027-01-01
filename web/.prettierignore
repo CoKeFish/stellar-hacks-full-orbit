@@ -1,0 +1,8 @@
+dist*
+public
+*.html
+*.css
+*.json
+*.md
+test-results*
+*.yaml

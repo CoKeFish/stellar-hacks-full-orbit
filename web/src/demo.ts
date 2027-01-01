@@ -4,7 +4,7 @@ import { get } from './dom'
 // they only say which email one of the simulated people could send now.
 const button = get<HTMLButtonElement>('#simulate')
 const download = get<HTMLAnchorElement>('#simulated-download')
-type Offer = { label: string, write: () => Promise<Uint8Array>, use: (email: Uint8Array) => void }
+type Offer = { label: string; write: () => Promise<Uint8Array>; use: (email: Uint8Array) => void }
 let current: Offer | undefined
 
 /** Offers the next simulated email, or none. */

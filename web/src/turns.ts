@@ -47,9 +47,10 @@ export type Page = {
 
 /** What comes next for someone, in the order in which it needs attention. */
 const TURNS = ['refund', 'delivered', 'link', 'wallet', 'approve', 'late', 'busy', 'paid', 'refunded'] as const
-type Turn = typeof TURNS[number]
+type Turn = (typeof TURNS)[number]
 /** Whoever approves can do nothing about a refund, so it goes with what ended. */
-export const placeOf = (turn: Turn, approving: boolean) => approving && turn === 'refund' ? TURNS.indexOf('paid') - .5 : TURNS.indexOf(turn)
+export const placeOf = (turn: Turn, approving: boolean) =>
+  approving && turn === 'refund' ? TURNS.indexOf('paid') - 0.5 : TURNS.indexOf(turn)
 export type Milestone = ReturnType<typeof milestonesOf>[number]
 export type Next = {
   turn: Turn
@@ -76,23 +77,34 @@ export function nextOf(page: Page, row: Row): Next {
   const turn = toApprove && isDelivered(row.handed, toApprove.index) ? 'delivered' : 'approve'
   if (toApprove && !page.paying) return { turn, about: toApprove, toApprove }
   // Too late to approve it, a wallet only matters if the approval already waits for it.
-  if (!row.record.wallet && (open.state === 'open' || isHeld(row))) return { turn: hasLink(page, row) ? 'wallet' : 'link', about: toApprove ?? open, toApprove }
+  if (!row.record.wallet && (open.state === 'open' || isHeld(row)))
+    return { turn: hasLink(page, row) ? 'wallet' : 'link', about: toApprove ?? open, toApprove }
   return toApprove ? { turn, about: toApprove, toApprove } : { turn: 'late', about: open }
 }
 /** Postpaid sends the links. If it cannot, the payer does. */
 const hasLink = ({ id, heard, asked, demo }: Page, { index, letters }: Row) =>
   demo || !asked || !!heard?.sending || letters.length > 0 || entryOf(id)?.receipts[`${index}:link`] !== undefined
 
-export const isSoon = ({ turn, about }: Next) => ['wallet', 'approve', 'delivered', 'link'].includes(turn) && about?.state === 'open' && Number(about.email_by) - Date.now() / 1000 < SOON
+export const isSoon = ({ turn, about }: Next) =>
+  ['wallet', 'approve', 'delivered', 'link'].includes(turn) && about?.state === 'open' && Number(about.email_by) - Date.now() / 1000 < SOON
 
 // The parts of the list that someone can look at alone.
 export const FILTERS = ['all', 'soon', 'delivered', 'wallet', 'approve', 'refund', 'paid'] as const
-export type Filter = typeof FILTERS[number]
-export const passes = (filter: Filter, next: Next) => filter === 'all' || (filter === 'soon' ? isSoon(next) : filter === 'wallet' ? next.turn === 'wallet' || next.turn === 'link' : filter === 'approve' ? next.turn === 'approve' || next.turn === 'delivered' : next.turn === filter)
+export type Filter = (typeof FILTERS)[number]
+export const passes = (filter: Filter, next: Next) =>
+  filter === 'all' ||
+  (filter === 'soon'
+    ? isSoon(next)
+    : filter === 'wallet'
+      ? next.turn === 'wallet' || next.turn === 'link'
+      : filter === 'approve'
+        ? next.turn === 'approve' || next.turn === 'delivered'
+        : next.turn === filter)
 
 export const entryOf = (id: string) => remembered().find(entry => entry.id === id && entry.group)
 /** Writes down something of this group in this browser, and in the account of whoever signed in. */
 export function note(id: string, receipts: { [about: string]: string }) {
   const entry = entryOf(id)
-  if (entry && Object.entries(receipts).some(([about, value]) => entry.receipts[about] !== value)) remember({ ...entry, receipts: { ...entry.receipts, ...receipts } })
+  if (entry && Object.entries(receipts).some(([about, value]) => entry.receipts[about] !== value))
+    remember({ ...entry, receipts: { ...entry.receipts, ...receipts } })
 }

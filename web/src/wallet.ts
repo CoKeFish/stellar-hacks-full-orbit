@@ -24,8 +24,14 @@ export async function getWallet(button: HTMLButtonElement, status: HTMLElement, 
   } catch (reason) {
     // A computer has its own reader. A phone keeps passkeys only in a service that the person turned on.
     const phone = matchMedia('(pointer: coarse)').matches && !/HostError|HTTP|fetch/i.test(String(reason))
-    status.textContent = way === 'create' ? phone ? t('The wallet was not created. On a phone, turn on a passkey service, such as iCloud Keychain or Google Password Manager, and try again.') : t('The wallet was not created. Try again, or choose another option.')
-      : t('No wallet was opened. Try again, or create one.')
+    status.textContent =
+      way === 'create'
+        ? phone
+          ? t(
+              'The wallet was not created. On a phone, turn on a passkey service, such as iCloud Keychain or Google Password Manager, and try again.',
+            )
+          : t('The wallet was not created. Try again, or choose another option.')
+        : t('No wallet was opened. Try again, or create one.')
   } finally {
     button.disabled = false
   }
@@ -66,7 +72,9 @@ export async function openWallet(): Promise<[title: string, intro: string]> {
     await Promise.all(CURRENCIES.map(name => showBalance(address, name)))
   }
   if (!address) return [t('Sign in'), t('It is optional. Your wallet, your escrows and your people, on all your devices.')]
-  get('#account-note').textContent = signedIn() ? t('Your escrows are saved, encrypted. On another device, sign in with the same passkey.') : t('Your escrows are only in this browser.')
+  get('#account-note').textContent = signedIn()
+    ? t('Your escrows are saved, encrypted. On another device, sign in with the same passkey.')
+    : t('Your escrows are only in this browser.')
   get('#sign-out').hidden = !signedIn()
   return [t('My wallet'), t('Only your fingerprint or face opens it.')]
 }
@@ -97,17 +105,21 @@ get('#add-money').addEventListener('click', async ({ currentTarget }) => {
     await openWallet()
   } catch (reason) {
     await openWallet().catch(() => {})
-    status.textContent = reason instanceof Error && reason.message.startsWith('There was no test') ? translate(reason.message) : t('Stellar Testnet did not answer. Try again.')
+    status.textContent =
+      reason instanceof Error && reason.message.startsWith('There was no test')
+        ? translate(reason.message)
+        : t('Stellar Testnet did not answer. Try again.')
   }
   button.disabled = false
 })
 
-form.addEventListener('input', () => { get('#send-error').textContent = '' })
+form.addEventListener('input', () => {
+  get('#send-error').textContent = ''
+})
 form.addEventListener('submit', async event => {
   event.preventDefault()
   const [address, units] = [to.value.trim(), parseAmount(amount.value)]
-  const problem = !isAddress(address) ? t('Write a Stellar address. It starts with G or C.')
-    : amountProblem(amount.value)
+  const problem = !isAddress(address) ? t('Write a Stellar address. It starts with G or C.') : amountProblem(amount.value)
   get('#send-error').textContent = problem
   if (problem) return (isAddress(address) ? amount : to).focus()
   const button = form.querySelector('button')!
@@ -122,13 +134,25 @@ form.addEventListener('submit', async event => {
     form.reset()
     currency.value = name
     await openWallet()
-    message(result, 'success', t('{amount} sent', { amount: `${formatAmount(units)} ${name}` }), t('It is now in {wallet}.', { wallet: shortKey(address) }))
+    message(
+      result,
+      'success',
+      t('{amount} sent', { amount: `${formatAmount(units)} ${name}` }),
+      t('It is now in {wallet}.', { wallet: shortKey(address) }),
+    )
     receipt.href = `https://stellar.expert/explorer/testnet/tx/${hash}`
     receipt.hidden = false
   } catch (reason) {
-    message(result, 'warning', t('Nothing was sent'), blocked ? translate(blocked)
-      : /balance|#10\)/i.test(String(reason)) ? t('The wallet does not have enough {currency}. Lower the amount and try again.', { currency: name })
-        : t('The payment was canceled or Stellar did not answer. Try again.'))
+    message(
+      result,
+      'warning',
+      t('Nothing was sent'),
+      blocked
+        ? translate(blocked)
+        : /balance|#10\)/i.test(String(reason))
+          ? t('The wallet does not have enough {currency}. Lower the amount and try again.', { currency: name })
+          : t('The payment was canceled or Stellar did not answer. Try again.'),
+    )
   }
   button.disabled = false
 })

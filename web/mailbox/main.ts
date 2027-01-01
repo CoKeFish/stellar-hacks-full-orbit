@@ -45,24 +45,58 @@ async function emailIn(stream: Readable) {
 function certificate() {
   const [key, cert] = ['mail.key', 'mail.crt'].map(name => join(process.env.DATA_DIR ?? './data', name))
   if (!existsSync(cert)) {
-    execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-days', '3650', '-subj', `/CN=${HOST}`, '-keyout', key, '-out', cert], { stdio: 'ignore' })
+    execFileSync(
+      'openssl',
+      [
+        'req',
+        '-x509',
+        '-newkey',
+        'ec',
+        '-pkeyopt',
+        'ec_paramgen_curve:P-256',
+        '-nodes',
+        '-days',
+        '3650',
+        '-subj',
+        `/CN=${HOST}`,
+        '-keyout',
+        key,
+        '-out',
+        cert,
+      ],
+      { stdio: 'ignore' },
+    )
   }
   return { key: readFileSync(key), cert: readFileSync(cert) }
 }
 
 const refusal = (text: string, responseCode: number) => Object.assign(new Error(text), { responseCode })
 const mail = new SMTPServer({
-  ...certificate(), name: HOST, banner: 'Postpaid', disabledCommands: ['AUTH'], authOptional: true,
-  size: MAX_EMAIL, maxClients: 20, socketTimeout: 60_000,
+  ...certificate(),
+  name: HOST,
+  banner: 'Postpaid',
+  disabledCommands: ['AUTH'],
+  authOptional: true,
+  size: MAX_EMAIL,
+  maxClients: 20,
+  socketTimeout: 60_000,
   onRcptTo({ address }, _session, done) {
     done(address.toLowerCase() === ADDRESS ? undefined : refusal(`Only ${ADDRESS} gets mail here.`, 550))
   },
   // The answer goes back to the sender: their mail service tells them the reason.
   onData(stream, _session, done) {
-    emailIn(stream).then(() => done(null, 'Got it'), reason => {
-      const text = reason instanceof Error ? reason.message : 'This email could not be read.'
-      done(refusal(text.replace(/[^\x20-\x7e]/g, char => char === '“' || char === '”' ? '"' : '?').slice(0, 400), reason instanceof TryLater ? 451 : 550))
-    })
+    emailIn(stream).then(
+      () => done(null, 'Got it'),
+      reason => {
+        const text = reason instanceof Error ? reason.message : 'This email could not be read.'
+        done(
+          refusal(
+            text.replace(/[^\x20-\x7e]/g, char => (char === '“' || char === '”' ? '"' : '?')).slice(0, 400),
+            reason instanceof TryLater ? 451 : 550,
+          ),
+        )
+      },
+    )
   },
 })
 mail.on('error', reason => console.log(`mail: ${reason.message}`))
@@ -71,7 +105,10 @@ const calls = new Map<string, number>()
 setInterval(() => calls.clear(), 60_000).unref()
 /** The proxy adds the address of the visitor at the end. */
 function tooMany(request: IncomingMessage) {
-  const visitor = String(request.headers['x-forwarded-for'] ?? request.socket.remoteAddress).split(',').pop()!.trim()
+  const visitor = String(request.headers['x-forwarded-for'] ?? request.socket.remoteAddress)
+    .split(',')
+    .pop()!
+    .trim()
   const count = (calls.get(visitor) ?? 0) + 1
   calls.set(visitor, count)
   return count > 240
@@ -96,14 +133,15 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
     return stored ? [200, stored] : [404, {}]
   }
   if (notebook && request.method === 'POST') {
-    return await writeNotebook(notebook, JSON.parse((await bodyOf(request)).toString('utf8'))) ? [200, {}] : [409, {}]
+    return (await writeNotebook(notebook, JSON.parse((await bodyOf(request)).toString('utf8')))) ? [200, {}] : [409, {}]
   }
   // About one payment or a whole list: the body says it as a link does.
   const [, asked] = pathname.match(/^\/groups(|\/links|\/reminders|\/deliveries|\/originals)$/) ?? []
   if (asked !== undefined) {
     if (request.method !== 'POST') return [405, {}]
     const body = (await bodyOf(request)).toString('utf8')
-    if (asked === '/links' || asked === '/reminders') return await (asked === '/links' ? sendGroupLinks : remind)(body) ? [202, {}] : [503, {}]
+    if (asked === '/links' || asked === '/reminders')
+      return (await (asked === '/links' ? sendGroupLinks : remind)(body)) ? [202, {}] : [503, {}]
     const found = await (asked === '/originals' ? originalFor : asked ? deliveriesOf : progressOfBook)(body)
     return found ? [200, found] : [422, { problem: 'This link is not about this escrow.' }]
   }
@@ -115,7 +153,7 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
   }
   if (request.method !== 'POST') return [405, {}]
   const body = await bodyOf(request, part === 'emails' ? 6 * MB : undefined)
-  if (part === 'links') return await sendLinks(id, body.toString('utf8')) ? [200, {}] : [503, {}]
+  if (part === 'links') return (await sendLinks(id, body.toString('utf8'))) ? [200, {}] : [503, {}]
   if (!part) {
     const progress = await register(id, body.toString('utf8'))
     return progress ? [200, progress] : [422, { problem: 'This link is not about this escrow.' }]
@@ -130,11 +168,16 @@ async function answer(request: IncomingMessage): Promise<[code: number, body: ob
 const web = createServer(async (request, response) => {
   const [code, body] = await answer(request).catch(reason => {
     console.log(`web: ${(reason instanceof Error ? reason.message : JSON.stringify(reason)).slice(0, 200)}`)
-    return [reason instanceof SyntaxError ? 422 : reason?.responseCode ?? 503, {}] as const
+    return [reason instanceof SyntaxError ? 422 : (reason?.responseCode ?? 503), {}] as const
   })
   // Any copy of the app can use it. There are no sessions or cookies to protect.
   const isEmail = Buffer.isBuffer(body)
-  response.writeHead(code, { 'content-type': isEmail ? 'application/octet-stream' : 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
+  response.writeHead(code, {
+    'content-type': isEmail ? 'application/octet-stream' : 'application/json',
+    'access-control-allow-origin': '*',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  })
   response.end(isEmail ? body : JSON.stringify(body))
 })
 

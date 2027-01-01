@@ -1,4 +1,15 @@
-import { Address, Keypair, Memo, Networks, Operation, scValToNative, SorobanDataBuilder, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk/base'
+import {
+  Address,
+  Keypair,
+  Memo,
+  Networks,
+  Operation,
+  scValToNative,
+  SorobanDataBuilder,
+  StrKey,
+  TransactionBuilder,
+  xdr,
+} from '@stellar/stellar-sdk/base'
 import { AssembledTransaction, Client, type SignTransaction } from '@stellar/stellar-sdk/contract'
 import { Server, type Api } from '@stellar/stellar-sdk/rpc'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
@@ -13,7 +24,7 @@ export type Milestone = {
   email_by: bigint
   refund_from: bigint
 }
-export type Receiver = { tag: 'Wallet', values: [string] } | { tag: 'Email', values: [signers: bigint[]] }
+export type Receiver = { tag: 'Wallet'; values: [string] } | { tag: 'Email'; values: [signers: bigint[]] }
 export type Escrow = {
   payer: string
   receiver: Receiver
@@ -23,31 +34,50 @@ export type Escrow = {
 }
 /** As the contract has it. An escrow has at least one milestone. */
 export const MAX_MILESTONES = 20
-export const enum Status { Open, Paid, Refunded }
-export type Outcome = { status: Status, at: bigint }
+export const enum Status {
+  Open,
+  Paid,
+  Refunded,
+}
+export type Outcome = { status: Status; at: bigint }
 /** The wallet is missing while a receiver who goes by email has not named one. */
 export type Record = {
-  escrow: Escrow, created_at: bigint, wallet?: string, named_at: bigint, outcomes: Outcome[]
+  escrow: Escrow
+  created_at: bigint
+  wallet?: string
+  named_at: bigint
+  outcomes: Outcome[]
   /** Only for an escrow of Trustless Work. */
   work?: Work
 }
-export type Email = { signer: bigint, nullifier: bigint, date: Uint8Array, proof: { a: Uint8Array, b: Uint8Array, c: Uint8Array } }
+export type Email = { signer: bigint; nullifier: bigint; date: Uint8Array; proof: { a: Uint8Array; b: Uint8Array; c: Uint8Array } }
 
 export type Call<Args, Result> = (args: Args) => Promise<AssembledTransaction<Result>>
 export type Fallible<T> = { unwrap(): T }
 type Contract = Client & {
   deposit: Call<{ escrow: Escrow }, Fallible<Uint8Array>>
-  set_wallet: Call<{ id: Uint8Array, wallet: string, email: Email }, Fallible<void>>
-  release: Call<{ id: Uint8Array, milestone: number, email: Email }, Fallible<void>>
-  refund: Call<{ id: Uint8Array, milestone: number }, Fallible<void>>
+  set_wallet: Call<{ id: Uint8Array; wallet: string; email: Email }, Fallible<void>>
+  release: Call<{ id: Uint8Array; milestone: number; email: Email }, Fallible<void>>
+  refund: Call<{ id: Uint8Array; milestone: number }, Fallible<void>>
   get: Call<{ id: Uint8Array }, Fallible<Record>>
 }
 
 /** Numbers of the contract's Error enum that the app reacts to. */
-export const enum Failure { NotFound = 1, Closed = 3, Expired = 4, NotExpired = 5, EmailAlreadyUsed = 11, InvalidProof = 12, EmailTooEarly = 14, EmailTooLate = 15, NoWallet = 18, UnknownSigner = 19 }
+export const enum Failure {
+  NotFound = 1,
+  Closed = 3,
+  Expired = 4,
+  NotExpired = 5,
+  EmailAlreadyUsed = 11,
+  InvalidProof = 12,
+  EmailTooEarly = 14,
+  EmailTooLate = 15,
+  NoWallet = 18,
+  UnknownSigner = 19,
+}
 export const failureOf = (reason: unknown) => {
   const code = String(reason).match(/Error\(Contract, #(\d+)\)/)?.[1]
-  return code ? Number(code) as Failure : undefined
+  return code ? (Number(code) as Failure) : undefined
 }
 
 export type Wallet = {
@@ -67,10 +97,19 @@ const toHex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16)
 export const isAddress = (text: string) => StrKey.isValidEd25519PublicKey(text) || StrKey.isValidContract(text)
 
 export const connect = <Kind extends Client>(contractId: string, wallet?: Wallet) =>
-  Client.from<Kind>({ ...NETWORK, contractId, publicKey: wallet?.contract?.sender ?? wallet?.address, signTransaction: wallet?.signTransaction }) as Promise<Kind>
+  Client.from<Kind>({
+    ...NETWORK,
+    contractId,
+    publicKey: wallet?.contract?.sender ?? wallet?.address,
+    signTransaction: wallet?.signTransaction,
+  }) as Promise<Kind>
 const postpaid = (wallet: Wallet) => connect<Contract>(deployment.contract, wallet)
 let reader: Promise<Contract> | undefined
-const contract = () => (reader ??= connect<Contract>(deployment.contract).catch(reason => { reader = undefined; throw reason }))
+const contract = () =>
+  (reader ??= connect<Contract>(deployment.contract).catch(reason => {
+    reader = undefined
+    throw reason
+  }))
 
 /** Runs a call without sending it, and fails if the network would reject it. */
 export async function simulated<Result>(call: Promise<AssembledTransaction<Result>>) {
@@ -105,9 +144,14 @@ export async function getEscrow(id: string): Promise<Record | undefined> {
 }
 
 /** The place where a contract keeps something that lasts. */
-export const placeOf = (contract: string, kind: string, value: xdr.ScVal) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
-  contract: new Address(contract).toScAddress(), durability: xdr.ContractDataDurability.persistent, key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(kind), value]),
-}))
+export const placeOf = (contract: string, kind: string, value: xdr.ScVal) =>
+  xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: new Address(contract).toScAddress(),
+      durability: xdr.ContractDataDurability.persistent,
+      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(kind), value]),
+    }),
+  )
 export const placeOfEscrow = (id: string) => placeOf(deployment.contract, 'Escrow', xdr.ScVal.scvBytes(fromHex(id)))
 
 /** The network answers for 200 entries in one question. */
@@ -117,15 +161,17 @@ const MAX_ASKED = 200
  * calling it, so all the escrows of a group are one question to the network.
  */
 export async function getEscrows(ids: string[]): Promise<(Record | undefined)[]> {
-  if (ids.length > MAX_ASKED) return [...await getEscrows(ids.slice(0, MAX_ASKED)), ...await getEscrows(ids.slice(MAX_ASKED))]
+  if (ids.length > MAX_ASKED) return [...(await getEscrows(ids.slice(0, MAX_ASKED))), ...(await getEscrows(ids.slice(MAX_ASKED)))]
   const { entries } = await new Server(NETWORK.rpcUrl).getLedgerEntries(...ids.map(placeOfEscrow))
-  const found = new Map(entries.flatMap(({ val }) => {
-    if (val.type !== 'contractData') return []
-    const [, id] = scValToNative(val.contractData.key) as [string, Uint8Array]
-    const { escrow, wallet, ...record } = scValToNative(val.contractData.val)
-    const [tag, value] = escrow.receiver
-    return [[toHex(id), { ...record, escrow: { ...escrow, receiver: { tag, values: [value] } }, wallet: wallet ?? undefined } as Record]]
-  }))
+  const found = new Map(
+    entries.flatMap(({ val }) => {
+      if (val.type !== 'contractData') return []
+      const [, id] = scValToNative(val.contractData.key) as [string, Uint8Array]
+      const { escrow, wallet, ...record } = scValToNative(val.contractData.val)
+      const [tag, value] = escrow.receiver
+      return [[toHex(id), { ...record, escrow: { ...escrow, receiver: { tag, values: [value] } }, wallet: wallet ?? undefined } as Record]]
+    }),
+  )
   // The network puts away what nobody used for a week. The contract still finds it.
   return Promise.all(ids.map(async id => found.get(id) ?? getEscrow(id)))
 }
@@ -137,7 +183,7 @@ export async function depositEscrow(escrow: Omit<Escrow, 'payer'>, wallet: Walle
 }
 
 /** Opens many escrows with one signature: all of them or none. See contracts/together. */
-type Together = Client & { deposit: Call<{ payer: string, escrows: xdr.ScVal[] }, Uint8Array[]> }
+type Together = Client & { deposit: Call<{ payer: string; escrows: xdr.ScVal[] }, Uint8Array[]> }
 /** @param before gets the ids, in the same order, before any money moves */
 export async function depositTogether(escrows: Omit<Escrow, 'payer'>[], wallet: Wallet, before: (ids: string[]) => void) {
   const [{ spec }, together] = await Promise.all([contract(), connect<Together>(deployment.together, wallet)])
@@ -145,11 +191,14 @@ export async function depositTogether(escrows: Omit<Escrow, 'payer'>[], wallet: 
   return (await send(together.deposit({ payer: wallet.address, escrows: values }), wallet, ids => before(ids.map(toHex)))).hash
 }
 
-export type EncodedProof = { a: string, b: string, c: string }
+export type EncodedProof = { a: string; b: string; c: string }
 /** What a proof says about an email in the open. */
-export type Shown = { signer: bigint, nullifier: bigint, date: string }
-export const emailArg = ({ date, ...shown }: Shown, { a, b, c }: EncodedProof): Email =>
-  ({ ...shown, date: new TextEncoder().encode(date), proof: { a: fromHex(a), b: fromHex(b), c: fromHex(c) } })
+export type Shown = { signer: bigint; nullifier: bigint; date: string }
+export const emailArg = ({ date, ...shown }: Shown, { a, b, c }: EncodedProof): Email => ({
+  ...shown,
+  date: new TextEncoder().encode(date),
+  proof: { a: fromHex(a), b: fromHex(b), c: fromHex(c) },
+})
 
 /** The contract looks at the proof last, so a valid proof of something else gets every other answer. */
 async function rejectedOnlyByProof(call: Promise<AssembledTransaction<unknown>>) {
@@ -180,7 +229,11 @@ export const refundMilestone = async (id: string, milestone: number, wallet: Wal
 /** Sends a transaction that calls no contract, and waits until the network accepts it. */
 async function submit(account: Keypair, write: (builder: TransactionBuilder) => TransactionBuilder, prepare = false) {
   const server = new Server(NETWORK.rpcUrl)
-  const written = write(new TransactionBuilder(await server.getAccount(account.publicKey()), { fee: '10000', networkPassphrase: NETWORK.networkPassphrase })).setTimeout(60).build()
+  const written = write(
+    new TransactionBuilder(await server.getAccount(account.publicKey()), { fee: '10000', networkPassphrase: NETWORK.networkPassphrase }),
+  )
+    .setTimeout(60)
+    .build()
   const transaction = prepare ? await server.prepareTransaction(written) : written
   transaction.sign(account)
   const { hash, status } = await server.sendTransaction(transaction)
@@ -200,14 +253,35 @@ export async function lifeOf(places: xdr.LedgerKey[]) {
 }
 /** Pays to keep them for that many ledgers from now. Anyone can do it, and it changes nothing in them. */
 export const extendLife = (places: xdr.LedgerKey[], ledgers: number, account: Keypair) =>
-  submit(account, builder => builder.addOperation(Operation.extendFootprintTtl({ extendTo: ledgers })).setSorobanData(new SorobanDataBuilder().setReadOnly(places).build()), true)
+  submit(
+    account,
+    builder =>
+      builder
+        .addOperation(Operation.extendFootprintTtl({ extendTo: ledgers }))
+        .setSorobanData(new SorobanDataBuilder().setReadOnly(places).build()),
+    true,
+  )
 
 /** Sends a call that already has its signatures. The fee account only pays for it. */
-export async function sendSigned({ func, auth }: { func: string, auth: string[] }) {
+export async function sendSigned({ func, auth }: { func: string; auth: string[] }) {
   const fees = await feeAccount()
-  return send(AssembledTransaction.buildWithOp(Operation.invokeHostFunction({
-    func: xdr.HostFunction.fromXdr(func, 'base64'), auth: auth.map(entry => xdr.SorobanAuthorizationEntry.fromXdr(entry, 'base64')),
-  }), { ...NETWORK, contractId: deployment.contract, publicKey: fees.address, signTransaction: fees.signTransaction, method: 'deploy', parseResultXdr: () => undefined }), fees)
+  return send(
+    AssembledTransaction.buildWithOp(
+      Operation.invokeHostFunction({
+        func: xdr.HostFunction.fromXdr(func, 'base64'),
+        auth: auth.map(entry => xdr.SorobanAuthorizationEntry.fromXdr(entry, 'base64')),
+      }),
+      {
+        ...NETWORK,
+        contractId: deployment.contract,
+        publicKey: fees.address,
+        signTransaction: fees.signTransaction,
+        method: 'deploy',
+        parseResultXdr: () => undefined,
+      },
+    ),
+    fees,
+  )
 }
 
 /** Binds a proof to an address, as claimant_signal does in the contract. */

@@ -15,9 +15,20 @@ import { getEscrow, type Wallet } from './stellar'
 function orderOf() {
   const [from, one, list] = [approves(), receiver.found(), people.found()]
   if (!from) return undefined
-  const terms = { name: name.value.trim(), token: token(), approver: from, dates: rows().map(row => ({ email_by: BigInt(emailBy(row)), refund_from: BigInt(refundFrom(row)) })) }
-  return form.many ? list && orderForMany(terms, list, reference())
-    : one && orderForOne(terms, one, rows().map(row => ({ amount: parseAmount(row.amount.value), subject: subjectOf(row) })))
+  const terms = {
+    name: name.value.trim(),
+    token: token(),
+    approver: from,
+    dates: rows().map(row => ({ email_by: BigInt(emailBy(row)), refund_from: BigInt(refundFrom(row)) })),
+  }
+  return form.many
+    ? list && orderForMany(terms, list, reference())
+    : one &&
+        orderForOne(
+          terms,
+          one,
+          rows().map(row => ({ amount: parseAmount(row.amount.value), subject: subjectOf(row) })),
+        )
 }
 
 /** Why it did not work, for the payer. */
@@ -25,11 +36,18 @@ function explain(reason: unknown, canceled: boolean, refused: boolean, wallet?: 
   // How the contract of a token says that there is not enough of it, or none at all.
   const poor = /balance|trustline|#1[03]\)/i.test(String(reason))
   if (poor && wallet && !wallet.contract && currency.value !== 'XLM') offerMoney(() => stock(wallet, currency.value as Currency, total()))
-  message(result, 'warning', t('The deposit was not made'),
-    poor ? t('The wallet does not have enough {currency}. Lower the amount and try again.', { currency: currency.value })
-      : canceled ? t('It was not confirmed. No money moved. Try again.')
-        : refused ? translate((reason as Error).message)
-          : t('Stellar Testnet did not accept it. No money moved. Try again.'))
+  message(
+    result,
+    'warning',
+    t('The deposit was not made'),
+    poor
+      ? t('The wallet does not have enough {currency}. Lower the amount and try again.', { currency: currency.value })
+      : canceled
+        ? t('It was not confirmed. No money moved. Try again.')
+        : refused
+          ? translate((reason as Error).message)
+          : t('Stellar Testnet did not accept it. No money moved. Try again.'),
+  )
 }
 
 /**
@@ -62,19 +80,28 @@ export async function pay(connect: () => Promise<Wallet>, waiting: string, empty
       ids = accepted
       forgetDraft()
       const details = order.packed(ids)
-      remember(entry = {
-        id: many ? idOf(unpackGroup(details)!) : ids[0], title: order.title, details, receipts: {}, mine: true, demo, self, ...many && { group: true },
-      })
+      remember(
+        (entry = {
+          id: many ? idOf(unpackGroup(details)!) : ids[0],
+          title: order.title,
+          details,
+          receipts: {},
+          mine: true,
+          demo,
+          self,
+          ...(many && { group: true }),
+        }),
+      )
     })
     remember({ ...entry!, receipts: { deposit: transaction } })
     finish()
   } catch (reason) {
     // The payer said no in Varial, or did not put the finger. Without test money it did not even start.
     const canceled = /NotAllowedError|ceremony|not allowed/i.test(String(reason))
-    const refused = canceled || reason instanceof Error && /^(Varial|There was no test)/.test(reason.message)
+    const refused = canceled || (reason instanceof Error && /^(Varial|There was no test)/.test(reason.message))
     if (entry && refused) forget(entry.id)
     // The answer can get lost after the money moved.
-    if (entry && !refused && await getEscrow(ids[0]).catch(() => undefined)) finish()
+    if (entry && !refused && (await getEscrow(ids[0]).catch(() => undefined))) finish()
     else explain(reason, canceled, refused, wallet)
   }
   busy()

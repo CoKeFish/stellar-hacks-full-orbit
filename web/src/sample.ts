@@ -14,8 +14,10 @@ export function showSigner() {
   const domain = domainOf(sample.keyName) ?? ''
   const own = signsForItself(sample.sender, sample.keyName)
   signer.dataset.state = isSimulated(sample.keyName) ? '' : own ? 'success' : 'warning'
-  signer.textContent = isSimulated(sample.keyName) ? t('Simulated sender')
-    : own ? t('Signature of {domain} checked', { domain })
+  signer.textContent = isSimulated(sample.keyName)
+    ? t('Simulated sender')
+    : own
+      ? t('Signature of {domain} checked', { domain })
       : t('Signed by {domain}, a different domain. Only continue if you trust it to check who sends.', { domain })
 }
 

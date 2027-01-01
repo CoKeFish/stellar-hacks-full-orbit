@@ -9,13 +9,17 @@ import { hasPasskeys } from './passkey'
 
 export const walletStatus = get('#wallets-status')
 /** How the button of the last question pays: the first time it also creates the wallet. */
-export const way = () => form.demo ? 'test' : myWallet() ? 'passkey' : hasPasskeys() ? 'create' : 'varial'
+export const way = () => (form.demo ? 'test' : myWallet() ? 'passkey' : hasPasskeys() ? 'create' : 'varial')
 export function showAction() {
   if (deposit.disabled) return // it says what it is doing
   const paying = form.stage === LAST
-  get('#deposit span').textContent = !paying ? t('Continue')
-    : way() === 'varial' ? t('Pay with Varial')
-      : total() ? t('Deposit {amount}', { amount: priced(total()) }) : t('Deposit')
+  get('#deposit span').textContent = !paying
+    ? t('Continue')
+    : way() === 'varial'
+      ? t('Pay with Varial')
+      : total()
+        ? t('Deposit {amount}', { amount: priced(total()) })
+        : t('Deposit')
   get('#find-passkey').hidden = !paying || way() !== 'create'
   get('#use-varial').hidden = !paying || way() === 'test' || way() === 'varial'
 }
@@ -26,8 +30,9 @@ async function tellAboutLinks() {
   const note = get('#links-note')
   note.textContent = ''
   const to = receiver.found()
-  const others = form.many || to && 'email' in to || chosen('other').checked
-  if (!form.demo && others && await (links ??= canSendLinks()) && form.stage === LAST) note.textContent = t('Postpaid will send each person their link by email.')
+  const others = form.many || (to && 'email' in to) || chosen('other').checked
+  if (!form.demo && others && (await (links ??= canSendLinks())) && form.stage === LAST)
+    note.textContent = t('Postpaid will send each person their link by email.')
 }
 
 /** Says where the money comes from. */
@@ -67,8 +72,10 @@ get('#top-up').addEventListener('click', async ({ currentTarget }) => {
     walletStatus.textContent = t('The test money arrived.')
     if (way() === 'passkey') await describeWallet()
   } catch (reason) {
-    walletStatus.textContent = reason instanceof Error && reason.message.startsWith('There was no test') ? translate(reason.message)
-      : t('There was no test {currency} to get now. Try again, or use another currency.', { currency: currency.value })
+    walletStatus.textContent =
+      reason instanceof Error && reason.message.startsWith('There was no test')
+        ? translate(reason.message)
+        : t('There was no test {currency} to get now. Try again, or use another currency.', { currency: currency.value })
   }
   button.disabled = false
 })

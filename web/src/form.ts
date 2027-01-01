@@ -34,39 +34,55 @@ export const form = {
 
 let changed = () => {}
 /** @param listener runs when an answer changes, or what is known about it */
-export const onAnswers = (listener: () => void) => { changed = listener }
+export const onAnswers = (listener: () => void) => {
+  changed = listener
+}
 export const answered = () => changed()
 
 export const approver = personField('#approver', {
-  searching: () => t('Looking for the key of their mail service…'), find: findApprover, describe: async found => approverNote(found), changed: answered,
+  searching: () => t('Looking for the key of their mail service…'),
+  find: findApprover,
+  describe: async found => approverNote(found),
+  changed: answered,
 })
 export const receiver = personField('#receiver', {
-  searching: () => t('Checking who that is…'), find: findReceiver, describe: found => receiverNote(found, token(), shortKey), changed: answered,
+  searching: () => t('Checking who that is…'),
+  find: findReceiver,
+  describe: found => receiverNote(found, token(), shortKey),
+  changed: answered,
 })
 export const people = personField('#people', {
-  searching: () => t('Checking the list…'), find: text => readList(text, currency.value as Currency), changed: answered,
-  describe: async found => ['success', t('People: {count}. In all: {amount}.', { count: String(found.length), amount: priced(totalOf(found)) })],
+  searching: () => t('Checking the list…'),
+  find: text => readList(text, currency.value as Currency),
+  changed: answered,
+  describe: async found => [
+    'success',
+    t('People: {count}. In all: {amount}.', { count: String(found.length), amount: priced(totalOf(found)) }),
+  ],
 })
 /** Who gets the money: a person or a list. */
-export const payees = () => form.many ? people : receiver
+export const payees = () => (form.many ? people : receiver)
 /** Someone else approves, or the payer does. */
 export const chosen = (who: 'me' | 'other') => get<HTMLInputElement>(`#who [value=${who}]`)
 
 /** Who approves, from the address or from the sample. */
-export const approves = (): Mailbox | undefined => form.sample
-  ? { email: form.sample.sender.toLowerCase(), keys: [{ name: form.sample.keyName, hash: keyHash(form.sample.modulus) }] } : approver.found()
+export const approves = (): Mailbox | undefined =>
+  form.sample
+    ? { email: form.sample.sender.toLowerCase(), keys: [{ name: form.sample.keyName, hash: keyHash(form.sample.modulus) }] }
+    : approver.found()
 
 /** Someone who would approve their own payment. It is allowed, but the payer has to know. */
 export function approvesTheirs() {
   const [email, to] = [approves()?.email.toLowerCase(), receiver.found()]
-  const paid = form.many ? people.found() ?? [] : to && 'email' in to ? [to] : []
+  const paid = form.many ? (people.found() ?? []) : to && 'email' in to ? [to] : []
   return paid.find(person => person.email.toLowerCase() === email)?.email
 }
 
 export const token = () => TOKENS[currency.value as Currency]
 /** An amount of the chosen currency, with its name. */
 export const priced = (amount: bigint) => money(amount, { token: token() })
-export const total = () => form.many ? totalOf(people.found() ?? []) : rows().reduce((sum, { amount }) => sum + parseAmount(amount.value), 0n)
+export const total = () =>
+  form.many ? totalOf(people.found() ?? []) : rows().reduce((sum, { amount }) => sum + parseAmount(amount.value), 0n)
 
 /** While the button works on something, it says what. */
 export function busy(text?: string) {

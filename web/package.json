@@ -11,7 +11,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "lint": "oxlint",
+    "lint": "oxlint && prettier --check .",
+    "format": "prettier --write .",
     "test": "playwright test",
     "prover": "node scripts/get-prover.mjs",
     "mailbox": "vite build --config mailbox/vite.config.ts && node dist-mailbox/main.js"
@@ -39,6 +40,7 @@
     "@types/snarkjs": "0.7.9",
     "oxlint": "1.100.0",
     "playwright-core": "1.58.2",
+    "prettier": "3.10.3",
     "typescript": "5.9.3",
     "vite": "8.4.5"
   },

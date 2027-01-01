@@ -32,10 +32,22 @@ export function showCollect(page: Page) {
   for (const step of ['#confirm', '#claim']) showFileHelp(get(`${step} .file-help`), receiver?.email)
   showAddress(get('#claim-from'), approver.email)
   get('#claim-note').textContent = translate(page.blocked ?? '')
-  showCompose(get<HTMLAnchorElement>('#ask-approval'), { ...approvalDraft(details!, urlOf(approvalLink(id, pack(details!)))), to: approver.email }, receiver?.email)
+  showCompose(
+    get<HTMLAnchorElement>('#ask-approval'),
+    { ...approvalDraft(details!, urlOf(approvalLink(id, pack(details!)))), to: approver.email },
+    receiver?.email,
+  )
   if (receiver) showAddress(get('#write-from'), receiver.email)
   get('#wallet-subject').textContent = walletSubject()
-  showCompose(get<HTMLAnchorElement>('#write'), { to: MAILBOX, subject: walletSubject(), body: t('With this email I choose the wallet where I get my money. It does not send money to anyone.') }, receiver?.email)
+  showCompose(
+    get<HTMLAnchorElement>('#write'),
+    {
+      to: MAILBOX,
+      subject: walletSubject(),
+      body: t('With this email I choose the wallet where I get my money. It does not send money to anyone.'),
+    },
+    receiver?.email,
+  )
 
   if (showDeliver({ ...page, simulated: plays.receiver }, page.handed.length, () => ask(page))) {
     message(result, 'success', t('Delivered'), t('{person} can already see it, and has to approve it.', { person: approver.email }))
@@ -43,11 +55,18 @@ export function showCollect(page: Page) {
 
   const next = milestonesOf(page).find(({ state }) => state === 'open')
   const [ana, dana] = [SIMULATED.receiver, SIMULATED.approver].map(person => person.split(' ')[0])
-  if (receiver && !confirmed) offer(plays.receiver ? { label: t('Simulate the email of {name}', { name: ana }), write: writeChoice, use: take } : undefined)
-  else offer(plays.approver && next ? {
-    label: t('Simulate the approval of {name}', { name: dana }), use: take,
-    write: () => simulateEmail(next.signed ?? '', record.created_at),
-  } : undefined)
+  if (receiver && !confirmed)
+    offer(plays.receiver ? { label: t('Simulate the email of {name}', { name: ana }), write: writeChoice, use: take } : undefined)
+  else
+    offer(
+      plays.approver && next
+        ? {
+            label: t('Simulate the approval of {name}', { name: dana }),
+            use: take,
+            write: () => simulateEmail(next.signed ?? '', record.created_at),
+          }
+        : undefined,
+    )
 }
 
 // The receiver, first step: a wallet.
@@ -62,7 +81,8 @@ get('#write-address').addEventListener('click', () => {
 })
 async function useWallet() {
   const [page, address] = [currentPage()!, wallet.value.trim()]
-  const problem = isAddress(address) ? await obstacle(address, page.record.escrow.token).catch((reason: Error) => reason.message)
+  const problem = isAddress(address)
+    ? await obstacle(address, page.record.escrow.token).catch((reason: Error) => reason.message)
     : 'Write a Stellar address. It starts with G or C.'
   if (currentPage() !== page || wallet.value.trim() !== address) return
   if (!problem) return update({ chosen: address })
@@ -70,8 +90,12 @@ async function useWallet() {
   wallet.focus()
 }
 get('#use-wallet').addEventListener('click', useWallet)
-wallet.addEventListener('keydown', event => { if (event.key === 'Enter') useWallet() })
-wallet.addEventListener('input', () => { get('#wallet-error').textContent = '' })
+wallet.addEventListener('keydown', event => {
+  if (event.key === 'Enter') useWallet()
+})
+wallet.addEventListener('input', () => {
+  get('#wallet-error').textContent = ''
+})
 for (const way of ['create', 'find'] as const) {
   get(`#${way}-my-wallet`).addEventListener('click', async ({ currentTarget }) => {
     const page = currentPage()

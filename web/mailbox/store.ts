@@ -27,7 +27,7 @@ export type Job = {
 /** The last email about the wallet, and the last one about each milestone. */
 export type Progress = { [about: string]: Job }
 /** A person who asked for the news with an email of their own, and what they already know. */
-export type Reader = { to: string, language: string, told: string[], letters: number[] }
+export type Reader = { to: string; language: string; told: string[]; letters: number[] }
 export type Who = 'receiver' | 'approver'
 export type Entry = {
   id: string
@@ -48,11 +48,16 @@ export type Entry = {
   news?: Reader[]
 }
 /** Several payments with one approver. Kept while there is something left to pay. */
-export type List = { id: string, packed: string, news?: Reader[] }
-const readAll = <Kept extends { id: string }>(folder: string) => new Map(readdirSync(folder).filter(file => file.endsWith('.json')).map(file => {
-  const kept: Kept = JSON.parse(readFileSync(join(folder, file), 'utf8'))
-  return [kept.id, kept]
-}))
+export type List = { id: string; packed: string; news?: Reader[] }
+const readAll = <Kept extends { id: string }>(folder: string) =>
+  new Map(
+    readdirSync(folder)
+      .filter(file => file.endsWith('.json'))
+      .map(file => {
+        const kept: Kept = JSON.parse(readFileSync(join(folder, file), 'utf8'))
+        return [kept.id, kept]
+      }),
+  )
 export const entries = readAll<Entry>(ESCROWS)
 export const lists = readAll<List>(LISTS)
 export const isList = (kept: Entry | List): kept is List => !('progress' in kept)
@@ -62,25 +67,28 @@ export function save(kept: Entry | List) {
   renameSync(path + '.new', path)
 }
 export const forgetFile = ({ id }: List) => unlinkSync(join(LISTS, `${id}.json`))
-export const withoutAddresses = (reason: unknown) => (reason instanceof Error ? reason.message : JSON.stringify(reason) ?? '').replace(/\S+@\S+/g, '(address)').slice(0, 200)
+export const withoutAddresses = (reason: unknown) =>
+  (reason instanceof Error ? reason.message : (JSON.stringify(reason) ?? '')).replace(/\S+@\S+/g, '(address)').slice(0, 200)
 export const log = (entry: Entry | List, about: string, words: string) => console.log(`${entry.id.slice(0, 8)} ${about}: ${words}`)
-export const keptFor = (entry: Entry) => entry.list ? lists.get(entry.list) : entry
-export const textOf = (kept: Entry | List) => isList(kept) ? kept.packed : `${kept.id}/${kept.packed}`
+export const keptFor = (entry: Entry) => (entry.list ? lists.get(entry.list) : entry)
+export const textOf = (kept: Entry | List) => (isList(kept) ? kept.packed : `${kept.id}/${kept.packed}`)
 
 export const originalOf = (fingerprint: string) => join(ORIGINALS, fingerprint)
-export const sizeOf = (names: string[]) => names.reduce((all, name) => all + (existsSync(originalOf(name)) ? statSync(originalOf(name)).size : 0), 0)
+export const sizeOf = (names: string[]) =>
+  names.reduce((all, name) => all + (existsSync(originalOf(name)) ? statSync(originalOf(name)).size : 0), 0)
 
 /**
  * The last email with which someone chose a wallet for the money of a payer. Only that payer finds it again:
  * anyone else could deposit a cent for an address just to see its wallet.
  */
-const choiceOf = (address: string, payer: string) => join(CHOICES, createHash('sha256').update(`${address.toLowerCase()} ${payer}`).digest('hex'))
-export function lastChoice(address: string, payer: string): { sentAt: number, headers: string } | undefined {
+const choiceOf = (address: string, payer: string) =>
+  join(CHOICES, createHash('sha256').update(`${address.toLowerCase()} ${payer}`).digest('hex'))
+export function lastChoice(address: string, payer: string): { sentAt: number; headers: string } | undefined {
   const path = choiceOf(address, payer)
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined
 }
 export function keepChoice({ sender, sentAt, keyName }: SignedEmail, headers: string, payer: string) {
   // The simulated people of the demo are the same for everybody, so only the tests keep theirs.
-  if (isSimulated(keyName) && !process.env.KEEP_SIMULATED || (lastChoice(sender, payer)?.sentAt ?? 0) >= sentAt) return
+  if ((isSimulated(keyName) && !process.env.KEEP_SIMULATED) || (lastChoice(sender, payer)?.sentAt ?? 0) >= sentAt) return
   writeFileSync(choiceOf(sender, payer), JSON.stringify({ sentAt, headers }), { mode: 0o600 })
 }

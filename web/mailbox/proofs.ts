@@ -54,7 +54,9 @@ function hold(entry: Entry, about: string) {
 /** What an email does in its escrow, and how. Asks the contract if it would accept it, before spending time on a proof. */
 async function check(entry: Entry, email: SignedEmail) {
   const details = unpack(entry.packed!)!
-  const record = await outside.readEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
+  const record = await outside.readEscrow(entry.id).catch(() => {
+    throw new TryLater(say('Stellar Testnet did not answer. Try again.'))
+  })
   if (!record) throw new Error(say('Check that the link is complete, or ask the payer to copy it again.'))
   const { action, signer, claimant } = await purposeOf(email, details, record).catch((reason: Error) => {
     throw reason.message.startsWith('Stellar Testnet did not answer') ? new TryLater(reason.message) : new Refused(reason.message)
@@ -63,9 +65,15 @@ async function check(entry: Entry, email: SignedEmail) {
   const shown = { signer, nullifier: nullifierOf(email.signature), date: email.date }
   const job = { about: choosing ? 'wallet' : String(action.milestone), claimant, code: details.code, payer: record.escrow.payer }
   if (isWork(entry.id) && !choosing) {
-    return { ...job, send: async (proof: EncodedProof) => inTurn(async () => outside.approveWork(entry.id, action.milestone, shown, proof, await feeAccount())) }
+    return {
+      ...job,
+      send: async (proof: EncodedProof) =>
+        inTurn(async () => outside.approveWork(entry.id, action.milestone, shown, proof, await feeAccount())),
+    }
   }
-  const refuse = (failure?: Failure) => { throw new Refused(reasonOf(failure, choosing) ?? say('The contract did not accept this email.')) }
+  const refuse = (failure?: Failure) => {
+    throw new Refused(reasonOf(failure, choosing) ?? say('The contract did not accept this email.'))
+  }
   try {
     await outside.checkEmail(entry.id, action, shown, flight.proof)
   } catch (reason) {
@@ -76,11 +84,14 @@ async function check(entry: Entry, email: SignedEmail) {
     if ('milestone' in action && email.sentAt < Number(record.created_at)) refuse(Failure.EmailTooEarly)
     if ('milestone' in action && email.sentAt >= Number(record.escrow.milestones[action.milestone].email_by)) refuse(Failure.EmailTooLate)
   }
-  return { ...job, send: async (proof: EncodedProof) => inTurn(async () => outside.sendEmail(entry.id, action, shown, proof, await feeAccount())) }
+  return {
+    ...job,
+    send: async (proof: EncodedProof) => inTurn(async () => outside.sendEmail(entry.id, action, shown, proof, await feeAccount())),
+  }
 }
 
 // One proof at a time: each one takes a gigabyte of memory for some seconds.
-type Work = { entry: Entry, about: string, attempt: number }
+type Work = { entry: Entry; about: string; attempt: number }
 export const proofs = queue<Work>(finish)
 export function enqueue(entry: Entry, about: string, attempt = 1) {
   entry.progress[about] = { state: 'queued' }
@@ -88,10 +99,13 @@ export function enqueue(entry: Entry, about: string, attempt = 1) {
   proofs.add({ entry, about, attempt })
 }
 /** How the emails of an escrow are going, and how many go before the ones that wait. */
-export const progressFor = (entry: Entry): Progress => Object.fromEntries(Object.entries(entry.progress).map(([about, job]) => {
-  const ahead = job.state === 'queued' ? proofs.ahead(other => other.entry === entry && other.about === about) : undefined
-  return [about, ahead ? { ...job, ahead } : job]
-}))
+export const progressFor = (entry: Entry): Progress =>
+  Object.fromEntries(
+    Object.entries(entry.progress).map(([about, job]) => {
+      const ahead = job.state === 'queued' ? proofs.ahead(other => other.entry === entry && other.about === about) : undefined
+      return [about, ahead ? { ...job, ahead } : job]
+    }),
+  )
 
 async function finish({ entry, about, attempt }: Work) {
   const start = Date.now()
@@ -109,7 +123,8 @@ async function finish({ entry, about, attempt }: Work) {
     await settle(entry, about)
   } catch (reason) {
     // The numbers of Trustless Work mean something else. If it said no, the next attempt finds out why.
-    const problem = reason instanceof Refused ? reason.message : isWork(entry.id) ? undefined : reasonOf(failureOf(reason), about === 'wallet')
+    const problem =
+      reason instanceof Refused ? reason.message : isWork(entry.id) ? undefined : reasonOf(failureOf(reason), about === 'wallet')
     const text = reason instanceof Error ? reason.message.slice(0, 200) : String(reason)
     log(entry, about, `attempt ${attempt} failed: ${problem ?? text.replace(/\S+@\S+/g, '(address)')}`)
     if (!problem && attempt < 4) {

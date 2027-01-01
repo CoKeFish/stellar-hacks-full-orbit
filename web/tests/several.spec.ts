@@ -17,12 +17,28 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
   await expect(page.locator('#receiver')).toBeHidden()
   await accessible(page)
 
-  await list.fill(['Name, email, amount', 'Ana Ruiz, ana@studio.example, 60', 'Bruno, bruno@@studio.example, 45', 'Carla, ana@studio.example, 30', 'Diego, diego@studio.example, a lot', 'Eva, eva@studio.example', 'Félix 20'].join('\n'))
+  await list.fill(
+    [
+      'Name, email, amount',
+      'Ana Ruiz, ana@studio.example, 60',
+      'Bruno, bruno@@studio.example, 45',
+      'Carla, ana@studio.example, 30',
+      'Diego, diego@studio.example, a lot',
+      'Eva, eva@studio.example',
+      'Félix 20',
+    ].join('\n'),
+  )
   await next.click()
-  await expect(page.locator('#people-error')).toHaveText([
-    'Line 3: “bruno@@studio.example” is not a whole email address.', 'Line 4: ana@studio.example is already on line 2.',
-    'Line 5: “a lot” is not an amount. Write it like 1250.5, without other signs.', 'Line 6: the amount is missing, after the email address.', 'Line 7: the email address is missing.',
-  ].join('\n'), { useInnerText: true })
+  await expect(page.locator('#people-error')).toHaveText(
+    [
+      'Line 3: “bruno@@studio.example” is not a whole email address.',
+      'Line 4: ana@studio.example is already on line 2.',
+      'Line 5: “a lot” is not an amount. Write it like 1250.5, without other signs.',
+      'Line 6: the amount is missing, after the email address.',
+      'Line 7: the email address is missing.',
+    ].join('\n'),
+    { useInnerText: true },
+  )
   await accessible(page)
   // Only the titles of the columns are left out: any other line is a person.
   await list.fill('Ana Ruiz, Mail design\nBruno, bruno@studio.example, 45\nCarla, carla@studio.example, 30')
@@ -39,7 +55,9 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
   await expect(page.locator('#people-error')).toContainText('up to 30 people, and this list has 31')
 
   // As a spreadsheet copies it, and as people write it.
-  await list.fill('Name\tEmail\tAmount\tJob\nAna Ruiz\tana@studio.example\t60\tLogo design\nBruno Díaz <bruno@studio.example>; 45.5; Menu, in two languages\n\ncarla@studio.example 30')
+  await list.fill(
+    'Name\tEmail\tAmount\tJob\nAna Ruiz\tana@studio.example\t60\tLogo design\nBruno Díaz <bruno@studio.example>; 45.5; Menu, in two languages\n\ncarla@studio.example 30',
+  )
   await next.click()
   await expect(page.locator('#stages [aria-current=step] > h2')).toHaveText('Who approves?')
   await expect(page.locator('#stages')).toContainText('People: 3. In all: 135.5 USDC.')
@@ -50,7 +68,9 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
   await expect(page.locator('[name=amount]')).toBeHidden()
   const year = nextJanuary()
   await page.locator('[name=due]').fill(`${year}-01-31`)
-  await expect(page.locator('.agreement:visible')).toHaveText(`135.5 USDC for 3 people. dana@studio.example approves each one with an email, until the end of January 31, ${year}. What is not approved can be refunded to you from February 7, ${year}.`)
+  await expect(page.locator('.agreement:visible')).toHaveText(
+    `135.5 USDC for 3 people. dana@studio.example approves each one with an email, until the end of January 31, ${year}. What is not approved can be refunded to you from February 7, ${year}.`,
+  )
   await expect(next).toHaveText('Deposit 135.5 USDC')
   // The same milestones for everyone, and no more than what fits in one transaction.
   await page.locator('#add').click()
@@ -77,7 +97,12 @@ test('someone pays a whole list with one deposit, and hears what is wrong on eac
 })
 
 test('an amount is divided without losing a cent, and the link of a group is whole or nothing', () => {
-  for (const [amount, parts] of [[100_0000000n, 3], [1n, 2], [5_0000001n, 3], [60_0000000n, 1]] as const) {
+  for (const [amount, parts] of [
+    [100_0000000n, 3],
+    [1n, 2],
+    [5_0000001n, 3],
+    [60_0000000n, 1],
+  ] as const) {
     const shares = split(amount, parts)
     expect(shares).toHaveLength(parts)
     expect(shares.reduce((sum, share) => sum + share, 0n)).toBe(amount)
@@ -88,7 +113,8 @@ test('an amount is divided without losing a cent, and the link of a group is who
   const packed = packGroup(all)
   expect(packed).toMatch(/^[\w-]+\.[\w-]+$/)
   expect(unpackGroup(packed)).toEqual(all)
-  for (const damaged of [packed.slice(0, -9), packed.slice(9), packed.replace('.', ''), 'hello', '', '.']) expect(unpackGroup(damaged)).toBeUndefined()
+  for (const damaged of [packed.slice(0, -9), packed.slice(9), packed.replace('.', ''), 'hello', '', '.'])
+    expect(unpackGroup(damaged)).toBeUndefined()
   // From the escrow of one person, nobody recognizes the others.
   const each = all.people.map((_, index) => detailsOf(all, index))
   expect(new Set(each.map(({ code }) => code)).size).toBe(all.people.length)
@@ -124,7 +150,12 @@ test('the payer follows everyone in one page, and what needs attention comes fir
   await expect(page.locator('#group-parts')).toHaveText('10 XLM paid, 150 XLM in escrow, 50 XLM refunded')
   await expect(names(page)).toHaveText(['Carla Mena', 'Diego Paz', 'Bruno Díaz', 'Félix Sosa', 'Ana Ruiz', 'Eva Gil'])
   await expect(rows(page).locator('.status')).toHaveText([
-    'Carla Mena has to choose a wallet.', 'Nobody approved it in time. The money can go back to the payer.', 'dana@gmail.com has to approve it.', 'The day to approve it has passed', /^Paid /, /^Refunded /,
+    'Carla Mena has to choose a wallet.',
+    'Nobody approved it in time. The money can go back to the payer.',
+    'dana@gmail.com has to approve it.',
+    'The day to approve it has passed',
+    /^Paid /,
+    /^Refunded /,
   ])
   await expect(rows(page).first().locator('.due')).toHaveAttribute('data-soon', '')
   await expect(rows(page).nth(3).locator('.due')).toContainText('It can be refunded from')
@@ -135,7 +166,12 @@ test('the payer follows everyone in one page, and what needs attention comes fir
   // What happened with someone, each thing with its transaction.
   const ana = rows(page).filter({ hasText: 'Ana Ruiz' })
   await ana.locator('summary').click()
-  await expect(ana.locator('.history li')).toHaveText([/Deposit made/, /They chose the wallet/, /Postpaid sent them their link/, /10 XLM paid/])
+  await expect(ana.locator('.history li')).toHaveText([
+    /Deposit made/,
+    /They chose the wallet/,
+    /Postpaid sent them their link/,
+    /10 XLM paid/,
+  ])
   await expect(ana.locator('.history a')).toHaveCount(3)
   await expect(ana.locator('.history a').last()).toHaveAttribute('href', new RegExp(`${'c'.repeat(64)}$`))
 
@@ -177,7 +213,10 @@ test('without the mailbox, the payer sends the links from their own email', asyn
   await expect(rows(page).first().locator('.status')).toHaveText('Send Ana Ruiz their link.')
   const write = rows(page).first().getByRole('link', { name: 'Write the email' })
   expect(decodeURIComponent((await write.getAttribute('href'))!)).toContain(`/#/escrow/${all.people[0].id}/`)
-  await write.evaluate(link => { link.addEventListener('click', event => event.preventDefault(), { once: true }); (link as HTMLElement).click() })
+  await write.evaluate(link => {
+    link.addEventListener('click', event => event.preventDefault(), { once: true })
+    ;(link as HTMLElement).click()
+  })
   // The next one comes up, and this one waits for the wallet.
   await expect(rows(page).filter({ hasText: 'Ana Ruiz' }).locator('.status')).toHaveText('Ana Ruiz has to choose a wallet.')
   await expect(names(page).first()).toHaveText('Bruno Díaz')
@@ -207,14 +246,22 @@ test('whoever approves has one page for everyone, with one email for each person
   const email = decodeURIComponent((await approve.getAttribute('href'))!).replace(/\+/g, ' ')
   expect(email).toContain('Approved: BK77-3')
   expect(email).toContain('pay@')
-  await approve.evaluate(link => { link.addEventListener('click', event => event.preventDefault(), { once: true }); (link as HTMLElement).click() })
+  await approve.evaluate(link => {
+    link.addEventListener('click', event => event.preventDefault(), { once: true })
+    ;(link as HTMLElement).click()
+  })
   await expect(rows(page).first().locator('.status')).toHaveText('Waiting for your email. It can take a minute.')
   await expect(rows(page).first().getByRole('link', { name: 'Open it again' })).toBeVisible()
   await accessible(page)
   for (const width of [320, 1280]) await fitsIn(page, width)
 
   // A link that says something else than Stellar does not open.
-  const other = packGroup({ ...all, approver: all.approver, people: all.people.map(person => ({ ...person })), reference: 'Approved: XX11' })
+  const other = packGroup({
+    ...all,
+    approver: all.approver,
+    people: all.people.map(person => ({ ...person })),
+    reference: 'Approved: XX11',
+  })
   await page.goto(`/#/approvals/${idOf(all)}/${other}`)
   await expect(page.locator('#title')).toHaveText('Escrow not found')
 })

@@ -32,14 +32,20 @@ function showStory(page: Page) {
   get('#escrow-handed').replaceChildren(...waiting.map(delivery => showDelivery(delivery, details!)))
   const receipts = remembered().find(entry => entry.id === id)?.receipts ?? {}
   const events = eventsOf({
-    record, handed, letters: heard?.people[0].letters, approver: heard?.approver,
+    record,
+    handed,
+    letters: heard?.people[0].letters,
+    approver: heard?.approver,
     transactionOf: about => page.progress?.[about]?.transaction ?? (typeof about === 'number' ? receiptsOf(page)[about] : receipts[about]),
   })
   get('#escrow-past').hidden = !details
   showHistory(get('#escrow-past .history'), events)
   // Before it answers, the mailbox may not know this escrow, and it would refuse the email.
-  news.show(paying && details && posts && heard && !demo && milestones.some(({ state }) => state !== 'paid' && state !== 'refunded')
-    ? { book: bookOf(id, pack(details)), name: details.name, on: heard.news, from: page.self ? details.approver.email : undefined } : undefined)
+  news.show(
+    paying && details && posts && heard && !demo && milestones.some(({ state }) => state !== 'paid' && state !== 'refunded')
+      ? { book: bookOf(id, pack(details)), name: details.name, on: heard.news, from: page.self ? details.approver.email : undefined }
+      : undefined,
+  )
 }
 const news = newsBox(get('#escrow-news'))
 
@@ -60,8 +66,7 @@ function show(page: Page): [title: string, intro: string] {
   const byEmail = escrow.receiver.tag === 'Email'
 
   get('#worth').textContent = money(paid + waiting + expired + refunded, escrow)
-  get('#worth-of').textContent = parts.length > 1 ? parts.join(', ')
-    : paid ? t('Paid') : refunded ? t('Refunded') : t('In escrow')
+  get('#worth-of').textContent = parts.length > 1 ? parts.join(', ') : paid ? t('Paid') : refunded ? t('Refunded') : t('In escrow')
   get('#escrow-token').hidden = currencyOf(escrow.token) !== undefined
   get('#escrow-dollars').hidden = currencyOf(escrow.token) !== 'USDC'
   get<HTMLAnchorElement>('#escrow-token a').href = `${explorer}/contract/${escrow.token}`
@@ -76,7 +81,7 @@ function show(page: Page): [title: string, intro: string] {
   get('#escrow-due').parentElement!.hidden = !single || milestones[0].state !== 'open'
   get('#escrow-due').textContent = formatDate(milestones[0].email_by)
   showLedger(page)
-  get('#parts').hidden = busy || single && !!details
+  get('#parts').hidden = busy || (single && !!details)
   get('#proof').hidden = !busy
   get('#all-paid').hidden = !paid || waiting + expired + refunded > 0n
   if (proving !== undefined && working() !== id) {
@@ -97,20 +102,34 @@ function show(page: Page): [title: string, intro: string] {
   showStory(page)
   refund.hidden = !expired || busy
   get('#refund span').textContent = t('Refund {amount} to the payer', { amount: money(expired, escrow) })
-  showReceipt(waiting || expired ? undefined : Object.values(receiptsOf(page)).at(-1) ?? '')
+  showReceipt(waiting || expired ? undefined : (Object.values(receiptsOf(page)).at(-1) ?? ''))
 
-  return [details?.name || t('Escrow'),
-    !details && waiting ? t('This is what everyone can see on Stellar. To get the money, ask the payer for the whole link.')
-      : waiting && paying ? page.self ? t('You pay and approve. The money waits until you send an email.') : t('You pay. The money waits until the approver sends an email.')
-        : waiting ? t('You receive this money. Follow the steps to get it.')
-          : expired ? t('The time to use the email has passed. What is left can be refunded to the payer.')
-            : refunded ? t('This escrow has ended.') : t('Everything was paid.')]
+  return [
+    details?.name || t('Escrow'),
+    !details && waiting
+      ? t('This is what everyone can see on Stellar. To get the money, ask the payer for the whole link.')
+      : waiting && paying
+        ? page.self
+          ? t('You pay and approve. The money waits until you send an email.')
+          : t('You pay. The money waits until the approver sends an email.')
+        : waiting
+          ? t('You receive this money. Follow the steps to get it.')
+          : expired
+            ? t('The time to use the email has passed. What is left can be refunded to the payer.')
+            : refunded
+              ? t('This escrow has ended.')
+              : t('Everything was paid.'),
+  ]
 }
 
 onChange(page => show(page)[1])
 
 /** Returns the heading of the page, or undefined if there is no such escrow. */
-export async function openEscrow(id: string, packed?: string, paying = false): Promise<[title: string, intro: string, demo: boolean] | undefined> {
+export async function openEscrow(
+  id: string,
+  packed?: string,
+  paying = false,
+): Promise<[title: string, intro: string, demo: boolean] | undefined> {
   if (isWork(id)) return undefined // its receiver goes to Trustless Work
   const found = await findEscrow(id, packed)
   if (!found) return undefined
@@ -121,7 +140,12 @@ export async function openEscrow(id: string, packed?: string, paying = false): P
   const entry = remembered().find(entry => entry.id === id)
   const demo = !!details?.approver.keys.some(isSimulated)
   const page: Page = {
-    ...found, paying, demo, blocked: await obstacleOf(record), self: !!entry?.self, handed: [],
+    ...found,
+    paying,
+    demo,
+    blocked: await obstacleOf(record),
+    self: !!entry?.self,
+    handed: [],
     // In the browser of the payer, the wallet is the payer's.
     chosen: entry?.mine || remembered().some(other => other.group && other.mine && id.startsWith(other.id)) ? undefined : myWallet(),
     plays: { approver: await canPlay(details?.approver, signers.approver), receiver: await canPlay(details?.receiver, signers.receiver) },
@@ -135,10 +159,11 @@ export async function openEscrow(id: string, packed?: string, paying = false): P
   if (details && milestonesOf(page).some(({ state }) => collectable(state))) {
     showSigner(page, details, () => currentPage()?.id === id)
     follow(id, pack(details), heard => hearAll(page, heard))
-    if (paying && !demo) canSendLinks().then(posts => {
-      page.posts = posts
-      refresh(id)
-    })
+    if (paying && !demo)
+      canSendLinks().then(posts => {
+        page.posts = posts
+        refresh(id)
+      })
   } else if (details) {
     ask(page) // it has the receipts
     showWhoSigned(page, details, () => currentPage()?.id === id)
@@ -146,7 +171,8 @@ export async function openEscrow(id: string, packed?: string, paying = false): P
   return [...heading, demo]
 }
 
-const obstacleOf = async ({ wallet, escrow }: Found['record']) => wallet ? obstacle(wallet, escrow.token).catch(() => undefined) : undefined
+const obstacleOf = async ({ wallet, escrow }: Found['record']) =>
+  wallet ? obstacle(wallet, escrow.token).catch(() => undefined) : undefined
 
 /** The mailbox writes to the other people. If it cannot, the payer sees an email to send. */
 async function tellPeople(page: Page, details: Details) {
@@ -161,7 +187,7 @@ export async function renew() {
   const page = currentPage()
   if (!page || working()) return
   const record = await getEscrow(page.id).catch(() => undefined)
-  const blocked = record && await obstacleOf(record)
+  const blocked = record && (await obstacleOf(record))
   if (!record || working() || currentPage() !== page) return
   Object.assign(page, { record, blocked })
   refresh(page.id)
@@ -190,5 +216,11 @@ refund.addEventListener('click', async () => {
   if (!refresh(id)) return
   if (transaction) showReceipt(transaction)
   if (problem) message(result, 'warning', t('Not refunded yet'), problem)
-  else message(result, 'success', t('Money refunded'), t('{amount} went back to {payer}.', { amount: money(refunded, record.escrow), payer: shortKey(record.escrow.payer) }))
+  else
+    message(
+      result,
+      'success',
+      t('Money refunded'),
+      t('{amount} went back to {payer}.', { amount: money(refunded, record.escrow), payer: shortKey(record.escrow.payer) }),
+    )
 })

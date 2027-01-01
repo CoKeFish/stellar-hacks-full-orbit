@@ -23,15 +23,28 @@ const HISTORY = 'https://horizon-testnet.stellar.org/ledgers'
 async function lookUp(credentialId: string): Promise<StoredCredential | null> {
   const id = atob(credentialId.replace(/-/g, '+').replace(/_/g, '/'))
   const hex = Array.from(id, char => char.charCodeAt(0).toString(16).padStart(2, '0')).join('')
-  const { contracts } = await (await fetch(`${INDEX}/${hex}`)).json() as { contracts?: { contract_id: string, first_seen_ledger: number, derived_address: boolean }[] }
+  const { contracts } = (await (await fetch(`${INDEX}/${hex}`)).json()) as {
+    contracts?: { contract_id: string; first_seen_ledger: number; derived_address: boolean }[]
+  }
   const wallet = contracts?.find(contract => contract.derived_address)
   if (!wallet) return null
-  const { _embedded: { records } } = await (await fetch(`${HISTORY}/${wallet.first_seen_ledger}/transactions?limit=200`)).json() as { _embedded: { records: { hash: string, envelope_xdr: string }[] } }
+  const {
+    _embedded: { records },
+  } = (await (await fetch(`${HISTORY}/${wallet.first_seen_ledger}/transactions?limit=200`)).json()) as {
+    _embedded: { records: { hash: string; envelope_xdr: string }[] }
+  }
   const creation = records.find(({ envelope_xdr }) => atob(envelope_xdr).includes(id))
-  return creation ? {
-    credentialId, contractId: wallet.contract_id, createdAt: Date.now(), publicKey: undefined as never, // the kit reads it from that transaction
-    birthWasmHash: ACCOUNT_CODE, creationTransactionHash: creation.hash, creationLedger: Number(wallet.first_seen_ledger),
-  } : null
+  return creation
+    ? {
+        credentialId,
+        contractId: wallet.contract_id,
+        createdAt: Date.now(),
+        publicKey: undefined as never, // the kit reads it from that transaction
+        birthWasmHash: ACCOUNT_CODE,
+        creationTransactionHash: creation.hash,
+        creationLedger: Number(wallet.first_seen_ledger),
+      }
+    : null
 }
 
 export const hasPasskeys = () => 'PublicKeyCredential' in window
@@ -48,10 +61,13 @@ async function listen<Response extends { clientExtensionResults: AuthenticationE
 async function directly<Response>(request: () => Promise<Response>) {
   const { credentials } = navigator
   const { get, create } = CredentialsContainer.prototype
-  Object.defineProperty(navigator, 'credentials', { configurable: true, value: {
-    get: (options: CredentialRequestOptions) => get.call(credentials, options),
-    create: (options: CredentialCreationOptions) => create.call(credentials, options),
-  } })
+  Object.defineProperty(navigator, 'credentials', {
+    configurable: true,
+    value: {
+      get: (options: CredentialRequestOptions) => get.call(credentials, options),
+      create: (options: CredentialCreationOptions) => create.call(credentials, options),
+    },
+  })
   try {
     return await request()
   } finally {
@@ -69,7 +85,9 @@ function insist<Response>(request: () => Promise<Response>) {
   const help = get('#passkey-help')
   const button = help.querySelector('button')!
   return new Promise<Response>((resolve, reject) => {
-    const patience = setTimeout(() => { help.hidden = false }, 5000)
+    const patience = setTimeout(() => {
+      help.hidden = false
+    }, 5000)
     const end = () => {
       clearTimeout(patience)
       help.hidden = true
@@ -78,15 +96,18 @@ function insist<Response>(request: () => Promise<Response>) {
     let last = 0
     const ask = (direct: boolean) => {
       const turn = ++last
-      ;(direct ? directly(request) : request()).then(response => {
-        if (direct) localStorage.setItem(DIRECT, 'yes')
-        end()
-        resolve(response)
-      }, reason => {
-        if (turn !== last) return // the new request cancels this one
-        end()
-        reject(reason)
-      })
+      ;(direct ? directly(request) : request()).then(
+        response => {
+          if (direct) localStorage.setItem(DIRECT, 'yes')
+          end()
+          resolve(response)
+        },
+        reason => {
+          if (turn !== last) return // the new request cancels this one
+          end()
+          reject(reason)
+        },
+      )
     }
     button.onclick = () => ask(true)
     ask(localStorage.getItem(DIRECT) !== null)
@@ -94,22 +115,48 @@ function insist<Response>(request: () => Promise<Response>) {
 }
 
 let finding = false
-let loading: Promise<{ kit: SmartAccountKit, storage: StorageAdapter }> | undefined
+let loading: Promise<{ kit: SmartAccountKit; storage: StorageAdapter }> | undefined
 /** The code to sign with passkeys is only downloaded when someone uses one. */
-const open = () => loading ??= Promise.all([import('smart-account-kit'), import('@simplewebauthn/browser')]).then(([{ SmartAccountKit, IndexedDBStorage }, { startAuthentication, startRegistration }]) => {
-  const storage = new class extends IndexedDBStorage {
-    /** The passkey that the person just chose, if this browser does not know it. */
-    override get = async (id: string) => await super.get(id) ?? (finding ? await lookUp(id) : null)
-  }()
-  return { storage, kit: new SmartAccountKit({
-    ...NETWORK, storage, accountWasmHash: ACCOUNT_CODE, webauthnVerifierAddress: PASSKEY_VERIFIER,
-    webAuthn: {
-      startRegistration: async options => listen(await insist(() => startRegistration({ ...options, optionsJSON: { ...options.optionsJSON, extensions: { ...options.optionsJSON.extensions, ...extensions } } }))),
-      startAuthentication: async options => listen(await insist(() => startAuthentication({ ...options, optionsJSON: { ...options.optionsJSON, extensions: { ...options.optionsJSON.extensions, ...extensions } } }))),
+const open = () =>
+  (loading ??= Promise.all([import('smart-account-kit'), import('@simplewebauthn/browser')]).then(
+    ([{ SmartAccountKit, IndexedDBStorage }, { startAuthentication, startRegistration }]) => {
+      const storage = new (class extends IndexedDBStorage {
+        /** The passkey that the person just chose, if this browser does not know it. */
+        override get = async (id: string) => (await super.get(id)) ?? (finding ? await lookUp(id) : null)
+      })()
+      return {
+        storage,
+        kit: new SmartAccountKit({
+          ...NETWORK,
+          storage,
+          accountWasmHash: ACCOUNT_CODE,
+          webauthnVerifierAddress: PASSKEY_VERIFIER,
+          webAuthn: {
+            startRegistration: async options =>
+              listen(
+                await insist(() =>
+                  startRegistration({
+                    ...options,
+                    optionsJSON: { ...options.optionsJSON, extensions: { ...options.optionsJSON.extensions, ...extensions } },
+                  }),
+                ),
+              ),
+            startAuthentication: async options =>
+              listen(
+                await insist(() =>
+                  startAuthentication({
+                    ...options,
+                    optionsJSON: { ...options.optionsJSON, extensions: { ...options.optionsJSON.extensions, ...extensions } },
+                  }),
+                ),
+              ),
+          },
+          rpName: 'Postpaid',
+          sessionExpiryMs: 365 * 86_400_000, // it only remembers which wallet: each payment asks for the passkey
+        }),
+      }
     },
-    rpName: 'Postpaid', sessionExpiryMs: 365 * 86_400_000, // it only remembers which wallet: each payment asks for the passkey
-  }) }
-})
+  ))
 
 /** Asks for a passkey and deploys its wallet. */
 export async function createWallet(label: string) {
@@ -117,11 +164,16 @@ export async function createWallet(label: string) {
   // A passkey whose wallet did not get to the network last time.
   const [pending] = await kit.credentials.getPending()
   const { contractId, relayerPayload, credentialId } = pending
-    ? { ...await kit.credentials.deploy(pending.credentialId), credentialId: pending.credentialId }
+    ? { ...(await kit.credentials.deploy(pending.credentialId)), credentialId: pending.credentialId }
     : await kit.createWallet('Postpaid', label, { authenticatorSelection: { residentKey: 'required' } })
   const { hash, ledger } = await sendSigned(relayerPayload!)
   // The kit checks this against the network before it trusts the wallet.
-  await storage.update(credentialId, { deploymentStatus: 'deployed', deploymentTransactionHash: hash, creationTransactionHash: hash, creationLedger: ledger })
+  await storage.update(credentialId, {
+    deploymentStatus: 'deployed',
+    deploymentTransactionHash: hash,
+    creationTransactionHash: hash,
+    creationLedger: ledger,
+  })
   await kit.connectWallet({ credentialId, contractId })
   rememberWallet(contractId)
   return contractId
@@ -157,7 +209,11 @@ export async function signOut() {
 /** The wallet of this browser, ready to pay. It asks for the passkey at the moment of signing. */
 export async function passkeyWallet(): Promise<Wallet> {
   const [{ kit }, fees] = await Promise.all([open(), feeAccount()])
-  const { contractId } = await kit.connectWallet() ?? await kit.connectWallet({ fresh: true }) ?? {}
+  const { contractId } = (await kit.connectWallet()) ?? (await kit.connectWallet({ fresh: true })) ?? {}
   if (!contractId) throw new Error('Could not open the wallet.')
-  return { address: contractId, signTransaction: fees.signTransaction, contract: { sender: fees.address, authorize: transaction => kit.sign(transaction) } }
+  return {
+    address: contractId,
+    signTransaction: fees.signTransaction,
+    contract: { sender: fees.address, authorize: transaction => kit.sign(transaction) },
+  }
 }

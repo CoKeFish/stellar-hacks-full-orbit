@@ -16,7 +16,7 @@ export function personField<Found>(id: string, { searching, find, describe, chan
   const input = get<HTMLInputElement>(id)
   const note = get(`${id}-note`)
   const error = get(`${id}-error`)
-  let last: { text: string, found?: Found, problem?: string, search: Promise<void> } | undefined
+  let last: { text: string; found?: Found; problem?: string; search: Promise<void> } | undefined
   let typing: ReturnType<typeof setTimeout>
 
   /** Looks for the person, once for each text. */
@@ -24,7 +24,7 @@ export function personField<Found>(id: string, { searching, find, describe, chan
     clearTimeout(typing)
     const text = input.value.trim()
     if (last?.text === text && !last.problem) return last.search
-    const mine: typeof last = last = { text, search: Promise.resolve() }
+    const mine: typeof last = (last = { text, search: Promise.resolve() })
     const show = (state: string, words: string) => {
       if (last !== mine) return
       note.dataset.state = state
@@ -33,19 +33,21 @@ export function personField<Found>(id: string, { searching, find, describe, chan
     }
     if (!text) return mine.search
     if (/[@*]/.test(text)) show('', searching())
-    return mine.search = (async () => {
+    return (mine.search = (async () => {
       try {
         const found = await find(text)
         mine.found = found
-        show(...await describe(found))
+        show(...(await describe(found)))
       } catch (reason) {
         mine.found = undefined
-        mine.problem = reason instanceof Error && !/HostError|HTTP|fetch/i.test(reason.message) ? translate(reason.message)
-          : t('Stellar Testnet did not answer. Try again.')
+        mine.problem =
+          reason instanceof Error && !/HostError|HTTP|fetch/i.test(reason.message)
+            ? translate(reason.message)
+            : t('Stellar Testnet did not answer. Try again.')
         show('', '')
         if (last === mine) error.textContent = mine.problem
       }
-    })()
+    })())
   }
   function clear() {
     last = undefined
@@ -58,7 +60,11 @@ export function personField<Found>(id: string, { searching, find, describe, chan
   })
   input.addEventListener('change', lookUp)
   return {
-    input, note, error, lookUp, clear,
+    input,
+    note,
+    error,
+    lookUp,
+    clear,
     set(text: string) {
       input.value = text
       clear()

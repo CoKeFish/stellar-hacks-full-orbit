@@ -4,24 +4,32 @@ import { deadEnd, obstacle } from './money'
 import { isAddress } from './stellar'
 
 /** An email address and the keys that sign for it today. */
-export type Mailbox = { email: string, keys: Key[] }
+export type Mailbox = { email: string; keys: Key[] }
 /** Who gets paid: a wallet, or an email address whose owner names one later. */
-export type Receiver = Mailbox | {
-  wallet: string
-  /** Who says that a name belongs to the wallet. */
-  source?: string
-}
+export type Receiver =
+  | Mailbox
+  | {
+      wallet: string
+      /** Who says that a name belongs to the wallet. */
+      source?: string
+    }
 
 const hostOf = (email: string) => email.split('@').pop()!
 /** The addresses that mail services give. Money for any other would wait for an email that cannot exist. */
-export const isEmail = (text: string) => text.length <= MAX_ADDRESS
-  && /^[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(text)
+export const isEmail = (text: string) =>
+  text.length <= MAX_ADDRESS &&
+  /^[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(text)
 
 export async function findApprover(text: string): Promise<Mailbox> {
   const email = text.toLowerCase()
   if (!isEmail(email)) throw new Error(t('Write an email address.'))
   const keys = await keysOf(email)
-  if (!keys.length) throw new Error(t('Could not find the key that signs the emails of {domain}. Choose an email that you have from this person.', { domain: hostOf(email) }))
+  if (!keys.length)
+    throw new Error(
+      t('Could not find the key that signs the emails of {domain}. Choose an email that you have from this person.', {
+        domain: hostOf(email),
+      }),
+    )
   return { email, keys }
 }
 
@@ -40,7 +48,10 @@ export async function findReceiver(text: string): Promise<Receiver> {
   const email = text.toLowerCase()
   if (!isEmail(email)) throw new Error(t('Write an email address, a Stellar address or a name such as ana*lobstr.co.'))
   const keys = await keysOf(email)
-  if (!keys.length) throw new Error(t('Could not find the key that signs the emails of {domain}. Ask this person for a Stellar address.', { domain: hostOf(email) }))
+  if (!keys.length)
+    throw new Error(
+      t('Could not find the key that signs the emails of {domain}. Ask this person for a Stellar address.', { domain: hostOf(email) }),
+    )
   return { email, keys }
 }
 
@@ -60,7 +71,7 @@ async function federated(name: string, domain: string) {
   const url = new URL(server)
   url.searchParams.set('type', 'name')
   url.searchParams.set('q', name)
-  const { account_id, memo } = await (await read(url.href)).json() as { account_id?: string, memo?: string }
+  const { account_id, memo } = (await (await read(url.href)).json()) as { account_id?: string; memo?: string }
   if (!account_id || !isAddress(account_id)) throw unknown()
   // Shared accounts tell their users apart by a memo, and a contract cannot send one.
   if (memo) throw new Error(t('This name needs a memo, and the contract cannot send one. Ask for a Stellar address of their own.'))
@@ -69,8 +80,8 @@ async function federated(name: string, domain: string) {
 
 type Note = [state: string, text: string]
 /** What the payer should know before the deposit. */
-export const approverNote = ({ email, keys }: Mailbox): Note => isSimulated(keys[0].name) ? ['', t('Simulated sender')]
-  : ['success', t('Signature key of {domain} found', { domain: hostOf(email) })]
+export const approverNote = ({ email, keys }: Mailbox): Note =>
+  isSimulated(keys[0].name) ? ['', t('Simulated sender')] : ['success', t('Signature key of {domain} found', { domain: hostOf(email) })]
 
 export async function receiverNote(receiver: Receiver, token: string, short: (key: string) => string): Promise<Note> {
   if ('email' in receiver) return ['', t('They choose their wallet later, from your link.')]

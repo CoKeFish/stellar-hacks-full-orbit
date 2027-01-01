@@ -39,8 +39,14 @@ export async function take(raw: Uint8Array) {
   } catch (reason) {
     setWorking()
     if (!refresh(id)) return
-    message(result, 'warning', t('Not done yet'), reason instanceof Error && !/HostError|HTTP|fetch/i.test(reason.message) ? translate(reason.message)
-      : t('Stellar Testnet did not answer. Nothing was spent: try again.'))
+    message(
+      result,
+      'warning',
+      t('Not done yet'),
+      reason instanceof Error && !/HostError|HTTP|fetch/i.test(reason.message)
+        ? translate(reason.message)
+        : t('Stellar Testnet did not answer. Nothing was spent: try again.'),
+    )
   }
 }
 
@@ -51,12 +57,15 @@ async function proveHere(page: Page, raw: Uint8Array) {
   try {
     const email = await readEmail(raw)
     // The receiver may have changed the wallet since the page opened.
-    page.record = await getEscrow(id) ?? record
+    page.record = (await getEscrow(id)) ?? record
     const purpose = await purposeOf(email, details!, page.record)
     const { signer, claimant: wallet } = purpose
     action = purpose.action
     const choosing = 'wallet' in action
-    if (!wallet) throw new Error(page.record.wallet ? await obstacle(page.record.wallet, record.escrow.token) : t('The receiver has not chosen a wallet yet.'))
+    if (!wallet)
+      throw new Error(
+        page.record.wallet ? await obstacle(page.record.wallet, record.escrow.token) : t('The receiver has not chosen a wallet yet.'),
+      )
     get('#proof-title').textContent = 'milestone' in action ? milestonesOf(page)[action.milestone].subject : t('Choosing your wallet')
     get('#last-step').textContent = choosing ? t('Save your wallet on Stellar') : t('Get paid')
     get('#proof-note').textContent = t('Keep this page open. The email does not leave this computer.')

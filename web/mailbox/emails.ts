@@ -30,13 +30,24 @@ export async function read(raw: Uint8Array) {
 export function milestoneOf(subject: string, { outcomes }: Escrow) {
   const [, number] = decodeWords(subject).match(/(?:milestone|hito) (\d+)$/i) ?? []
   const isOpen = (index: number) => outcomes[index]?.status === Status.Open
-  return number ? isOpen(Number(number) - 1) ? Number(number) - 1 : -1 : outcomes.findIndex((_, index) => isOpen(index))
+  return number ? (isOpen(Number(number) - 1) ? Number(number) - 1 : -1) : outcomes.findIndex((_, index) => isOpen(index))
 }
 
 const headerIn = (raw: Uint8Array, name: string) =>
-  signedHeaders(raw).replace(/\r?\n(?=[ \t])/g, '').split(/\r?\n/).filter(line => line.toLowerCase().startsWith(`${name}:`)).map(line => line.slice(name.length + 1).trim()).join(' ')
+  signedHeaders(raw)
+    .replace(/\r?\n(?=[ \t])/g, '')
+    .split(/\r?\n/)
+    .filter(line => line.toLowerCase().startsWith(`${name}:`))
+    .map(line => line.slice(name.length + 1).trim())
+    .join(' ')
 /** Many people do not write the accents. */
-const simple = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase()
+const simple = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .toLowerCase()
 /**
  * The payment that an email of a receiver is about: the one of the thread that
  * they answer, the one that the subject names, or the only one that they have.
@@ -44,14 +55,30 @@ const simple = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').re
 export function jobOf(email: SignedEmail, raw: Uint8Array, entries: Iterable<Entry>) {
   const theirs = [...entries].filter(({ packed }) => packed && unpack(packed)!.receiver?.email === email.sender.toLowerCase())
   // An answer that nobody wrote, such as the one of someone on vacation, delivers nothing.
-  if (!theirs.length || /^auto-/i.test(headerIn(raw, 'auto-submitted')) || headerIn(raw, 'x-autoreply') || /bulk|auto_reply/i.test(headerIn(raw, 'precedence'))) return undefined
-  if (![headerIn(raw, 'to'), headerIn(raw, 'cc')].some(people => people.toLowerCase().includes(ADDRESS))) throw new Error(say('Write this email to {mailbox}. Someone else sent it here.', { mailbox: ADDRESS }))
+  if (
+    !theirs.length ||
+    /^auto-/i.test(headerIn(raw, 'auto-submitted')) ||
+    headerIn(raw, 'x-autoreply') ||
+    /bulk|auto_reply/i.test(headerIn(raw, 'precedence'))
+  )
+    return undefined
+  if (![headerIn(raw, 'to'), headerIn(raw, 'cc')].some(people => people.toLowerCase().includes(ADDRESS)))
+    throw new Error(say('Write this email to {mailbox}. Someone else sent it here.', { mailbox: ADDRESS }))
   const [thread, subject] = [headerIn(raw, 'references') + headerIn(raw, 'in-reply-to'), simple(decodeWords(email.subject))]
   // “Logo” is also in “Logo design”: the longest name is the one that they wrote.
   const nameOf = ({ packed }: Entry) => simple(unpack(packed!)!.name)
   const named = theirs.filter(entry => nameOf(entry) && subject.includes(nameOf(entry)))
   const longest = Math.max(...named.map(entry => nameOf(entry).length))
-  const found = [theirs.filter(({ id }) => thread.includes(`${id}.receiver`)), named.filter(entry => nameOf(entry).length === longest), theirs].find(some => some.length)!
-  if (found.length > 1) throw new Error(say('You have several payments, and this email does not say which one it is about. Answer the email that Postpaid sent you about it.'))
+  const found = [
+    theirs.filter(({ id }) => thread.includes(`${id}.receiver`)),
+    named.filter(entry => nameOf(entry).length === longest),
+    theirs,
+  ].find(some => some.length)!
+  if (found.length > 1)
+    throw new Error(
+      say(
+        'You have several payments, and this email does not say which one it is about. Answer the email that Postpaid sent you about it.',
+      ),
+    )
   return found[0]
 }

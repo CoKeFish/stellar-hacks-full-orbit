@@ -23,12 +23,20 @@ export async function showWhoSigned({ record }: Page, details: Details, isOpen: 
  */
 export async function showSigner({ record }: Page, { approver, receiver, code }: Details, isOpen: () => boolean) {
   const domain = domainOf(approver.keys[0] ?? '') ?? t('An unknown sender')
-  const tell = (state: string, words: string) => { if (isOpen()) show(state, words) }
+  const tell = (state: string, words: string) => {
+    if (isOpen()) show(state, words)
+  }
   const signers = signersOf(record)
   try {
     if (receiver && !(await keysIn(receiver, signers.receiver, code)).length) {
-      if (receiver.keys.some(isSimulated)) return tell('', t('This is an example. Its people are simulated and only live in the browser that made it: open the link there.'))
-      return tell('warning', t('The key of {domain} is not the one of the receiver in this escrow. Before you start, check that the wallet is yours.', { domain: receiver.email.split('@').pop()! }))
+      if (receiver.keys.some(isSimulated))
+        return tell('', t('This is an example. Its people are simulated and only live in the browser that made it: open the link there.'))
+      return tell(
+        'warning',
+        t('The key of {domain} is not the one of the receiver in this escrow. Before you start, check that the wallet is yours.', {
+          domain: receiver.email.split('@').pop()!,
+        }),
+      )
     }
     if (approver.keys.some(isSimulated)) return tell('', '')
     const [key] = await keysIn(approver, signers.approver, code)

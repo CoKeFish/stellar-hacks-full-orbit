@@ -16,18 +16,25 @@ const READY = join(process.env.DATA_DIR ?? './data', 'prover')
 const CIRCUIT = join(READY, 'circuit.wasm')
 const KEY = join(READY, 'key.zkey')
 
-type Packed = { size: number, parts: { file: string, sha256: string }[] }
+type Packed = { size: number; parts: { file: string; sha256: string }[] }
 
 /** Puts together the files of `npm run prover`, once for each key. */
 export async function prepare() {
   await mkdir(READY, { recursive: true })
   const manifest = await readFile(join(PACKED, 'manifest.json'), 'utf8')
-  const { circuit, key }: { circuit: Packed, key: Packed } = JSON.parse(manifest)
-  if (await readFile(join(READY, 'manifest.json'), 'utf8').catch(() => '') === manifest) return
-  for (const [{ size, parts }, target] of [[circuit, CIRCUIT], [key, KEY]] as const) {
-    await pipeline(async function* () {
-      for (const { file } of parts) yield* createReadStream(join(PACKED, file))
-    }, createGunzip(), createWriteStream(target + '.new'))
+  const { circuit, key }: { circuit: Packed; key: Packed } = JSON.parse(manifest)
+  if ((await readFile(join(READY, 'manifest.json'), 'utf8').catch(() => '')) === manifest) return
+  for (const [{ size, parts }, target] of [
+    [circuit, CIRCUIT],
+    [key, KEY],
+  ] as const) {
+    await pipeline(
+      async function* () {
+        for (const { file } of parts) yield* createReadStream(join(PACKED, file))
+      },
+      createGunzip(),
+      createWriteStream(target + '.new'),
+    )
     if ((await stat(target + '.new')).size !== size) throw new Error(`${target} is damaged`)
     await rename(target + '.new', target)
   }

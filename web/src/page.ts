@@ -9,7 +9,7 @@ import { milestonesOf, type Found } from './record'
 /** An escrow, and who looks at it. */
 export type Page = Found & {
   /** The people whose emails this browser can simulate. */
-  plays: { approver: boolean, receiver: boolean }
+  plays: { approver: boolean; receiver: boolean }
   /** It is the page of the payer, not the one of the receiver. */
   paying: boolean
   /** The people of the escrow are simulated. */
@@ -43,16 +43,18 @@ export type Page = Found & {
 /** The transactions that closed the milestones, as far as this browser and the mailbox know. */
 export function receiptsOf({ id, progress = {} }: Page): { [milestone: number]: string } {
   const example = Object.values(deployment.escrows).find(escrow => escrow.id === id)
-  const heard = Object.entries(progress)
-    .flatMap(([about, { transaction }]) => about !== 'wallet' && transaction ? [[about, transaction]] : [])
+  const heard = Object.entries(progress).flatMap(([about, { transaction }]) =>
+    about !== 'wallet' && transaction ? [[about, transaction]] : [],
+  )
   const { deposit: _, ...kept } = remembered().find(entry => entry.id === id)?.receipts ?? {}
-  return { ...example && [example.release, example.refund], ...Object.fromEntries(heard), ...kept }
+  return { ...(example && [example.release, example.refund]), ...Object.fromEntries(heard), ...kept }
 }
 /** What the mailbox is proving now for this escrow. */
-export const beingProved = ({ progress = {} }: Page) => Object.keys(progress).find(about => ['queued', 'proving'].includes(progress[about].state))
+export const beingProved = ({ progress = {} }: Page) =>
+  Object.keys(progress).find(about => ['queued', 'proving'].includes(progress[about].state))
 
 /** The first milestone that still needs an approval. */
-export const nextApproval = (page: Page) => milestonesOf(page).find(({ index, state }) =>
-  state === 'open' && (page.progress?.[index]?.state ?? 'failed') === 'failed')
+export const nextApproval = (page: Page) =>
+  milestonesOf(page).find(({ index, state }) => state === 'open' && (page.progress?.[index]?.state ?? 'failed') === 'failed')
 
 export const urlOf = (link: string) => new URL(link, location.href).href

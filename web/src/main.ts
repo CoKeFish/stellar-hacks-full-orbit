@@ -14,59 +14,94 @@ type Heading = [title: string, intro: string, demo?: boolean]
 function openHome() {
   const list = remembered()
   get('#recent').hidden = !list.length
-  get('#recent ul').replaceChildren(...list.map(({ id, title, details, mine, demo, work, group }) => {
-    const item = document.createElement('li')
-    const link = document.createElement('a')
-    link.href = work ? workLink(id) : (group ? followUpLink : mine ? depositLink : escrowLink)(id, details)
-    link.textContent = title
-    if (demo) {
-      const mark = document.createElement('span')
-      mark.textContent = 'Demo'
-      link.append(' ', mark)
-    }
-    item.append(link)
-    return item
-  }))
+  get('#recent ul').replaceChildren(
+    ...list.map(({ id, title, details, mine, demo, work, group }) => {
+      const item = document.createElement('li')
+      const link = document.createElement('a')
+      link.href = work ? workLink(id) : (group ? followUpLink : mine ? depositLink : escrowLink)(id, details)
+      link.textContent = title
+      if (demo) {
+        const mark = document.createElement('span')
+        mark.textContent = 'Demo'
+        link.append(' ', mark)
+      }
+      item.append(link)
+      return item
+    }),
+  )
 }
 
 /** In the demo, whoever made the deposit can also see the pages of the other people. */
 async function showRoles(view: string, id = '') {
   const mine = remembered().filter(entry => entry.mine && entry.demo)
   const one = mine.find(entry => entry.id === id && !entry.group)
-  const several = mine.find(entry => entry.group && (entry.id === id || view === 'escrow' && id.startsWith(entry.id)))
+  const several = mine.find(entry => entry.group && (entry.id === id || (view === 'escrow' && id.startsWith(entry.id))))
   const entry = one ?? several
-  const links: { [role: string]: string } = one ? { deposit: depositLink(id, one.details), approve: approvalLink(id, one.details), escrow: escrowLink(id, one.details) }
-    : several ? { deposit: followUpLink(several.id, several.details), approve: approvalsLink(several.id, several.details), escrow: (await import('./follow-up')).linkOfFirst(several.details) } : {}
-  const role = { 'follow-up': 'deposit', approvals: 'approve' }[view] ?? view
+  const links: { [role: string]: string } = one
+    ? { deposit: depositLink(id, one.details), approve: approvalLink(id, one.details), escrow: escrowLink(id, one.details) }
+    : several
+      ? {
+          deposit: followUpLink(several.id, several.details),
+          approve: approvalsLink(several.id, several.details),
+          escrow: (await import('./follow-up')).linkOfFirst(several.details),
+        }
+      : {}
+  const role = { 'follow-up': 'deposit', 'approvals': 'approve' }[view] ?? view
   get('#roles').hidden = !(role in links)
   if (!['escrow', 'follow-up'].includes(view)) get('#simulate').hidden = get('#simulated-download').hidden = true
-  if (entry) for (const [name, link] of Object.entries(links)) {
-    const tab = get<HTMLAnchorElement>(`#roles [data-role=${name}]`)
-    tab.href = link
-    tab.hidden = name === 'approve' && !!entry.self
-    if (name === 'deposit') tab.textContent = entry.self ? t('Payer and approver') : t('The payer')
-    if (name === role || name === 'deposit' && role === 'approve' && entry.self) tab.ariaCurrent = 'page'
-    else tab.removeAttribute('aria-current')
-  }
+  if (entry)
+    for (const [name, link] of Object.entries(links)) {
+      const tab = get<HTMLAnchorElement>(`#roles [data-role=${name}]`)
+      tab.href = link
+      tab.hidden = name === 'approve' && !!entry.self
+      if (name === 'deposit') tab.textContent = entry.self ? t('Payer and approver') : t('The payer')
+      if (name === role || (name === 'deposit' && role === 'approve' && entry.self)) tab.ariaCurrent = 'page'
+      else tab.removeAttribute('aria-current')
+    }
 }
 // Each view loads its code when it is first opened.
 async function open(view: string, argument = '', details = ''): Promise<[section: string, heading: Heading]> {
-  if (view === 'several' || view === 'demo' && argument === 'several') {
+  if (view === 'several' || (view === 'demo' && argument === 'several')) {
     const demo = view === 'demo'
     ;(await import('./deposit')).openDeposit({ demo, many: true })
-    return ['deposit-form', [t('Pay several people'), demo ? t('You pay. The example is already filled in: follow the steps.') : t('You sign once, and each person has a deposit of their own.'), demo]]
+    return [
+      'deposit-form',
+      [
+        t('Pay several people'),
+        demo
+          ? t('You pay. The example is already filled in: follow the steps.')
+          : t('You sign once, and each person has a deposit of their own.'),
+        demo,
+      ],
+    ]
   }
   if (view === 'follow-up' || view === 'approvals') {
     const heading = await (await import('./follow-up')).openGroup(argument, details, view === 'follow-up')
-    return heading ? ['group', heading]
+    return heading
+      ? ['group', heading]
       : ['', [t('Escrow not found'), t('Check that the link is complete, or ask the payer to copy it again.')]]
   }
   if (view === 'new' || view === 'demo') {
     const demo = view === 'demo'
     const asked = !demo && argument === 'for' && details
-    ;(await import('./deposit')).openDeposit({ demo, milestones: argument === 'milestones', alone: argument === 'me', answers: asked || undefined })
-    return ['deposit-form', [t('Deposit in escrow'),
-      asked ? t('You pay. This link already filled in some answers: check them before you continue.') : demo ? t('You pay. The example is already filled in: follow the steps.') : t('You pay. The money waits until the approver sends an email.'), demo]]
+    ;(await import('./deposit')).openDeposit({
+      demo,
+      milestones: argument === 'milestones',
+      alone: argument === 'me',
+      answers: asked || undefined,
+    })
+    return [
+      'deposit-form',
+      [
+        t('Deposit in escrow'),
+        asked
+          ? t('You pay. This link already filled in some answers: check them before you continue.')
+          : demo
+            ? t('You pay. The example is already filled in: follow the steps.')
+            : t('You pay. The money waits until the approver sends an email.'),
+        demo,
+      ],
+    ]
   }
   if (view === 'receive') {
     await import('./receive')
@@ -74,12 +109,14 @@ async function open(view: string, argument = '', details = ''): Promise<[section
   }
   if (view === 'escrow' || view === 'deposit') {
     const heading = await (await import('./escrow')).openEscrow(argument, details, view === 'deposit')
-    return heading ? ['escrow', heading]
+    return heading
+      ? ['escrow', heading]
       : ['', [t('Escrow not found'), t('Check that the link is complete, or ask the payer to copy it again.')]]
   }
   if (view === 'approve') {
     const heading = await (await import('./approve')).openApproval(argument, details)
-    return heading ? ['approval', heading]
+    return heading
+      ? ['approval', heading]
       : ['', [t('Escrow not found'), t('Check that the link is complete, or ask the payer to copy it again.')]]
   }
   if (view === 'trustless') return ['trustless', await (await import('./work')).openWork(argument)]
@@ -93,7 +130,9 @@ async function open(view: string, argument = '', details = ''): Promise<[section
   }
   openHome()
   // Another device may have saved more.
-  import('./account').then(async ({ signedIn, sync }) => { if (signedIn() && await sync()) openHome() })
+  import('./account').then(async ({ signedIn, sync }) => {
+    if (signedIn() && (await sync())) openHome()
+  })
   return ['home', ['', '']]
 }
 
@@ -181,7 +220,6 @@ for (const dialog of document.querySelectorAll('dialog')) {
     // Keyboard clicks have synthetic coordinates (0, 0).
     if (event.target !== dialog || event.detail === 0) return
     const rect = dialog.getBoundingClientRect()
-    if (event.clientX < rect.left || event.clientX > rect.right ||
-        event.clientY < rect.top || event.clientY > rect.bottom) dialog.close()
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close()
   })
 }

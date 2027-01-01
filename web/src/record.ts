@@ -28,8 +28,18 @@ export function milestonesOf({ record: { escrow, outcomes, work }, details }: Om
   const now = Date.now() / 1000
   return escrow.milestones.map((milestone, index) => {
     const { status, at } = outcomes[index]
-    const state: State = work && isDisputed(work, index) ? 'disputed' : status === Status.Paid ? 'paid' : status === Status.Refunded ? 'refunded'
-      : now >= Number(milestone.refund_from) ? 'expired' : now >= Number(milestone.email_by) ? 'late' : 'open'
+    const state: State =
+      work && isDisputed(work, index)
+        ? 'disputed'
+        : status === Status.Paid
+          ? 'paid'
+          : status === Status.Refunded
+            ? 'refunded'
+            : now >= Number(milestone.refund_from)
+              ? 'expired'
+              : now >= Number(milestone.email_by)
+                ? 'late'
+                : 'open'
     const signed = details?.subjects[index]
     const number = t('Milestone {number}', { number: String(index + 1) })
     const subject = signed === undefined ? number : decodeWords(signed)

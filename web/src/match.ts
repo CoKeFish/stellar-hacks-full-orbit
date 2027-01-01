@@ -10,15 +10,23 @@ import { say } from './words'
 
 /** Anyone can write a link. This one is about this escrow only if its fingerprints are the same. */
 export function fits({ subjects, code, approver, receiver, key }: Details, { escrow, work }: Record) {
-  const { milestones, receiver: { tag } } = escrow
+  const {
+    milestones,
+    receiver: { tag },
+  } = escrow
   if (subjects.length !== milestones.length || (tag === 'Email') !== !!receiver) return false
   if (!work) return milestones.every(({ subject }, index) => subjectHash(subjects[index], code) === subject)
-  return key !== undefined && escrow.approver.includes(signerOf(approver.email, key, code))
-    && subjectsOf(work.id, milestones.length).every((subject, index) => subject === subjects[index])
+  return (
+    key !== undefined &&
+    escrow.approver.includes(signerOf(approver.email, key, code)) &&
+    subjectsOf(work.id, milestones.length).every((subject, index) => subject === subjects[index])
+  )
 }
 
-export const signersOf = ({ escrow: { approver, receiver } }: Record) =>
-  ({ approver, receiver: receiver.tag === 'Email' ? receiver.values[0] : [] })
+export const signersOf = ({ escrow: { approver, receiver } }: Record) => ({
+  approver,
+  receiver: receiver.tag === 'Email' ? receiver.values[0] : [],
+})
 /** The published keys with which a person can sign for this escrow. */
 export const keysIn = async ({ email, keys }: Person, signers: bigint[], code: bigint) =>
   (await publishedKeys(keys)).filter(({ hash }) => signers.includes(signerOf(email, hash, code)))
@@ -36,12 +44,13 @@ export async function whoSigned({ approver, code }: Details, record: Record) {
 }
 
 /** The wallet that an email names, unless the escrow waits for that very subject. */
-const walletNamed = ({ subject }: SignedEmail, { subjects }: Details) => subjects.includes(subject) ? undefined : walletIn(subject)
+const walletNamed = ({ subject }: SignedEmail, { subjects }: Details) => (subjects.includes(subject) ? undefined : walletIn(subject))
 
 /** Is this email from someone in the escrow, about something that it waits for? */
 export function concerns(email: SignedEmail, details: Details) {
   const from = email.sender.toLowerCase()
-  return walletNamed(email, details) !== undefined ? details.receiver?.email === from
+  return walletNamed(email, details) !== undefined
+    ? details.receiver?.email === from
     : details.approver.email === from && details.subjects.includes(email.subject)
 }
 
@@ -91,29 +100,46 @@ export async function purposeOf(email: SignedEmail, details: Details, record: Re
   const milestone = subjects.indexOf(email.subject)
   if (milestone < 0) {
     const waiting = subjects.filter((_, index) => record.outcomes[index].status === Status.Open).map(subject => `“${decodeWords(subject)}”`)
-    throw new Error(say('Its subject is “{actual}”. The escrow waits for {subjects}.', { actual: decodeWords(email.subject), subjects: waiting.join(', ') }))
+    throw new Error(
+      say('Its subject is “{actual}”. The escrow waits for {subjects}.', {
+        actual: decodeWords(email.subject),
+        subjects: waiting.join(', '),
+      }),
+    )
   }
   const { work, escrow } = record
   if (work) {
     // Trustless Work has the last word, but it does not explain itself to people.
     if (record.outcomes[milestone].status !== Status.Open) throw new Error(say('This milestone was already paid or refunded.'))
     if (isDisputed(work, milestone)) throw new Error(say('This milestone is in dispute in Trustless Work.'))
-    if (work.balance < escrow.milestones[milestone].amount) throw new Error(say('The escrow does not have the money of this milestone yet. Try again after the deposit.'))
+    if (work.balance < escrow.milestones[milestone].amount)
+      throw new Error(say('The escrow does not have the money of this milestone yet. Try again after the deposit.'))
   }
   const wallet = work ? work.milestones[milestone].receiver : record.wallet
   const ready = wallet && !(await obstacle(wallet, escrow.token))
-  return { action: { milestone }, signer, claimant: ready ? work?.id ?? wallet : undefined }
+  return { action: { milestone }, signer, claimant: ready ? (work?.id ?? wallet) : undefined }
 }
 
 /** Why the contract said no, or undefined if the reason is another one. */
 export function reasonOf(failure?: Failure, choosing = false) {
   switch (failure) {
-    case Failure.Closed: return say('This milestone was already paid or refunded.')
-    case Failure.Expired: return say('The time to use the email has passed.')
-    case Failure.NotExpired: return say('The receiver still has time to get it.')
-    case Failure.EmailTooEarly: return choosing ? say('A more recent email already chose the wallet.') : say('This email was sent before the deposit. It needs a newer one.')
-    case Failure.EmailTooLate: return choosing ? say('The date of this email is in the future. Check the clock of the computer that sent it.') : say('This email was sent after its last day.')
-    case Failure.NoWallet: return say('The receiver has not chosen a wallet yet.')
-    case Failure.EmailAlreadyUsed: return say('This email already released another milestone from the same payer. Each email works once.')
+    case Failure.Closed:
+      return say('This milestone was already paid or refunded.')
+    case Failure.Expired:
+      return say('The time to use the email has passed.')
+    case Failure.NotExpired:
+      return say('The receiver still has time to get it.')
+    case Failure.EmailTooEarly:
+      return choosing
+        ? say('A more recent email already chose the wallet.')
+        : say('This email was sent before the deposit. It needs a newer one.')
+    case Failure.EmailTooLate:
+      return choosing
+        ? say('The date of this email is in the future. Check the clock of the computer that sent it.')
+        : say('This email was sent after its last day.')
+    case Failure.NoWallet:
+      return say('The receiver has not chosen a wallet yet.')
+    case Failure.EmailAlreadyUsed:
+      return say('This email already released another milestone from the same payer. Each email works once.')
   }
 }

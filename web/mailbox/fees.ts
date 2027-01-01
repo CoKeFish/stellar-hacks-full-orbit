@@ -11,13 +11,17 @@ import { DATA, type Entry } from './store'
 
 /** A testnet account that only pays the network fees. Made here, and never leaves this disk. */
 let fees: Promise<Keypair> | undefined
-export const feeKeys = () => (fees ??= (async () => {
-  const path = join(DATA, 'fee-account')
-  if (!existsSync(path)) writeFileSync(path, Keypair.random().secret(), { mode: 0o600 })
-  const keypair = Keypair.fromSecret(readFileSync(path, 'utf8'))
-  await outside.openAccount(keypair.publicKey())
-  return keypair
-})().catch(reason => { fees = undefined; throw reason }))
+export const feeKeys = () =>
+  (fees ??= (async () => {
+    const path = join(DATA, 'fee-account')
+    if (!existsSync(path)) writeFileSync(path, Keypair.random().secret(), { mode: 0o600 })
+    const keypair = Keypair.fromSecret(readFileSync(path, 'utf8'))
+    await outside.openAccount(keypair.publicKey())
+    return keypair
+  })().catch(reason => {
+    fees = undefined
+    throw reason
+  }))
 export const feeAccount = async (): Promise<Wallet> => {
   const keypair = await feeKeys()
   return { address: keypair.publicKey(), signTransaction: keypair }

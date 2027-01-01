@@ -7,30 +7,34 @@ import { decodeWords, MAX_SUBJECT } from './mail'
 // wants another.
 const list = get('#milestones')
 
-export const rows = () => [...list.children].map(row => {
-  const field = (name: string) => row.querySelector<HTMLInputElement>(`[name=${name}]`)!
-  return { row, subject: field('subject'), due: field('due'), amount: field('amount'), error: row.querySelector('.error')! }
-})
+export const rows = () =>
+  [...list.children].map(row => {
+    const field = (name: string) => row.querySelector<HTMLInputElement>(`[name=${name}]`)!
+    return { row, subject: field('subject'), due: field('due'), amount: field('amount'), error: row.querySelector('.error')! }
+  })
 export type Row = ReturnType<typeof rows>[number]
 
 /** The subject that came with an email of the approver, and the field that got it. */
-let given: { field: HTMLInputElement, subject: string } | undefined
+let given: { field: HTMLInputElement; subject: string } | undefined
 /** The subject that the app wrote, until the payer writes another. */
 let proposed = ''
 /** What the subjects of this deposit have in common, and no other has. */
 export const reference = () => proposed.replace(/-1$/, '')
 
 /** The subject to wait for. One that travels encoded goes exactly as it was signed. */
-export const subjectOf = ({ subject }: Row) =>
-  subject.readOnly && given ? given.subject : subject.value.trim().replace(/\s+/g, ' ')
+export const subjectOf = ({ subject }: Row) => (subject.readOnly && given ? given.subject : subject.value.trim().replace(/\s+/g, ' '))
 /** Days to collect after the last moment to send the email. */
 const DAYS_TO_CLAIM = 7
 /** The last second of the chosen day, where the payer is. */
-export const emailBy = ({ due }: Row) => due.value ? Math.floor(new Date(`${due.value}T23:59:59`).getTime() / 1000) : 0
+export const emailBy = ({ due }: Row) => (due.value ? Math.floor(new Date(`${due.value}T23:59:59`).getTime() / 1000) : 0)
 /** The money of a wrong year would wait for it: nobody can cancel an escrow. */
 const MAX_DAYS = 365
-export const dueProblem = (row: Row) => emailBy(row) * 1000 <= Date.now() ? t('Choose a future date.')
-  : row.due.value > day(MAX_DAYS) ? t('Choose a date within one year. Until then, nobody can take the money back.') : ''
+export const dueProblem = (row: Row) =>
+  emailBy(row) * 1000 <= Date.now()
+    ? t('Choose a future date.')
+    : row.due.value > day(MAX_DAYS)
+      ? t('Choose a date within one year. Until then, nobody can take the money back.')
+      : ''
 export const refundFrom = (row: Row) => emailBy(row) + DAYS_TO_CLAIM * 86400
 
 /** A day for a date field, counted from today or from another day. */
@@ -40,12 +44,14 @@ function day(offset: number, from?: string) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-')
 }
 /** The next one in a series: after "Approved: BK41-1" comes "Approved: BK41-2". */
-const following = (subject = '') => /\d$/.test(subject)
-  ? subject.replace(/\d+$/, digits => String(BigInt(digits) + 1n).padStart(digits.length, '0')) : ''
+const following = (subject = '') =>
+  /\d$/.test(subject) ? subject.replace(/\d+$/, digits => String(BigInt(digits) + 1n).padStart(digits.length, '0')) : ''
 
 let changed = () => {}
 /** @param listener runs when someone adds or removes a milestone */
-export const onMilestones = (listener: () => void) => { changed = listener }
+export const onMilestones = (listener: () => void) => {
+  changed = listener
+}
 
 let added = 0
 function addMilestone() {
@@ -55,7 +61,8 @@ function addMilestone() {
   list.append(copy)
   const { row, subject, due, amount, error } = rows().at(-1)!
   error.id = `milestone-error-${++added}`
-  for (const field of [subject, due, amount]) field.setAttribute('aria-describedby', `${field.getAttribute('aria-describedby') ?? ''} ${error.id}`.trim())
+  for (const field of [subject, due, amount])
+    field.setAttribute('aria-describedby', `${field.getAttribute('aria-describedby') ?? ''} ${error.id}`.trim())
   due.min = day(1)
   due.max = day(MAX_DAYS)
   due.value = day(14, last?.due.value)
@@ -94,7 +101,7 @@ get('#edit-subjects').addEventListener('click', () => {
  */
 function propose() {
   const reference = Array.from(crypto.getRandomValues(new Uint8Array(4)), byte => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[byte % 31]).join('')
-  return proposed = t('Approved: {reference}', { reference: `${reference}-1` })
+  return (proposed = t('Approved: {reference}', { reference: `${reference}-1` }))
 }
 export function resetMilestones(count: number) {
   showSubjects(false)
@@ -105,7 +112,9 @@ export function resetMilestones(count: number) {
 
 /** The milestones as they are written, to write them again after the page reloads. */
 export const writtenMilestones = () => ({
-  proposed, open: list.classList.contains('subjects'), rows: rows().map(({ subject, due, amount }) => ({ subject: subject.value, due: due.value, amount: amount.value })),
+  proposed,
+  open: list.classList.contains('subjects'),
+  rows: rows().map(({ subject, due, amount }) => ({ subject: subject.value, due: due.value, amount: amount.value })),
 })
 export function rewriteMilestones(written: ReturnType<typeof writtenMilestones>) {
   resetMilestones(written.rows.length)
@@ -148,7 +157,10 @@ export function subjectProblem(row: Row) {
   const text = subjectOf(row)
   if (!text) return t('Write the subject that releases this amount.')
   if (/[^\x20-\x7e]/.test(text)) return t('Write the subject without accents or symbols. Mail servers change them on the way.')
-  if (!hasReference(row.subject.value)) return t('Add a reference that only this job has, such as an invoice number. Without it, another email from the same person could release the money.')
+  if (!hasReference(row.subject.value))
+    return t(
+      'Add a reference that only this job has, such as an invoice number. Without it, another email from the same person could release the money.',
+    )
   if (text.length > MAX_SUBJECT) return t('The subject can have up to {max} characters.', { max: String(MAX_SUBJECT) })
   if (rows().some(other => other.row !== row.row && subjectOf(other) === text)) return t('Each milestone needs its own subject.')
   return ''

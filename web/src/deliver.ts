@@ -20,27 +20,31 @@ type Page = Found & {
 }
 let page: Page | undefined
 let subject = ''
-type File = { name: string, bytes: Uint8Array }
+type File = { name: string; bytes: Uint8Array }
 let files: File[] = []
 /** How many deliveries there were when an email was opened. */
 let before: number | undefined
 const MOST = 3e6
 
 function showFiles() {
-  get('#mail-names').replaceChildren(...files.map((file, index) => {
-    const item = document.createElement('li')
-    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'text-link', textContent: t('Remove') })
-    remove.addEventListener('click', () => {
-      files.splice(index, 1)
-      showFiles()
-    })
-    item.append(`${file.name} `, remove)
-    return item
-  }))
+  get('#mail-names').replaceChildren(
+    ...files.map((file, index) => {
+      const item = document.createElement('li')
+      const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'text-link', textContent: t('Remove') })
+      remove.addEventListener('click', () => {
+        files.splice(index, 1)
+        showFiles()
+      })
+      item.append(`${file.name} `, remove)
+      return item
+    }),
+  )
 }
 get('#mail-attach').addEventListener('click', () => picker.click())
 picker.addEventListener('change', async () => {
-  const added = await Promise.all([...picker.files ?? []].map(async file => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })))
+  const added = await Promise.all(
+    [...(picker.files ?? [])].map(async file => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })),
+  )
   picker.value = ''
   const all = [...files, ...added]
   const fits = all.reduce((size, { bytes }) => size + bytes.length, 0) <= MOST
@@ -114,10 +118,16 @@ export function showDeliver(current: Page, count: number, onDone: () => void) {
     openApp(false)
   }
   if (!details?.receiver || !open.length) return false
-  subject = deliverySubject(t('Delivered'), details.name, details.subjects.length > 1 ? t('milestone {number}', { number: String(open[0].index + 1) }) : '')
+  subject = deliverySubject(
+    t('Delivered'),
+    details.name,
+    details.subjects.length > 1 ? t('milestone {number}', { number: String(open[0].index + 1) }) : '',
+  )
   showCompose(write, { to: MAILBOX, subject }, details.receiver.email)
   write.className = count ? 'secondary' : 'primary'
-  get('#how-to-deliver').textContent = count ? t('Is something missing? Send another email.') : t('When you finish, send a normal email: say what you did and attach your files.')
+  get('#how-to-deliver').textContent = count
+    ? t('Is something missing? Send another email.')
+    : t('When you finish, send a normal email: say what you did and attach your files.')
   showAddress(get('#deliver-from'), details.receiver.email)
   showAddress(get('#deliver-to'), MAILBOX ?? '')
   if (before === undefined || count <= before) return false

@@ -1,12 +1,16 @@
 /** The mail services that this app knows by their addresses. */
 export function serviceOf(email = '') {
   const host = email.split('@').pop()!.toLowerCase()
-  return /^(gmail|googlemail)\.com$/.test(host) ? 'gmail'
-    : /^(outlook|hotmail|live|msn)\.com$/.test(host) ? 'outlook'
-      : /^(icloud|me|mac)\.com$/.test(host) ? 'apple' : undefined
+  return /^(gmail|googlemail)\.com$/.test(host)
+    ? 'gmail'
+    : /^(outlook|hotmail|live|msn)\.com$/.test(host)
+      ? 'outlook'
+      : /^(icloud|me|mac)\.com$/.test(host)
+        ? 'apple'
+        : undefined
 }
 
-type Draft = { to?: string, cc?: string, subject: string, body?: string }
+type Draft = { to?: string; cc?: string; subject: string; body?: string }
 
 /**
  * A link that opens an email already written, so nobody has to copy a subject.
@@ -14,9 +18,13 @@ type Draft = { to?: string, cc?: string, subject: string, body?: string }
  * @param from who will send it, if it is known
  */
 export function composeLink({ to = '', cc = '', subject, body = '' }: Draft, from = '') {
-  const query = (fields: { [name: string]: string }) => Object.entries({ ...fields, ...cc && { cc } }).map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('&')
+  const query = (fields: { [name: string]: string }) =>
+    Object.entries({ ...fields, ...(cc && { cc }) })
+      .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
+      .join('&')
   if (!matchMedia('(pointer: coarse)').matches) {
-    if (serviceOf(from) === 'gmail') return `https://mail.google.com/mail/?${query({ view: 'cm', fs: '1', authuser: from, to, su: subject, body })}`
+    if (serviceOf(from) === 'gmail')
+      return `https://mail.google.com/mail/?${query({ view: 'cm', fs: '1', authuser: from, to, su: subject, body })}`
     if (serviceOf(from) === 'outlook') return `https://outlook.live.com/mail/0/deeplink/compose?${query({ to, subject, body })}`
   }
   return `mailto:${encodeURIComponent(to).replace(/%40/g, '@').replace(/%2C/g, ',')}?${query({ subject, body })}`

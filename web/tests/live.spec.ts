@@ -21,21 +21,29 @@ test.describe.configure({ timeout: 240_000, mode: 'parallel' })
 /** A wallet that exists on Testnet. */
 const WALLET = samples.flight.claim.claimant
 
-type Passkey = { credentialId: string, isResidentCredential: boolean, privateKey: string, signCount: number }
+type Passkey = { credentialId: string; isResidentCredential: boolean; privateKey: string; signCount: number }
 /**
  * A clean browser on a device with a fingerprint reader, which can start with
  * the passkeys of another. The simulated reader can also give the secret with
  * which people sign in, but then it locks after a wrong finger, and that secret
  * does not travel with a copied passkey.
  */
-async function device(browser: Browser, { passkeys = [], prf = false }: { passkeys?: Passkey[], prf?: boolean } = {}) {
+async function device(browser: Browser, { passkeys = [], prf = false }: { passkeys?: Passkey[]; prf?: boolean } = {}) {
   const page = await (await browser.newContext()).newPage()
   await quiet(page)
   const reader = await page.context().newCDPSession(page)
   await reader.send('WebAuthn.enable')
-  const { authenticatorId } = await reader.send('WebAuthn.addVirtualAuthenticator', { options: {
-    protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: prf, isUserVerified: true, automaticPresenceSimulation: true,
-  } })
+  const { authenticatorId } = await reader.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      hasPrf: prf,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  })
   for (const credential of passkeys) await reader.send('WebAuthn.addCredential', { authenticatorId, credential })
   const read = async () => (await reader.send('WebAuthn.getCredentials', { authenticatorId })).credentials
   /** Whether the reader recognizes the next finger. */
@@ -78,10 +86,11 @@ const quiet = (page: Page) => page.context().route(/\/links$/, route => route.ab
 /** The step of a list that is open. There is only one. */
 const step = (page: Page, list: '#share' | '#collect') => page.locator(`${list} [aria-current=step] > h2`)
 /** Presses a link that opens an email, without opening the mail app. */
-const press = (link: Locator) => link.evaluate(element => {
-  element.addEventListener('click', event => event.preventDefault(), { once: true })
-  ;(element as HTMLElement).click()
-})
+const press = (link: Locator) =>
+  link.evaluate(element => {
+    element.addEventListener('click', event => event.preventDefault(), { once: true })
+    ;(element as HTMLElement).click()
+  })
 /** In the demo, whoever deposits can also see the pages of the other people. */
 async function as(page: Page, role: 'The payer' | 'The approver' | 'The receiver' | 'Payer and approver') {
   await page.locator('#roles').getByRole('link', { name: role }).click()
@@ -108,7 +117,10 @@ async function writtenOnStellar(hash: string, escrow: string) {
 /** As if the mailbox were down: then the browser makes the proof. */
 const withoutMailbox = (page: Page) => page.context().route(/\/(escrows\/|groups)/, route => route.abort())
 
-test('someone with only the link collects each milestone with its own email, also without the mailbox', async ({ page, browser }, testInfo) => {
+test('someone with only the link collects each milestone with its own email, also without the mailbox', async ({
+  page,
+  browser,
+}, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Proving in the browser needs a computer')
   await withoutMailbox(page)
   // Two escrows wait for the same words. Each needs its own approval.
@@ -133,7 +145,9 @@ test('someone with only the link collects each milestone with its own email, als
   await expect(step(receiver, '#collect')).toHaveText('Get the money') // the payer already wrote the wallet
 
   // The wrong email is refused before any download.
-  await receiver.locator('#received-file').setInputFiles({ name: 'other.eml', mimeType: 'message/rfc822', buffer: Buffer.from(samples.flight.raw) })
+  await receiver
+    .locator('#received-file')
+    .setInputFiles({ name: 'other.eml', mimeType: 'message/rfc822', buffer: Buffer.from(samples.flight.raw) })
   await expect(receiver.locator('#escrow-result')).toContainText('This email is from alerts@regional-air.example')
   await receiver.locator('#received-file').setInputFiles(older)
   await expect(receiver.locator('#escrow-result')).toContainText('sent before the deposit', { timeout: 20_000 })
@@ -147,7 +161,10 @@ test('someone with only the link collects each milestone with its own email, als
   await receiver.route(`https://cokefish.github.io/stellar-hacks-full-orbit/prover-${deployment.contract.slice(0, 8)}/*`, route => {
     const file = route.request().url().split('/').pop()!
     taken.push(file)
-    return route.fulfill({ path: fileURLToPath(new URL(`../public/prover/${file}`, import.meta.url)), headers: { 'access-control-allow-origin': '*' } })
+    return route.fulfill({
+      path: fileURLToPath(new URL(`../public/prover/${file}`, import.meta.url)),
+      headers: { 'access-control-allow-origin': '*' },
+    })
   })
 
   await receiver.locator('#received-file').setInputFiles(email)
@@ -175,7 +192,11 @@ function sentBy(page: Page) {
   page.context().on('request', request => {
     if (/\/(escrows\/|groups)/.test(request.url())) return // the mailbox does read it
     const body = request.postData() ?? ''
-    sent.push(request.url(), body, ...[...body.matchAll(/[A-Za-z0-9+/=]{40,}/g)].map(match => Buffer.from(match[0], 'base64').toString('latin1')))
+    sent.push(
+      request.url(),
+      body,
+      ...[...body.matchAll(/[A-Za-z0-9+/=]{40,}/g)].map(match => Buffer.from(match[0], 'base64').toString('latin1')),
+    )
   })
   return sent
 }
@@ -301,7 +322,9 @@ test('whoever signs in finds their escrows in a clean browser, and nobody else c
   })
   const askTheBrowser = () => page.locator('#passkey-help').getByRole('button').click({ timeout: 90_000 })
   const saved: string[] = []
-  page.on('request', request => { if (request.url().includes('/notebooks/') && request.method() === 'POST') saved.push(request.postData()!) })
+  page.on('request', request => {
+    if (request.url().includes('/notebooks/') && request.method() === 'POST') saved.push(request.postData()!)
+  })
   await page.goto(`${home}new`)
   await page.locator('#receiver').fill('postpaid.receiver@gmail.com')
   await page.locator('#receiver').press('Enter')
@@ -353,7 +376,10 @@ test('whoever signs in finds their escrows in a clean browser, and nobody else c
   await expect(page.locator('#recent a')).toHaveCount(1)
 })
 
-test('the owner of an email gets paid in a wallet made with a fingerprint, and no email reaches Stellar', async ({ page: payer, browser }) => {
+test('the owner of an email gets paid in a wallet made with a fingerprint, and no email reaches Stellar', async ({
+  page: payer,
+  browser,
+}) => {
   const { page } = await device(browser)
   const sent = [sentBy(payer), sentBy(page)]
   await deposit(payer, 'Approved: BK5521-1', ['9'])
@@ -370,12 +396,16 @@ test('the owner of an email gets paid in a wallet made with a fingerprint, and n
   const [, id, packed] = page.url().match(/escrow\/([0-9a-f]{64})\/(.+)/)!
   const details = unpack(packed)!
   const altered = await page.context().newPage()
-  await altered.goto(`${new URL(page.url()).origin}/#/escrow/${id}/${pack({ ...details, receiver: { email: 'bob@gmail.com', keys: ['20260707._domainkey.gmail.com'] } })}`)
+  await altered.goto(
+    `${new URL(page.url()).origin}/#/escrow/${id}/${pack({ ...details, receiver: { email: 'bob@gmail.com', keys: ['20260707._domainkey.gmail.com'] } })}`,
+  )
   await expect(altered.locator('#escrow-signer')).toContainText('is not the one of the receiver', { timeout: 20_000 })
   await altered.close()
 
   // An approval cannot be collected yet, nor can the approver choose.
-  await page.locator('#received-file').setInputFiles({ name: 'other.eml', mimeType: 'message/rfc822', buffer: Buffer.from(samples.flight.raw) })
+  await page
+    .locator('#received-file')
+    .setInputFiles({ name: 'other.eml', mimeType: 'message/rfc822', buffer: Buffer.from(samples.flight.raw) })
   await expect(page.locator('#escrow-result')).toContainText('The escrow needs one from dana@studio.example')
   await expect(page.locator('#wallet-subject')).toHaveText('Send my Postpaid money to ____')
   await page.locator('#create-my-wallet').click()
@@ -403,9 +433,14 @@ test('the owner of an email gets paid in a wallet made with a fingerprint, and n
   await page.goto(new URL(`#/escrow/${id}/${packed}`, page.url()).href)
   await expect(page.locator('#receipt')).toHaveAttribute('href', /\/tx\//, { timeout: 20_000 })
   const written = await writtenOnStellar((await page.locator('#receipt').getAttribute('href'))!.split('/').pop()!, id)
-  for (const call of ['set_wallet', 'release']) expect(written.filter(text => text.includes(call)), call).toHaveLength(1)
+  for (const call of ['set_wallet', 'release'])
+    expect(
+      written.filter(text => text.includes(call)),
+      call,
+    ).toHaveLength(1)
   expect(sent.flat().some(text => text.includes('deposit'))).toBe(true) // the reading of the requests works
-  for (const secret of [/studio\.example/i, /BK5521/, /Bakery/]) expect([...sent.flat(), ...written].filter(text => secret.test(text))).toEqual([])
+  for (const secret of [/studio\.example/i, /BK5521/, /Bakery/])
+    expect([...sent.flat(), ...written].filter(text => secret.test(text))).toEqual([])
 
   // Someone with only the id sees the public part.
   const stranger = await (await browser.newContext()).newPage()
@@ -535,7 +570,9 @@ test('an email approves in a real escrow of Trustless Work', async ({ page }) =>
 test('the admin of a Trustless Work escrow says who approves, with a fingerprint', async ({ browser }, testInfo) => {
   // Someone creates the escrow elsewhere, and this wallet is its admin.
   const kept = new Map<string, string>()
-  Object.assign(globalThis, { localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) } })
+  Object.assign(globalThis, {
+    localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) },
+  })
   const [{ createWork }, { browserAccount }] = await Promise.all([import('../src/trustless-example'), import('../src/stellar')])
   const { page } = await device(browser)
   await page.goto(`${testInfo.project.use.baseURL}/#/wallet`)
@@ -573,8 +610,11 @@ test('the mail server takes the emails of an escrow and refuses the rest with th
   test.skip(!process.env.MAILBOX_SMTP, 'Set MAILBOX_SMTP=host:port to run it')
   const [host, port] = process.env.MAILBOX_SMTP!.split(':')
   const server = createTransport({ host, port: Number(port), requireTLS: true, tls: { rejectUnauthorized: false } })
-  const send = (raw: Buffer, to = `pay@${host}`) => server.sendMail({ envelope: { from: 'dana@studio.example', to }, raw })
-    .then(({ response }) => response, (reason: { response: string }) => reason.response)
+  const send = (raw: Buffer, to = `pay@${host}`) =>
+    server.sendMail({ envelope: { from: 'dana@studio.example', to }, raw }).then(
+      ({ response }) => response,
+      (reason: { response: string }) => reason.response,
+    )
   // An email goes to every escrow that waits for it, also to the ones of a run that stopped halfway.
   const code = `BK${Date.now()}`
   await deposit(page, `Approved: ${code}-1`, ['6'], WALLET)
@@ -582,13 +622,19 @@ test('the mail server takes the emails of an escrow and refuses the rest with th
   await page.waitForResponse(response => response.url().endsWith('/groups') && response.ok())
   const email = readFileSync(await simulated(page))
   expect(await send(email, `someone@${host}`)).toContain('550 Only pay@')
-  expect(await send(Buffer.from(email.toString('latin1').replace(`${code}-1`, `${code}-2`), 'latin1'))).toContain('was changed after it was sent')
+  expect(await send(Buffer.from(email.toString('latin1').replace(`${code}-1`, `${code}-2`), 'latin1'))).toContain(
+    'was changed after it was sent',
+  )
   expect(await send(Buffer.from(samples.flight.raw, 'latin1'))).toContain('No escrow of Postpaid waits for this email')
   // The right person and the right subject, but from the day before the deposit. The page says it too.
   const { key, published } = JSON.parse((await page.evaluate(() => localStorage.getItem('postpaid:simulated-sender')))!)
   const early = await signEmail({
-    from: 'Dana Reyes <dana@studio.example>', to: `pay@${host}`, subject: `Approved: ${code}-1`, body: 'Too soon.',
-    date: new Date(Date.now() - 86_400_000).toUTCString().replace('GMT', '+0000'), keyName: 'demo._domainkey.studio.example',
+    from: 'Dana Reyes <dana@studio.example>',
+    to: `pay@${host}`,
+    subject: `Approved: ${code}-1`,
+    body: 'Too soon.',
+    date: new Date(Date.now() - 86_400_000).toUTCString().replace('GMT', '+0000'),
+    keyName: 'demo._domainkey.studio.example',
     key: await crypto.subtle.importKey('jwk', key, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']),
     extra: [`X-Simulated-Sender-Key: ${published}`],
   })
@@ -601,16 +647,26 @@ test('the mail server takes the emails of an escrow and refuses the rest with th
 
 /** The mail service of the mailbox under test. Nothing leaves this computer. */
 async function mailService() {
-  const letters: { to: string, raw: string, text: string }[] = []
+  const letters: { to: string; raw: string; text: string }[] = []
   while (true) {
-    const relay = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, { envelope }, done) {
-      const chunks: Buffer[] = []
-      stream.on('data', chunk => chunks.push(chunk)).on('end', () => {
-        const raw = Buffer.concat(chunks).toString()
-        letters.push({ to: envelope.rcptTo.map(({ address }) => address).join(), raw, text: raw.replace(/=\r?\n/g, '').replace(/=3D/g, '=') })
-        done()
-      })
-    } })
+    const relay = new SMTPServer({
+      authOptional: true,
+      disabledCommands: ['STARTTLS'],
+      onData(stream, { envelope }, done) {
+        const chunks: Buffer[] = []
+        stream
+          .on('data', chunk => chunks.push(chunk))
+          .on('end', () => {
+            const raw = Buffer.concat(chunks).toString()
+            letters.push({
+              to: envelope.rcptTo.map(({ address }) => address).join(),
+              raw,
+              text: raw.replace(/=\r?\n/g, '').replace(/=3D/g, '='),
+            })
+            done()
+          })
+      },
+    })
     const open = await new Promise<boolean>(done => {
       relay.once('error', () => done(false))
       relay.listen(Number(process.env.MAILBOX_RELAY), () => done(true))
@@ -622,7 +678,11 @@ async function mailService() {
 /** The mailbox writes five times a day to each address, and a test can run more often. */
 const freshAddresses = (...names: string[]) => names.map(name => `postpaid.${name}.${Date.now().toString(36)}@gmail.com`)
 /** A header of an email, in one line. */
-const header = (raw: string, name: string) => raw.replace(/\r?\n[ \t]+/g, ' ').match(new RegExp(`^${name}: (.*)$`, 'im'))?.[1].trim()
+const header = (raw: string, name: string) =>
+  raw
+    .replace(/\r?\n[ \t]+/g, ' ')
+    .match(new RegExp(`^${name}: (.*)$`, 'im'))?.[1]
+    .trim()
 
 test('the mailbox sends each person their link, once', async ({ browser }, testInfo) => {
   test.skip(!process.env.MAILBOX_RELAY, 'Set MAILBOX_RELAY=port, where the mailbox under test delivers what it writes')
@@ -641,7 +701,10 @@ test('the mailbox sends each person their link, once', async ({ browser }, testI
   await page.locator('[name=amount]').fill('5')
   await page.locator('#deposit').click()
   await deposited(page)
-  await expect(page.locator('#told')).toHaveText(`Postpaid wrote to ${receiver}, ${theApprover}. If they do not see it, it may be in Spam.`, { timeout: 30_000 })
+  await expect(page.locator('#told')).toHaveText(
+    `Postpaid wrote to ${receiver}, ${theApprover}. If they do not see it, it may be in Spam.`,
+    { timeout: 30_000 },
+  )
   await expect(step(page, '#share')).toHaveText('Wait until it is paid')
   await page.reload()
   await expect(page.locator('#told')).toContainText('Postpaid wrote to', { timeout: 20_000 })
@@ -666,7 +729,9 @@ test('the mailbox sends each person their link, once', async ({ browser }, testI
   await page.locator('[name=amount]').fill('5')
   await page.locator('#deposit').click()
   await deposited(page)
-  await expect(page.locator('#told')).toHaveText(`Postpaid wrote to ${receiver}. If they do not see it, it may be in Spam.`, { timeout: 30_000 })
+  await expect(page.locator('#told')).toHaveText(`Postpaid wrote to ${receiver}. If they do not see it, it may be in Spam.`, {
+    timeout: 30_000,
+  })
   expect(letters.map(({ to }) => to)).toEqual([receiver])
   await new Promise<void>(closed => relay.close(closed))
 })
@@ -695,7 +760,9 @@ test('whoever approves many payments gets one email, and reminders stay in the t
   // The link of the approver opens the whole list in a clean browser.
   const approver = await (await browser.newContext()).newPage()
   await approver.goto(links[0])
-  await expect(approver.getByRole('link', { name: /^Approve \d+ USDC$/ })).toHaveText(['Approve 6 USDC', 'Approve 4 USDC'], { timeout: 20_000 })
+  await expect(approver.getByRole('link', { name: /^Approve \d+ USDC$/ })).toHaveText(['Approve 6 USDC', 'Approve 4 USDC'], {
+    timeout: 20_000,
+  })
 
   const anaRow = page.locator('#group-rows > .row').filter({ hasText: 'Ana Ruiz' })
   await anaRow.getByRole('button', { name: 'Remind them' }).click()
@@ -708,14 +775,20 @@ test('whoever approves many payments gets one email, and reminders stay in the t
   await expect(anaRow.getByText('Remind them')).toHaveCount(0)
 
   // Nobody can use it to insist: one reminder a day, also for whoever approves.
-  const remind = async () => (await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/reminders`, { data: `approver\n${links[0].split('/').pop()}` })).status()
+  const remind = async () =>
+    (
+      await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/reminders`, { data: `approver\n${links[0].split('/').pop()}` })
+    ).status()
   expect([await remind(), await remind()]).toEqual([202, 503])
   expect(letters.filter(({ to }) => to === dana)).toHaveLength(2)
   await new Promise<void>(closed => relay.close(closed))
 })
 
 test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever approves and whoever pays', async ({ page, browser }) => {
-  test.skip(!process.env.MAILBOX_RELAY || !process.env.MAILBOX_SMTP || !process.env.MAILBOX_KEEPS, 'It needs a mailbox of your own, with all its variables')
+  test.skip(
+    !process.env.MAILBOX_RELAY || !process.env.MAILBOX_SMTP || !process.env.MAILBOX_KEEPS,
+    'It needs a mailbox of your own, with all its variables',
+  )
   const { letters, relay } = await mailService()
   const [host, port] = process.env.MAILBOX_SMTP!.split(':')
   const server = createTransport({ host, port: Number(port), requireTLS: true, tls: { rejectUnauthorized: false } })
@@ -737,12 +810,27 @@ test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever 
   // The payer asks for the news from their own address: here, a simulated one.
   const { key, published } = JSON.parse((await page.evaluate(() => localStorage.getItem('postpaid:simulated-sender')))!)
   const signer = await crypto.subtle.importKey('jwk', key, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'])
-  const write = async (subject: string) => server.sendMail({ envelope: { from: client, to: `pay@${host}` }, raw: Buffer.from(await signEmail({
-    from: `Client <${client}>`, to: `pay@${host}`, subject, body: 'News.', keyName: 'demo._domainkey.studio.example', extra: [`X-Simulated-Sender-Key: ${published}`], key: signer,
-  }), 'latin1') })
+  const write = async (subject: string) =>
+    server.sendMail({
+      envelope: { from: client, to: `pay@${host}` },
+      raw: Buffer.from(
+        await signEmail({
+          from: `Client <${client}>`,
+          to: `pay@${host}`,
+          subject,
+          body: 'News.',
+          keyName: 'demo._domainkey.studio.example',
+          extra: [`X-Simulated-Sender-Key: ${published}`],
+          key: signer,
+        }),
+        'latin1',
+      ),
+    })
   await page.getByText('Get the news by email').click()
   await page.locator('#escrow-news input').fill('client@gmail.com')
-  const subject = decodeURIComponent((await page.locator('#escrow-news .write-news').getAttribute('href'))!).match(/News: [^&]*\([0-9a-f]{32}\)/)![0]
+  const subject = decodeURIComponent((await page.locator('#escrow-news .write-news').getAttribute('href'))!).match(
+    /News: [^&]*\([0-9a-f]{32}\)/,
+  )![0]
   await write(subject)
   await expect(page.locator('#escrow-news .news-on')).toBeVisible({ timeout: 20_000 })
   await expect.poll(() => letters.map(({ to }) => to), { timeout: 20_000 }).toEqual([client])
@@ -760,11 +848,22 @@ test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever 
   // An email that delivers something, as any mail app writes it. Without an answer to a letter, its subject says which job it is.
   await expect(page.locator('#deliver-to')).toHaveText(/^pay@/)
   const between = 'b1'
-  await server.sendMail({ envelope: { from: 'ana@studio.example', to: `pay@${host}` }, raw: Buffer.from(await signEmail({
-    from: 'Ana Ruiz <ana@studio.example>', to: `pay@${host}`, subject: `Finished: ${job}`, type: `multipart/mixed; boundary=${between}`,
-    body: `--${between}\nContent-Type: text/plain; charset=utf-8\n\nThe website is online: https://studio.example/bakery\n--${between}\nContent-Type: application/pdf\nContent-Disposition: attachment; filename="menu.pdf"\nContent-Transfer-Encoding: base64\n\n${btoa('menu')}\n--${between}--`,
-    keyName: 'demo._domainkey.studio.example', extra: [`X-Simulated-Sender-Key: ${published}`], key: signer,
-  }), 'latin1') })
+  await server.sendMail({
+    envelope: { from: 'ana@studio.example', to: `pay@${host}` },
+    raw: Buffer.from(
+      await signEmail({
+        from: 'Ana Ruiz <ana@studio.example>',
+        to: `pay@${host}`,
+        subject: `Finished: ${job}`,
+        type: `multipart/mixed; boundary=${between}`,
+        body: `--${between}\nContent-Type: text/plain; charset=utf-8\n\nThe website is online: https://studio.example/bakery\n--${between}\nContent-Type: application/pdf\nContent-Disposition: attachment; filename="menu.pdf"\nContent-Transfer-Encoding: base64\n\n${btoa('menu')}\n--${between}--`,
+        keyName: 'demo._domainkey.studio.example',
+        extra: [`X-Simulated-Sender-Key: ${published}`],
+        key: signer,
+      }),
+      'latin1',
+    ),
+  })
   await expect(page.locator('#escrow-handed .signer')).toHaveText('Signed by ana@studio.example', { timeout: 20_000 })
   const receipt = page.locator('#escrow-handed').getByRole('link', { name: 'See its fingerprint on Stellar' })
   await expect(receipt).toBeVisible({ timeout: 30_000 })
@@ -773,7 +872,9 @@ test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever 
   expect(memo_type).toBe('hash')
   const [, , id, packed] = hash.split('/')
   const fingerprint = Buffer.from(memo, 'base64').toString('hex')
-  const { people: [[{ sealed }]] } = await (await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/deliveries`, { data: `${id}/${packed}` })).json()
+  const {
+    people: [[{ sealed }]],
+  } = await (await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/deliveries`, { data: `${id}/${packed}` })).json()
   const { code } = unpack(packed)!
   expect(fingerprint).toBe(await fingerprintOf(id, code, 0, (await unseal(code, sealed))!.header))
 
@@ -796,7 +897,17 @@ test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever 
   const open = await (await page.request.get(`${process.env.VITE_MAILBOX_URL}/escrows/${id}`)).text()
   expect(open).not.toContain(fingerprint)
   expect(open).not.toContain('sealed')
-  for (const [path, first] of [['deliveries', ''], ['originals', `${fingerprint}\n`]]) expect((await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/${path}`, { data: `${first}${id}/${pack({ ...unpack(packed)!, code: 5n })}` })).status()).toBe(422)
+  for (const [path, first] of [
+    ['deliveries', ''],
+    ['originals', `${fingerprint}\n`],
+  ])
+    expect(
+      (
+        await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/${path}`, {
+          data: `${first}${id}/${pack({ ...unpack(packed)!, code: 5n })}`,
+        })
+      ).status(),
+    ).toBe(422)
 
   await write(stop)
   await page.goto(payer.replace(/^[^#]*/, pathname))
@@ -807,7 +918,9 @@ test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever 
   await expect(page.locator('#escrow-past .history')).toContainText('Delivered: The website is online')
   await expect(page.locator('#escrow-past .history a')).toHaveCount(3) // the deposit, the wallet and the delivery
   // Another email corrects it: from the window of the demo, or as an answer in the thread of Postpaid, whatever its subject says.
-  const handed = async () => (await (await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/deliveries`, { data: `${id}/${packed}` })).json()).people[0].length
+  const handed = async () =>
+    (await (await page.request.post(`${process.env.VITE_MAILBOX_URL}/groups/deliveries`, { data: `${id}/${packed}` })).json()).people[0]
+      .length
   await page.goto(`${pathname}${hash.replace('deposit', 'escrow')}`)
   await page.locator('#write-delivery').click()
   await expect(page.locator('#mail-subject')).toHaveText(`Delivered: ${job}`)
@@ -815,10 +928,22 @@ test('a delivery is signed, has its fingerprint on Stellar, and reaches whoever 
   await page.locator('#mail-send').click()
   await expect(page.locator('#escrow-handed .said').first()).toHaveText('With the new prices.', { timeout: 20_000 })
   await expect(page.locator('#escrow-handed .signer').first()).toHaveText('Signed by ana@studio.example')
-  const answer = async (body: string, extra: string[]) => server.sendMail({ envelope: { from: 'ana@studio.example', to: `pay@${host}` }, raw: Buffer.from(await signEmail({
-    from: 'Ana Ruiz <ana@studio.example>', to: `pay@${host}`, subject: 'Re: Your wallet is ready', body,
-    keyName: 'demo._domainkey.studio.example', extra: [`X-Simulated-Sender-Key: ${published}`, `References: <${id}.receiver@mail.example>`, ...extra], key: signer,
-  }), 'latin1') })
+  const answer = async (body: string, extra: string[]) =>
+    server.sendMail({
+      envelope: { from: 'ana@studio.example', to: `pay@${host}` },
+      raw: Buffer.from(
+        await signEmail({
+          from: 'Ana Ruiz <ana@studio.example>',
+          to: `pay@${host}`,
+          subject: 'Re: Your wallet is ready',
+          body,
+          keyName: 'demo._domainkey.studio.example',
+          extra: [`X-Simulated-Sender-Key: ${published}`, `References: <${id}.receiver@mail.example>`, ...extra],
+          key: signer,
+        }),
+        'latin1',
+      ),
+    })
   await expect(answer('I am on vacation.', ['Auto-Submitted: auto-replied'])).rejects.toThrow()
   await expect(answer('  ', [])).rejects.toThrow('This email is empty')
   expect(await handed()).toBe(2)
@@ -844,7 +969,9 @@ test('the demo says how much test money there is', async ({ page }) => {
   for (const next of ['Continue', 'Continue']) await page.getByRole('button', { name: next, exact: true }).click()
   await page.locator('[name=amount]').fill('20000')
   await page.getByRole('button', { name: 'Deposit 20,000 USDC' }).click()
-  await expect(page.locator('#deposit-result')).toContainText('There was no test USDC for an amount so large. Write 1000 or less.', { timeout: 60_000 })
+  await expect(page.locator('#deposit-result')).toContainText('There was no test USDC for an amount so large. Write 1000 or less.', {
+    timeout: 60_000,
+  })
   await page.locator('[name=amount]').fill('1000')
   await page.getByRole('button', { name: 'Deposit 1,000 USDC' }).click()
   await deposited(page)
@@ -864,7 +991,17 @@ test('someone who comes back after both emails reads about the payment last', as
   // The mailbox tells both things at once to a page that was in the background.
   let ready = false
   const done = { state: 'done', transaction: 'a'.repeat(64) }
-  await page.route(/\/groups$/, route => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { people: [{ progress: ready ? { 0: done, wallet: done } : {}, letters: [], handed: [] }], approver: [], sending: false, news: false } }))
+  await page.route(/\/groups$/, route =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: {
+        people: [{ progress: ready ? { 0: done, wallet: done } : {}, letters: [], handed: [] }],
+        approver: [],
+        sending: false,
+        news: false,
+      },
+    }),
+  )
   await deposit(page, 'Approved: BK7730-1', ['9'])
   await as(page, 'The receiver')
   await expect(step(page, '#collect')).toHaveText('Choose your wallet')

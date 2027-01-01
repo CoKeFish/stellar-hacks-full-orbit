@@ -5,7 +5,7 @@ import { fill, type Values } from './words'
 // translation, so the compiler finds any text that lacks one.
 const STORE = 'postpaid:language'
 let spanish = (localStorage.getItem(STORE) ?? navigator.language).startsWith('es')
-export const locale = () => spanish ? 'es' : 'en'
+export const locale = () => (spanish ? 'es' : 'en')
 
 /** Text in the current language, with its {names} filled in. */
 export const t = <T extends Text>(text: T, ...[values]: Values<T>) => fill(spanish ? es[text] : text, values)
@@ -24,8 +24,8 @@ export function translate(message: string) {
 }
 
 /** The texts and attributes that came with the HTML. */
-const fixed: { node: Node, text: Text }[] = []
-const write = ({ node, text }: typeof fixed[number]) => {
+const fixed: { node: Node; text: Text }[] = []
+const write = ({ node, text }: (typeof fixed)[number]) => {
   node.nodeValue = node.nodeValue!.replace(/\S(?:.*\S)?/s, () => t(text as never))
 }
 

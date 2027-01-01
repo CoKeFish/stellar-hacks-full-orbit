@@ -6,7 +6,7 @@ import { signerInput, subjectInput } from '../../circuits/lib/email.ts'
 // a server.
 
 /** An email address and the names of the DKIM keys that can sign for it. */
-export type Person = { email: string, keys: string[] }
+export type Person = { email: string; keys: string[] }
 export type Details = {
   /** What the payer calls it. */
   name: string
@@ -32,7 +32,10 @@ export const newCode = () => crypto.getRandomValues(new Uint8Array(31)).reduce((
 
 /** Any bytes as text that a link can carry. */
 export const toLink = (bytes: Uint8Array) =>
-  btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
 export const fromLink = (text: string) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0))
 
 type Packed = [name: string, code: string, subjects: string[], approver: string[], receiver?: string[] | null, key?: string]
@@ -51,10 +54,22 @@ export function unpack(text: string): Details | undefined {
     const packed: Packed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromLink(text)))
     const [name, code, subjects, approver, receiver, key] = packed
     const strings = [subjects, approver, receiver ?? ['']]
-    if (typeof name !== 'string' || !/^[0-9a-f]{1,62}$/.test(code) || key !== undefined && !/^[0-9a-f]{1,64}$/.test(key)
-      || !strings.every(list => Array.isArray(list) && list.length && list.every(item => typeof item === 'string'))) return undefined
+    if (
+      typeof name !== 'string' ||
+      !/^[0-9a-f]{1,62}$/.test(code) ||
+      (key !== undefined && !/^[0-9a-f]{1,64}$/.test(key)) ||
+      !strings.every(list => Array.isArray(list) && list.length && list.every(item => typeof item === 'string'))
+    )
+      return undefined
     const person = ([email, ...keys]: string[]) => ({ email, keys })
-    return { name, code: BigInt('0x' + code), subjects, approver: person(approver), ...receiver && { receiver: person(receiver) }, ...key && { key: BigInt('0x' + key) } }
+    return {
+      name,
+      code: BigInt('0x' + code),
+      subjects,
+      approver: person(approver),
+      ...(receiver && { receiver: person(receiver) }),
+      ...(key && { key: BigInt('0x' + key) }),
+    }
   } catch {
     return undefined
   }

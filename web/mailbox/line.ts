@@ -18,7 +18,8 @@ export function queue<Job>(work: (job: Job) => Promise<unknown>) {
     if (busy) return
     busy = true
     // A job that fails does not stop the ones behind it.
-    for (let job = waiting.shift(); job; job = waiting.shift()) await work(job).catch(reason => console.log(`queue: ${reason instanceof Error ? reason.message : reason}`))
+    for (let job = waiting.shift(); job; job = waiting.shift())
+      await work(job).catch(reason => console.log(`queue: ${reason instanceof Error ? reason.message : reason}`))
     busy = false
   }
   return {

@@ -20,16 +20,27 @@ const WALLET = samples.flight.claim.claimant
 
 // Mock the network boundary only. Run LIVE_TESTNET=1 to exercise real receipts.
 function operations(sample: typeof samples.flight) {
-  return { _embedded: { records: [{
-    transaction_successful: true,
-    transaction_hash: sample.transaction,
-    type: 'invoke_host_function',
-    parameters: sample.parameters.map(value => ({ value })),
-    asset_balance_changes: [{
-      type: 'transfer', asset_type: 'native', amount: '50.0000000',
-      from: deployment.contract, to: sample.claim.claimant,
-    }],
-  }] } }
+  return {
+    _embedded: {
+      records: [
+        {
+          transaction_successful: true,
+          transaction_hash: sample.transaction,
+          type: 'invoke_host_function',
+          parameters: sample.parameters.map(value => ({ value })),
+          asset_balance_changes: [
+            {
+              type: 'transfer',
+              asset_type: 'native',
+              amount: '50.0000000',
+              from: deployment.contract,
+              to: sample.claim.claimant,
+            },
+          ],
+        },
+      ],
+    },
+  }
 }
 
 async function accessible(page: Page) {
@@ -82,11 +93,12 @@ test('the example of the home moves alone, stops and also works without motion',
   await expect(step).toHaveText('Send', { timeout: 12_000 })
   await expect(title).toHaveText('One tap sends the link')
   await page.getByRole('button', { name: 'Pause' }).click()
-  const bar = () => page.evaluate(async () => {
-    // A browser takes one frame to pause or play.
-    await Promise.all(document.getAnimations().map(animation => animation.ready))
-    return getComputedStyle(document.querySelector('#scenes [aria-current]')!, '::before').transform
-  })
+  const bar = () =>
+    page.evaluate(async () => {
+      // A browser takes one frame to pause or play.
+      await Promise.all(document.getAnimations().map(animation => animation.ready))
+      return getComputedStyle(document.querySelector('#scenes [aria-current]')!, '::before').transform
+    })
   const stopped = await bar()
   await page.waitForTimeout(700)
   expect(await bar()).toBe(stopped)
@@ -188,8 +200,9 @@ test('a failed lookup can be retried, and a mismatched or unpaid operation never
   bad._embedded.records[0].parameters[4].value = samples.concert.parameters[4]
   const unpaid = operations(samples.flight)
   unpaid._embedded.records[0].asset_balance_changes = []
-  await page.route(horizon, route => ++tries === 1
-    ? route.abort() : route.fulfill({ json: [bad, unpaid][tries - 2] ?? operations(samples.flight) }))
+  await page.route(horizon, route =>
+    ++tries === 1 ? route.abort() : route.fulfill({ json: [bad, unpaid][tries - 2] ?? operations(samples.flight) }),
+  )
   await page.goto('/')
   await chooseExample(page, samples.flight)
   await page.locator('#verify').press('Enter')
@@ -211,7 +224,9 @@ test('a failed lookup can be retried, and a mismatched or unpaid operation never
 
 test('switching examples cancels an outstanding lookup', async ({ page }) => {
   let finish!: () => void
-  const paused = new Promise<void>(resolve => { finish = resolve })
+  const paused = new Promise<void>(resolve => {
+    finish = resolve
+  })
   await page.route(horizon, async route => {
     await paused
     await route.fulfill({ json: operations(samples.flight) })
@@ -272,7 +287,15 @@ test('a payer answers one question at a time, and can change any answer', async 
   await expect(amount).toBeFocused()
   await expect(subject).toBeHidden() // the app wrote it
   await expect(next).toHaveText('Deposit')
-  for (const [wrong, reason] of [['0', 'above zero'], ['-5', 'above zero'], ['1,000', 'without a sign for the thousands'], ['12,5', 'only the number'], ['1.234', 'It could be 1234 or 1.2340'], ['1.12345678', 'seven decimals'], ['1234567890123', 'a smaller amount']]) {
+  for (const [wrong, reason] of [
+    ['0', 'above zero'],
+    ['-5', 'above zero'],
+    ['1,000', 'without a sign for the thousands'],
+    ['12,5', 'only the number'],
+    ['1.234', 'It could be 1234 or 1.2340'],
+    ['1.12345678', 'seven decimals'],
+    ['1234567890123', 'a smaller amount'],
+  ]) {
     await amount.fill(wrong)
     await expect(page.locator('#milestones .error')).toBeEmpty() // it is being corrected
     await expect(amount).toHaveAttribute('aria-invalid', 'false')
@@ -295,7 +318,8 @@ test('a payer answers one question at a time, and can change any answer', async 
   await due.fill(`${year}-01-31`)
   // What will happen, and one button that says how much.
   await expect(page.locator('.agreement:visible')).toHaveText(
-    `If dana@studio.example sends “Approved: invoice 1042” by the end of January 31, ${year}, 12.5 USDC go to ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}. If not, you can get a refund from February 7, ${year}.`)
+    `If dana@studio.example sends “Approved: invoice 1042” by the end of January 31, ${year}, 12.5 USDC go to ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}. If not, you can get a refund from February 7, ${year}.`,
+  )
   await expect(next).toHaveText('Deposit 12.5 USDC')
   await page.locator('#currency').selectOption('XLM')
   await expect(next).toHaveText('Deposit 12.5 XLM')
@@ -351,7 +375,8 @@ test('a reload erases nothing that the payer wrote', async ({ page }) => {
   await expect(page.locator('#receiver-answer')).toHaveText('zoe@studio.example')
   await expect(page.locator('#approver-answer')).toHaveText('dana@studio.example')
   await expect(page.locator('#name')).toHaveValue('Bakery website')
-  for (const [index, subject] of [first, 'Invoice BK1042'].entries()) await expect(page.locator('[name=subject]').nth(index)).toHaveValue(subject)
+  for (const [index, subject] of [first, 'Invoice BK1042'].entries())
+    await expect(page.locator('[name=subject]').nth(index)).toHaveValue(subject)
   await expect(page.locator('#deposit')).toHaveText('Deposit 120 XLM')
 
   // An answer that was open stays open, and the others keep theirs.
@@ -386,13 +411,31 @@ test('a reload erases nothing that the payer wrote', async ({ page }) => {
 test('whoever paid before chooses people instead of writing them', async ({ page }) => {
   await offline(page)
   const entry = (receiver: string, approver: string, more: object) => ({
-    id: String(Math.random()), title: 'Website', receipts: {}, mine: true, ...more,
-    details: pack({ name: 'Website', code: 1n, subjects: ['Approved: 1'], approver: { email: approver, keys: ['k'] }, receiver: { email: receiver, keys: ['k'] } }),
+    id: String(Math.random()),
+    title: 'Website',
+    receipts: {},
+    mine: true,
+    ...more,
+    details: pack({
+      name: 'Website',
+      code: 1n,
+      subjects: ['Approved: 1'],
+      approver: { email: approver, keys: ['k'] },
+      receiver: { email: receiver, keys: ['k'] },
+    }),
   })
-  await page.addInitScript(([key, list]) => localStorage.setItem(key, list), [`postpaid:escrows:${deployment.contract}`, JSON.stringify([
-    entry('ana@studio.example', 'roy@studio.example', { self: true }), entry('bob@studio.example', 'dana@studio.example', {}),
-    entry('ana@studio.example', 'dana@studio.example', {}), entry('simulated@studio.example', 'simulated@studio.example', { demo: true }),
-  ])])
+  await page.addInitScript(
+    ([key, list]) => localStorage.setItem(key, list),
+    [
+      `postpaid:escrows:${deployment.contract}`,
+      JSON.stringify([
+        entry('ana@studio.example', 'roy@studio.example', { self: true }),
+        entry('bob@studio.example', 'dana@studio.example', {}),
+        entry('ana@studio.example', 'dana@studio.example', {}),
+        entry('simulated@studio.example', 'simulated@studio.example', { demo: true }),
+      ]),
+    ],
+  )
   await page.goto('/#/new')
   await expect(page.locator('#receiver-known button')).toHaveText(['ana@studio.example', 'bob@studio.example'])
   await accessible(page)
@@ -450,7 +493,8 @@ test('people can go by an email or a Stellar name, and never by a doubtful one',
     'broken*names.example': { account_id: 'GABC' },
   }
   await page.route('https://names.example/.well-known/stellar.toml', route =>
-    route.fulfill({ headers: cors, body: 'VERSION="2.0"\nFEDERATION_SERVER="https://names.example/federation"\n' }))
+    route.fulfill({ headers: cors, body: 'VERSION="2.0"\nFEDERATION_SERVER="https://names.example/federation"\n' }),
+  )
   await page.route('https://names.example/federation?*', route => {
     const answer = answers[new URL(route.request().url()).searchParams.get('q')!]
     return route.fulfill({ status: answer ? 200 : 404, headers: cors, json: answer ?? { detail: 'not found' } })
@@ -462,15 +506,28 @@ test('people can go by an email or a Stellar name, and never by a doubtful one',
   await page.goto('/#/new')
   const receiver = page.locator('#receiver')
   await receiver.fill('ana*names.example')
-  await expect(page.locator('#receiver-note')).toHaveText(`names.example says that this name is ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}.`)
+  await expect(page.locator('#receiver-note')).toHaveText(
+    `names.example says that this name is ${WALLET.slice(0, 5)}…\u2060${WALLET.slice(-5)}.`,
+  )
   await expect(page.locator('#summary')).toContainText(WALLET.slice(-5))
   await accessible(page)
   for (const [name, reason] of [
-    ['exchange*names.example', 'needs a memo'], ['broken*names.example', 'does not know this name'], ['bob*names.example', 'does not know this name'],
-    ['ana*silent.example', 'silent.example did not answer'], ['ana@unknown-mail.com', 'Could not find the key that signs the emails of unknown-mail.com'],
+    ['exchange*names.example', 'needs a memo'],
+    ['broken*names.example', 'does not know this name'],
+    ['bob*names.example', 'does not know this name'],
+    ['ana*silent.example', 'silent.example did not answer'],
+    ['ana@unknown-mail.com', 'Could not find the key that signs the emails of unknown-mail.com'],
     ['ana', 'Write an email address'],
     // Nobody can have these, so the money would wait for an email that cannot exist.
-    ...['ana@studio', 'ana@@studio.example', 'ana@home@studio.example', 'ana..ruiz@studio.example', '.ana@studio.example', 'ana,@studio.example', 'ana@-studio.example'].map(address => [address, 'Write an email address']),
+    ...[
+      'ana@studio',
+      'ana@@studio.example',
+      'ana@home@studio.example',
+      'ana..ruiz@studio.example',
+      '.ana@studio.example',
+      'ana,@studio.example',
+      'ana@-studio.example',
+    ].map(address => [address, 'Write an email address']),
   ]) {
     await receiver.fill(name)
     await expect(page.locator('#receiver-error'), name).toContainText(reason)
@@ -480,7 +537,10 @@ test('people can go by an email or a Stellar name, and never by a doubtful one',
   // The approver has no wallet: only an email address will do.
   await receiver.fill('ana*names.example')
   await receiver.press('Enter')
-  for (const [name, reason] of [['dana@unknown-mail.com', 'Choose an email that you have from this person'], [WALLET, 'Write an email address']]) {
+  for (const [name, reason] of [
+    ['dana@unknown-mail.com', 'Choose an email that you have from this person'],
+    [WALLET, 'Write an email address'],
+  ]) {
     await page.locator('#approver').fill(name)
     await expect(page.locator('#approver-error'), name).toContainText(reason)
     // Only then the app asks for a past email.
@@ -496,7 +556,9 @@ test('an address is enough when its mail service publishes a known key', async (
   await page.route(/dns\.google|cloudflare-dns/, route => {
     const name = new URL(route.request().url()).searchParams.get('name')!
     asked.push(name)
-    return route.fulfill({ json: name === '20251104._domainkey.gmail.com' ? { Answer: [{ type: 16, data: `"v=DKIM1; k=rsa; p=${published}"` }] } : { Status: 3 } })
+    return route.fulfill({
+      json: name === '20251104._domainkey.gmail.com' ? { Answer: [{ type: 16, data: `"v=DKIM1; k=rsa; p=${published}"` }] } : { Status: 3 },
+    })
   })
   await page.goto('/#/new')
   await page.locator('#receiver').fill('ana@gmail.com')
@@ -510,15 +572,33 @@ test('an address is enough when its mail service publishes a known key', async (
 })
 
 test('an approval opens already written in the mail service of the approver', () => {
-  const draft = { to: 'ana+pay@studio.example', cc: 'bob@studio.example', subject: 'Approved: 50% & more', body: 'One\n\nhttps://x.example/#/a' }
+  const draft = {
+    to: 'ana+pay@studio.example',
+    cc: 'bob@studio.example',
+    subject: 'Approved: 50% & more',
+    body: 'One\n\nhttps://x.example/#/a',
+  }
   const at = (touch: boolean, from?: string) => {
     Object.assign(globalThis, { matchMedia: () => ({ matches: touch }) })
     return new URL(composeLink(draft, from))
   }
   const gmail = at(false, 'dana@gmail.com')
-  expect([gmail.host, ...['authuser', 'to', 'cc', 'su', 'body'].map(name => gmail.searchParams.get(name))]).toEqual(['mail.google.com', 'dana@gmail.com', draft.to, draft.cc, draft.subject, draft.body])
+  expect([gmail.host, ...['authuser', 'to', 'cc', 'su', 'body'].map(name => gmail.searchParams.get(name))]).toEqual([
+    'mail.google.com',
+    'dana@gmail.com',
+    draft.to,
+    draft.cc,
+    draft.subject,
+    draft.body,
+  ])
   const outlook = at(false, 'dana@hotmail.com')
-  expect([outlook.host, ...['to', 'cc', 'subject', 'body'].map(name => outlook.searchParams.get(name))]).toEqual(['outlook.live.com', draft.to, draft.cc, draft.subject, draft.body])
+  expect([outlook.host, ...['to', 'cc', 'subject', 'body'].map(name => outlook.searchParams.get(name))]).toEqual([
+    'outlook.live.com',
+    draft.to,
+    draft.cc,
+    draft.subject,
+    draft.body,
+  ])
   // Phones and other services use the mail app of the device.
   for (const link of [at(true, 'dana@gmail.com'), at(false, 'dana@studio.example'), at(false)]) {
     expect(link.searchParams.get('cc')).toBe(draft.cc)
@@ -528,7 +608,9 @@ test('an approval opens already written in the mail service of the approver', ()
 
 test('a browser without passkeys offers other ways', async ({ page }) => {
   await offline(page)
-  await page.addInitScript(() => { delete (window as { PublicKeyCredential?: unknown }).PublicKeyCredential })
+  await page.addInitScript(() => {
+    delete (window as { PublicKeyCredential?: unknown }).PublicKeyCredential
+  })
   await page.goto('/#/wallet')
   await accessible(page)
   await expect(page.locator('#send')).toBeHidden()
@@ -542,7 +624,9 @@ test('a browser without passkeys offers other ways', async ({ page }) => {
 test('a wallet says when Stellar does not tell its balance', async ({ page }) => {
   await offline(page)
   let asked = 0
-  page.on('request', request => { asked += Number(request.url().includes('soroban-testnet')) })
+  page.on('request', request => {
+    asked += Number(request.url().includes('soroban-testnet'))
+  })
   await page.addInitScript(wallet => localStorage.setItem('postpaid:passkey-wallet', wallet), deployment.contract)
   await page.goto('/#/wallet')
   await expect(page.locator('#balance-USDC')).toHaveText('— USDC', { timeout: 20_000 })
@@ -589,29 +673,47 @@ test('every style that names an element finds it in the page', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   const html = wholePage(read('../index.html'))
   const css = [...read('../src/style.css').matchAll(/@import '(.+?)'/g)].map(([, file]) => read(`../src/${file}`)).join('')
-  const named = new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap(rule => [...rule[1].matchAll(/#([a-z][\w-]*)/g)].map(id => id[1])))
+  const named = new Set(
+    [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap(rule =>
+      [...rule[1].matchAll(/#([a-z][\w-]*)/g)].map(id => id[1]),
+    ),
+  )
   expect(named.size).toBeGreaterThan(10)
   expect([...named].filter(id => !html.includes(`id="${id}"`))).toEqual([])
 })
 
 test('a link carries its private details whole or not at all', () => {
   const details = {
-    name: 'Web de la panadería', code: newCode(), subjects: ['Approved: 1', '=?utf-8?q?dise=C3=B1o?='],
-    approver: { email: 'dana@studio.example', keys: ['a._domainkey.b.example'] }, receiver: { email: 'ana@gmail.com', keys: [] },
+    name: 'Web de la panadería',
+    code: newCode(),
+    subjects: ['Approved: 1', '=?utf-8?q?dise=C3=B1o?='],
+    approver: { email: 'dana@studio.example', keys: ['a._domainkey.b.example'] },
+    receiver: { email: 'ana@gmail.com', keys: [] },
   }
   const packed = pack(details)
   expect(packed).toMatch(/^[\w-]+$/)
   expect(unpack(packed)).toEqual(details)
-  for (const damaged of [packed.slice(0, -9), 'hello', '', btoa('{"a":1}'), btoa('["a","zz",["b"],["c"]]'), btoa('["a","1",[],["c"]]')]) expect(unpack(damaged)).toBeUndefined()
+  for (const damaged of [packed.slice(0, -9), 'hello', '', btoa('{"a":1}'), btoa('["a","zz",["b"],["c"]]'), btoa('["a","1",[],["c"]]')])
+    expect(unpack(damaged)).toBeUndefined()
 
   // The subjects of Trustless Work are public, so its links show in another way that they are true.
   const escrow = deployment.trustless_work.escrow
   const work = { name: 'Website', code: 5n, subjects: subjectsOf(escrow, 2), approver: details.approver, key: 9n }
   expect(unpack(pack(work))).toEqual(work)
-  const record = (id: string, signer: bigint) => ({
-    escrow: { payer: '', token: '', approver: [signer], receiver: { tag: 'Wallet', values: [''] }, milestones: work.subjects.map(() => ({ amount: 1n, subject: 0n, email_by: 0n, refund_from: 0n })) },
-    created_at: 0n, named_at: 0n, outcomes: [], work: { id, title: '', named: true, balance: 0n, fee: 0, milestones: [] },
-  }) satisfies Record
+  const record = (id: string, signer: bigint) =>
+    ({
+      escrow: {
+        payer: '',
+        token: '',
+        approver: [signer],
+        receiver: { tag: 'Wallet', values: [''] },
+        milestones: work.subjects.map(() => ({ amount: 1n, subject: 0n, email_by: 0n, refund_from: 0n })),
+      },
+      created_at: 0n,
+      named_at: 0n,
+      outcomes: [],
+      work: { id, title: '', named: true, balance: 0n, fee: 0, milestones: [] },
+    }) satisfies Record
   const signer = signerOf('dana@studio.example', 9n, 5n)
   expect(fits(work, record(escrow, signer))).toBe(true)
   expect(fits(work, record(deployment.contract, signer))).toBe(false)
@@ -629,7 +731,9 @@ test('a link carries its private details whole or not at all', () => {
 })
 
 test('the keys of a company are the ones of the mailbox of its people, not of the programs that write for it', async () => {
-  const [good, small] = [2048, 1024].map(modulusLength => generateKeyPairSync('rsa', { modulusLength }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64'))
+  const [good, small] = [2048, 1024].map(modulusLength =>
+    generateKeyPairSync('rsa', { modulusLength }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+  )
   const { fetch } = globalThis
   const found = async (records: { [selector: string]: string }) => {
     globalThis.fetch = async url => {
@@ -679,12 +783,16 @@ test('the language changes in place and stays', async ({ page }) => {
   await expect(agreement).not.toContainText('2020')
   await page.locator('[name=due]').fill('2099-12-31') // nobody could take the money back before
   await page.locator('#deposit').click()
-  await expect(page.locator('#milestones .error')).toHaveText('Elige una fecha dentro de un año. Antes de ella, nadie puede recuperar el dinero.')
+  await expect(page.locator('#milestones .error')).toHaveText(
+    'Elige una fecha dentro de un año. Antes de ella, nadie puede recuperar el dinero.',
+  )
   await page.locator('[name=amount]').fill('1000,5')
   await expect(page.locator('#summary')).toContainText('1000,5 USDC van a')
   await page.getByRole('button', { name: 'Cambiar quién aprueba' }).click()
   await page.locator('#sample-file').setInputFiles(eml(samples.flight.raw.replace('WR123', 'WR124')))
-  await expect(page.locator('#approver-error')).toHaveText('La firma de regional-air.example no coincide. El correo se cambió después de enviarse.')
+  await expect(page.locator('#approver-error')).toHaveText(
+    'La firma de regional-air.example no coincide. El correo se cambió después de enviarse.',
+  )
   await accessible(page)
   await page.reload()
   await expect(page.locator('#title')).toHaveText('Depositar en garantía')
@@ -697,18 +805,28 @@ test('the language changes in place and stays', async ({ page }) => {
 test('every text has a translation with the same values', async ({ page }) => {
   // The compiler checks the texts written in code. These come from elsewhere.
   const used = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-  const html = await page.evaluate(source => {
-    const root = new DOMParser().parseFromString(source, 'text/html')
-    const roots: (Document | DocumentFragment)[] = [root, ...[...root.querySelectorAll('template')].map(template => template.content)]
-    return roots.flatMap(part => [...part.querySelectorAll('*')].flatMap(element =>
-      element.closest('[translate=no], title, script, noscript, svg') ? [] : [
-        ...[...element.childNodes].filter(node => node.nodeType === 3).map(node => node.nodeValue!),
-        element.getAttribute('aria-label') ?? '', element.getAttribute('placeholder') ?? '',
-      ]))
-  }, wholePage(used('../index.html')))
+  const html = await page.evaluate(
+    source => {
+      const root = new DOMParser().parseFromString(source, 'text/html')
+      const roots: (Document | DocumentFragment)[] = [root, ...[...root.querySelectorAll('template')].map(template => template.content)]
+      return roots.flatMap(part =>
+        [...part.querySelectorAll('*')].flatMap(element =>
+          element.closest('[translate=no], title, script, noscript, svg')
+            ? []
+            : [
+                ...[...element.childNodes].filter(node => node.nodeType === 3).map(node => node.nodeValue!),
+                element.getAttribute('aria-label') ?? '',
+                element.getAttribute('placeholder') ?? '',
+              ],
+        ),
+      )
+    },
+    wholePage(used('../index.html')),
+  )
   const same = /^[\d.,:…\s_]*$|^\d+ USDC$|^USDC$|^XLM$|^[GC]…$|\.example$|^(Gmail|Apple Mail):$|^Stellar Testnet$/
-  const errors = [...(used('../../circuits/lib/email.ts') + used('../src/mail.ts')).matchAll(/Error\((['`])(.+?)\1\)/g)]
-    .map(match => match[2].replace('${MAX_SUBJECT}', '{max}').replace(/\$\{(\w+\.)?\w+\}/, '{domain}'))
+  const errors = [...(used('../../circuits/lib/email.ts') + used('../src/mail.ts')).matchAll(/Error\((['`])(.+?)\1\)/g)].map(match =>
+    match[2].replace('${MAX_SUBJECT}', '{max}').replace(/\$\{(\w+\.)?\w+\}/, '{domain}'),
+  )
   expect(errors.length).toBeGreaterThan(10)
   const texts = [...html.map(text => text.trim().replace(/\s+/g, ' ')), ...errors]
   expect(texts.filter(text => !same.test(text) && !Object.hasOwn(es, text))).toEqual([])
@@ -774,12 +892,27 @@ test('a payer hears before the deposit that a wallet does not accept USDC', asyn
   // Stellar only has the account, without a line for that asset.
   const accountId = Keypair.fromPublicKey(WALLET).xdrAccountId()
   const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId })).toXDR('base64')
-  const entry = xdr.LedgerEntryData.account(new xdr.AccountEntry({
-    accountId, balance: 1n, seqNum: 1n, numSubEntries: 0, inflationDest: null, flags: 0, homeDomain: '', thresholds: new Uint8Array(4), signers: [], ext: xdr.AccountEntryExt.v0(),
-  })).toXDR('base64')
+  const entry = xdr.LedgerEntryData.account(
+    new xdr.AccountEntry({
+      accountId,
+      balance: 1n,
+      seqNum: 1n,
+      numSubEntries: 0,
+      inflationDest: null,
+      flags: 0,
+      homeDomain: '',
+      thresholds: new Uint8Array(4),
+      signers: [],
+      ext: xdr.AccountEntryExt.v0(),
+    }),
+  ).toXDR('base64')
   await page.route(/soroban-testnet/, route => {
     const { id, method } = route.request().postDataJSON()
-    return method === 'getLedgerEntries' ? route.fulfill({ json: { jsonrpc: '2.0', id, result: { latestLedger: 1, entries: [{ key, xdr: entry, lastModifiedLedgerSeq: 1 }] } } }) : route.abort()
+    return method === 'getLedgerEntries'
+      ? route.fulfill({
+          json: { jsonrpc: '2.0', id, result: { latestLedger: 1, entries: [{ key, xdr: entry, lastModifiedLedgerSeq: 1 }] } },
+        })
+      : route.abort()
   })
   await page.goto('/#/new')
   await page.locator('#receiver').fill(WALLET)

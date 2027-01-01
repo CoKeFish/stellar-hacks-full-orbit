@@ -17,7 +17,10 @@ export const MAILBOX = SERVER ? `pay@${new URL(SERVER).hostname}` : undefined
 
 /** The email that releases a milestone. The receiver gets a copy, so everyone keeps the record. */
 export const approvalEmail = ({ name, receiver }: Details, subject: string) => ({
-  to: MAILBOX ?? receiver?.email, cc: MAILBOX && receiver?.email, subject, body: t('I approve “{name}”.', { name }),
+  to: MAILBOX ?? receiver?.email,
+  cc: MAILBOX && receiver?.email,
+  subject,
+  body: t('I approve “{name}”.', { name }),
 })
 
 /** Asks someone for that email. Their link opens it already written. */
@@ -26,14 +29,15 @@ export function approvalDraft({ name }: Details, link: string) {
   return { subject, body: `${text}\n\n${link}` }
 }
 
-type Answer<Result> = { progress?: Result, problem?: string }
+type Answer<Result> = { progress?: Result; problem?: string }
 /** Undefined when it does not answer. */
 async function ask<Result = Progress>(path: string, body?: BodyInit, about = 'escrows/'): Promise<Answer<Result> | undefined> {
   if (!SERVER) return undefined
   try {
     const response = await fetch(`${SERVER}/${about}${path}`, {
-      ...body !== undefined && { method: 'POST', body, headers: { 'content-type': 'text/plain' } },
-      referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20_000),
+      ...(body !== undefined && { method: 'POST', body, headers: { 'content-type': 'text/plain' } }),
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(20_000),
     })
     const answer = await response.json()
     return response.ok ? { progress: answer } : response.status === 422 ? { problem: answer.problem } : undefined
@@ -64,16 +68,22 @@ export async function sendLinks(id: string, packed: string, only?: 'receiver') {
 }
 
 /** Whether it has an account in a mail service, to write to people. */
-export const canSendLinks = () => fetch(`${SERVER}/health`, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000) })
-  .then(async answer => (await answer.json()).links === true).catch(() => false)
+export const canSendLinks = () =>
+  fetch(`${SERVER}/health`, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000) })
+    .then(async answer => (await answer.json()).links === true)
+    .catch(() => false)
 
 /** What it did for an escrow, if it knows it. */
 export const progressOf = async (id: string) => (await ask(id))?.progress
 
 /** How long an email takes there. It proves them one at a time, about 15 seconds each: this counts 20. */
-export const whenPaid = ({ ahead = 0 }: Partial<Job> = {}) => ahead
-  ? t('In line. Emails before this one: {count}. About {minutes} min.', { count: String(ahead), minutes: String(Math.ceil((ahead + 1) / 3)) })
-  : t('Paying now. It usually takes less than a minute.')
+export const whenPaid = ({ ahead = 0 }: Partial<Job> = {}) =>
+  ahead
+    ? t('In line. Emails before this one: {count}. About {minutes} min.', {
+        count: String(ahead),
+        minutes: String(Math.ceil((ahead + 1) / 3)),
+      })
+    : t('Paying now. It usually takes less than a minute.')
 
 /** One payment, as the mailbox reads it where it also takes a whole list. */
 export const bookOf = (id: string, packed: string) => `${id}/${packed}`
@@ -84,7 +94,13 @@ export const deliveriesOf = async (book: string) => (await ask<{ people: Deliver
 /** An email that delivered something, with its files and still closed. */
 export const originalOf = async (book: string, fingerprint: string) => {
   try {
-    const answer = await fetch(`${SERVER}/groups/originals`, { method: 'POST', body: `${fingerprint}\n${book}`, headers: { 'content-type': 'text/plain' }, referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(60_000) })
+    const answer = await fetch(`${SERVER}/groups/originals`, {
+      method: 'POST',
+      body: `${fingerprint}\n${book}`,
+      headers: { 'content-type': 'text/plain' },
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(60_000),
+    })
     return answer.ok ? new Uint8Array(await answer.arrayBuffer()) : undefined
   } catch {
     return undefined
@@ -100,7 +116,7 @@ export const sendGroupLinks = async (packed: string, only?: 'receiver') =>
 export const remind = async (book: string, who: 'approver' | number) =>
   (await ask('/reminders', `${who}\n${book}`, 'groups'))?.progress !== undefined
 /** Once a day, and never before they got their link from it. */
-export const canRemind = (letters: number[]) => letters.length === 1 || letters.length > 1 && Date.now() - letters.at(-1)! > 86_400_000
+export const canRemind = (letters: number[]) => letters.length === 1 || (letters.length > 1 && Date.now() - letters.at(-1)! > 86_400_000)
 
 let turn = 0
 /**
@@ -117,9 +133,10 @@ export async function watch<Result>(question: () => Promise<Result | undefined>,
     if (answer && now !== last) await tell(answer)
     last = now
     await new Promise(resolve => setTimeout(resolve, 3000))
-    if (!document.hidden) answer = await question() ?? answer
+    if (!document.hidden) answer = (await question()) ?? answer
   }
 }
 /** Tells the mailbox about an escrow, and tells the page how its emails are going while it is open. */
-export const follow = (id: string, packed: string, tell: (heard: BookProgress) => unknown) => watch(() => progressOfBook(bookOf(id, packed)), tell)
+export const follow = (id: string, packed: string, tell: (heard: BookProgress) => unknown) =>
+  watch(() => progressOfBook(bookOf(id, packed)), tell)
 export type { BookProgress, Progress }

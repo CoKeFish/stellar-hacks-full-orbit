@@ -45,10 +45,13 @@ let inView = false
 function updateVisibility() {
   root.toggleAttribute('data-away', !inView || document.hidden)
 }
-new IntersectionObserver(([entry]) => {
-  inView = entry.intersectionRatio >= .35
-  updateVisibility()
-}, { threshold: .35 }).observe(root)
+new IntersectionObserver(
+  ([entry]) => {
+    inView = entry.intersectionRatio >= 0.35
+    updateVisibility()
+  },
+  { threshold: 0.35 },
+).observe(root)
 document.addEventListener('visibilitychange', updateVisibility)
 updateVisibility()
 show(0)

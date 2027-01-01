@@ -14,7 +14,20 @@ import { line } from './line'
 import { outside } from './outside'
 import { canPost } from './post'
 import { accept, enqueue, follow, forget, heldIn, isReady, progressFor, proofs, reject } from './proofs'
-import { entries, forgetFile, keptFor, lists, log, originalOf, ORIGINALS, save, sizeOf, withoutAddresses, type Entry, type List } from './store'
+import {
+  entries,
+  forgetFile,
+  keptFor,
+  lists,
+  log,
+  originalOf,
+  ORIGINALS,
+  save,
+  sizeOf,
+  withoutAddresses,
+  type Entry,
+  type List,
+} from './store'
 
 // The work of the mailbox: it knows the escrows whose people wrote to it, finds
 // the one that each email is about, proves the email and sends the proof. It
@@ -24,34 +37,44 @@ import { entries, forgetFile, keptFor, lists, log, originalOf, ORIGINALS, save, 
 const inDesk = line()
 const ROOM = { emails: 20, escrow: 60e6, all: 3e9 }
 /** The receiver says that a job is done, with a normal email. Its text and its files are signed too. */
-const takeDelivery = (entry: Entry, email: SignedEmail, raw: Uint8Array) => inDesk(async () => {
-  const details = unpack(entry.packed!)!
-  const record = await outside.readEscrow(entry.id).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
-  if (!record || !signersOf(record).receiver.includes(signerOf(email.sender, keyHash(email.modulus), details.code))) {
-    throw new Error(say('Its mail service signed it with a different key than the ones in this escrow. Ask the payer for a new one.'))
-  }
-  if (email.sentAt < Number(record.created_at)) throw new Error(say('This email was sent before the deposit. It needs a newer one.'))
-  const milestone = milestoneOf(email.subject, record)
-  if (milestone < 0) throw new Error(say('This milestone was already paid or refunded.'))
-  const { handed = [] } = entry
-  const fingerprint = await fingerprintOf(entry.id, details.code, milestone, email.header)
-  if (handed.some(other => other.fingerprint === fingerprint)) return // the same email came twice
-  if (!(await hasSignedBody(email.header, raw))) throw new Error(say('The signature of this email does not cover its text. Send it again, without a program that changes it on the way.'))
-  const content = await readContent(raw)
-  if (!content.note && !content.files.length) throw new Error(say('This email is empty. Write what you did, or attach your files.'))
-  if (handed.length >= ROOM.emails || sizeOf(handed.map(other => other.fingerprint)) + raw.length > ROOM.escrow || sizeOf(readdirSync(ORIGINALS)) + raw.length > ROOM.all) {
-    throw new Error(say('There is no more room for the files of this job. Send a link to them instead.'))
-  }
-  writeFileSync(originalOf(fingerprint), await lock(details.code, raw), { mode: 0o600 })
-  entry.handed = [...handed, await sealDelivery(entry.id, details.code, milestone, email, content, raw.length)]
-  save(entry)
-  log(entry, String(milestone), 'delivered')
-  // Whoever sent the email does not wait for the rest.
-  void recordDeliveries(entry)
-  void tellApprover(entry, details, record)
-  void tellReceiver(entry, 'delivered')
-  void tellNews(keptFor(entry))
-})
+const takeDelivery = (entry: Entry, email: SignedEmail, raw: Uint8Array) =>
+  inDesk(async () => {
+    const details = unpack(entry.packed!)!
+    const record = await outside.readEscrow(entry.id).catch(() => {
+      throw new TryLater(say('Stellar Testnet did not answer. Try again.'))
+    })
+    if (!record || !signersOf(record).receiver.includes(signerOf(email.sender, keyHash(email.modulus), details.code))) {
+      throw new Error(say('Its mail service signed it with a different key than the ones in this escrow. Ask the payer for a new one.'))
+    }
+    if (email.sentAt < Number(record.created_at)) throw new Error(say('This email was sent before the deposit. It needs a newer one.'))
+    const milestone = milestoneOf(email.subject, record)
+    if (milestone < 0) throw new Error(say('This milestone was already paid or refunded.'))
+    const { handed = [] } = entry
+    const fingerprint = await fingerprintOf(entry.id, details.code, milestone, email.header)
+    if (handed.some(other => other.fingerprint === fingerprint)) return // the same email came twice
+    if (!(await hasSignedBody(email.header, raw)))
+      throw new Error(
+        say('The signature of this email does not cover its text. Send it again, without a program that changes it on the way.'),
+      )
+    const content = await readContent(raw)
+    if (!content.note && !content.files.length) throw new Error(say('This email is empty. Write what you did, or attach your files.'))
+    if (
+      handed.length >= ROOM.emails ||
+      sizeOf(handed.map(other => other.fingerprint)) + raw.length > ROOM.escrow ||
+      sizeOf(readdirSync(ORIGINALS)) + raw.length > ROOM.all
+    ) {
+      throw new Error(say('There is no more room for the files of this job. Send a link to them instead.'))
+    }
+    writeFileSync(originalOf(fingerprint), await lock(details.code, raw), { mode: 0o600 })
+    entry.handed = [...handed, await sealDelivery(entry.id, details.code, milestone, email, content, raw.length)]
+    save(entry)
+    log(entry, String(milestone), 'delivered')
+    // Whoever sent the email does not wait for the rest.
+    void recordDeliveries(entry)
+    void tellApprover(entry, details, record)
+    void tellReceiver(entry, 'delivered')
+    void tellNews(keptFor(entry))
+  })
 
 const recording = new Set<string>()
 /** Leaves on Stellar the fingerprints that are not there yet. */
@@ -81,11 +104,19 @@ async function stillWaiting(matches: Entry[], email: SignedEmail) {
   if (matches.length <= AT_ONCE) return matches
   // The ones of Trustless Work are not in our contract, and it was asked when the mailbox learned them.
   const ours = matches.filter(({ id }) => !isWork(id))
-  const records = await outside.getEscrows(ours.map(({ id }) => id)).catch(() => { throw new TryLater(say('Stellar Testnet did not answer. Try again.')) })
+  const records = await outside.getEscrows(ours.map(({ id }) => id)).catch(() => {
+    throw new TryLater(say('Stellar Testnet did not answer. Try again.'))
+  })
   const recordOf = new Map(ours.map(({ id }, index) => [id, records[index]]))
   const known = matches.filter(({ id, packed }) => {
     const record = recordOf.get(id)
-    return isWork(id) || record && Object.values(signersOf(record)).flat().includes(signerOf(email.sender, keyHash(email.modulus), unpack(packed!)!.code))
+    return (
+      isWork(id) ||
+      (record &&
+        Object.values(signersOf(record))
+          .flat()
+          .includes(signerOf(email.sender, keyHash(email.modulus), unpack(packed!)!.code)))
+    )
   })
   if (!known.length) return matches.slice(0, AT_ONCE) // each one says why
   return known.filter(({ id, packed }) => {
@@ -102,7 +133,9 @@ export async function receive(raw: Uint8Array) {
     if (await takeReader(email)) return
     const entry = jobOf(email, raw, entries.values())
     if (entry) return takeDelivery(entry, email, raw)
-    throw new Error('No escrow of Postpaid waits for this email. Send it from the address that the payer wrote, and do not change its subject.')
+    throw new Error(
+      'No escrow of Postpaid waits for this email. Send it from the address that the payer wrote, and do not change its subject.',
+    )
   }
   const waiting = await stillWaiting(matches, email)
   const [first, rest] = [waiting.slice(0, AT_ONCE), waiting.slice(AT_ONCE)]
@@ -157,7 +190,8 @@ setInterval(async () => {
   for (const entry of entries.values()) {
     for (const about of heldIn(entry)) {
       // An email that is no longer good goes too, to say so.
-      if (await isReady(entry, about).catch(reason => reason instanceof Refused) && entry.progress[about].state === 'held') enqueue(entry, about)
+      if ((await isReady(entry, about).catch(reason => reason instanceof Refused)) && entry.progress[about].state === 'held')
+        enqueue(entry, about)
     }
     await recordDeliveries(entry)
   }

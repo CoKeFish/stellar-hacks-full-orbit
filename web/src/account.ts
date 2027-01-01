@@ -8,7 +8,7 @@ import { SERVER } from './mailbox'
 // device with the same passkey finds it. Nobody has to: without an account, or
 // on a device that gives no secret, everything stays in this browser.
 const STORE = 'postpaid:account'
-type Account = { name: string, pass: string, key: string }
+type Account = { name: string; pass: string; key: string }
 const account = () => JSON.parse(localStorage.getItem(STORE) ?? 'null') as Account | null
 export const signedIn = () => account() !== null
 
@@ -23,8 +23,15 @@ export const QUESTION = encode('Postpaid: the escrows of a person')
 
 export async function signIn(secret: BufferSource) {
   const source = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits'])
-  const [name, pass, key] = await Promise.all(['name', 'pass', 'key'].map(async use =>
-    hex(new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: encode(use) }, source, 256)))))
+  const [name, pass, key] = await Promise.all(
+    ['name', 'pass', 'key'].map(async use =>
+      hex(
+        new Uint8Array(
+          await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: encode(use) }, source, 256),
+        ),
+      ),
+    ),
+  )
   localStorage.setItem(STORE, JSON.stringify({ name, pass, key } satisfies Account))
 }
 export const forgetAccount = () => localStorage.removeItem(STORE)
@@ -39,7 +46,9 @@ async function lock(owner: Account, content: Content) {
 }
 async function unlock(owner: Account, data: string): Promise<Content> {
   const bytes = unbase64(data)
-  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, await keyOf(owner), bytes.slice(12))))
+  return JSON.parse(
+    new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, await keyOf(owner), bytes.slice(12))),
+  )
 }
 
 /**
@@ -49,24 +58,28 @@ async function unlock(owner: Account, data: string): Promise<Content> {
 export async function sync(): Promise<boolean> {
   const owner = account()
   if (!owner || !SERVER) return false
-  const ask = (init?: RequestInit) => fetch(`${SERVER}/notebooks/${owner.name}`, { ...init, referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10_000) })
+  const ask = (init?: RequestInit) =>
+    fetch(`${SERVER}/notebooks/${owner.name}`, { ...init, referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10_000) })
   try {
     // Another device can write in between: then this one reads again.
     for (let tries = 0; tries < 3; tries++) {
       const answer = await ask()
       if (!answer.ok && answer.status !== 404) return false
-      const { version, data } = answer.ok ? await answer.json() as { version: number, data: string } : { version: 0, data: '' }
+      const { version, data } = answer.ok ? ((await answer.json()) as { version: number; data: string }) : { version: 0, data: '' }
       const saved = data ? await unlock(owner, data) : {}
       merge(saved[contract] ?? [])
       const mine = remembered().filter(({ demo }) => !demo)
       if (JSON.stringify(mine) === JSON.stringify(saved[contract] ?? [])) return true
       const written = await ask({
-        method: 'POST', headers: { 'content-type': 'text/plain' },
+        method: 'POST',
+        headers: { 'content-type': 'text/plain' },
         body: JSON.stringify({ version: version + 1, pass: owner.pass, data: await lock(owner, { ...saved, [contract]: mine }) }),
       })
       if (written.ok) return true
       if (written.status !== 409) return false
     }
-  } catch { /* It stays here, and goes the next time. */ }
+  } catch {
+    /* It stays here, and goes the next time. */
+  }
   return false
 }

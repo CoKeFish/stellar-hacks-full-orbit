@@ -17,16 +17,25 @@ export const TOKENS = { USDC: idOf('USDC'), XLM: idOf('XLM') }
 export const currencyOf = (token: string) => CURRENCIES.find(currency => TOKENS[currency] === token)
 
 /** Contracts that take money and have no way to give it back: the ones of Postpaid, and each currency itself. */
-const DEAD_ENDS = [deployment.contract, deployment.together, deployment.trustless_work.approver, deployment.trustless_work.factory, ...Object.values(TOKENS)]
+const DEAD_ENDS = [
+  deployment.contract,
+  deployment.together,
+  deployment.trustless_work.approver,
+  deployment.trustless_work.factory,
+  ...Object.values(TOKENS),
+]
 /** Why nobody can ever get paid there, or undefined. */
-export const deadEnd = (address: string) => DEAD_ENDS.includes(address)
-  ? say('{wallet} is not a wallet: nobody could take the money out of it. Write another address.', { wallet: shortKey(address) }) : undefined
+export const deadEnd = (address: string) =>
+  DEAD_ENDS.includes(address)
+    ? say('{wallet} is not a wallet: nobody could take the money out of it. Write another address.', { wallet: shortKey(address) })
+    : undefined
 
 type Token = Client & {
   balance: Call<{ id: string }, bigint>
-  transfer: Call<{ from: string, to: string, amount: bigint }, void>
+  transfer: Call<{ from: string; to: string; amount: bigint }, void>
 }
-export const balanceOf = async (address: string, token: string) => (await simulated((await connect<Token>(token)).balance({ id: address }))).result
+export const balanceOf = async (address: string, token: string) =>
+  (await simulated((await connect<Token>(token)).balance({ id: address }))).result
 export const sendMoney = async (wallet: Wallet, to: string, amount: bigint, token: string) =>
   (await send((await connect<Token>(token, wallet)).transfer({ from: wallet.address, to, amount }), wallet)).hash
 
@@ -39,12 +48,21 @@ export async function obstacle(address: string, token: string) {
   const accountId = Keypair.fromPublicKey(address).xdrAccountId()
   const keys: xdr.LedgerKey[] = [xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId }))]
   const currency = currencyOf(token)
-  if (currency && currency !== 'XLM') keys.push(xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({ accountId, asset: ASSETS[currency].toTrustLineXdrObject() })))
+  if (currency && currency !== 'XLM')
+    keys.push(xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({ accountId, asset: ASSETS[currency].toTrustLineXdrObject() })))
   // getAccount also says "not found" when the network does not answer.
-  const { length } = (await new Server(NETWORK.rpcUrl).getLedgerEntries(...keys).catch(() => { throw new Error(say('Stellar Testnet did not answer. Try again.')) })).entries
+  const { length } = (
+    await new Server(NETWORK.rpcUrl).getLedgerEntries(...keys).catch(() => {
+      throw new Error(say('Stellar Testnet did not answer. Try again.'))
+    })
+  ).entries
   const wallet = shortKey(address)
   if (!length) return say('{wallet} has no account on Testnet. It needs one before it can get paid.', { wallet })
-  if (length < keys.length) return say('{wallet} does not accept {currency} yet. Its owner has to add {currency} to it before it can get paid.', { wallet, currency: currency! })
+  if (length < keys.length)
+    return say('{wallet} does not accept {currency} yet. Its owner has to add {currency} to it before it can get paid.', {
+      wallet,
+      currency: currency!,
+    })
 }
 
 /** Sends operations that are not calls to a contract. */
@@ -54,7 +72,11 @@ async function operate({ address, signTransaction }: Wallet, operations: xdr.Ope
   for (const operation of operations) builder.addOperation(operation)
   let transaction = builder.setTimeout(120).build()
   if (signTransaction instanceof Keypair) transaction.sign(signTransaction)
-  else transaction = TransactionBuilder.fromXDR((await signTransaction(transaction.toXDR())).signedTxXdr, NETWORK.networkPassphrase) as typeof transaction
+  else
+    transaction = TransactionBuilder.fromXDR(
+      (await signTransaction(transaction.toXDR())).signedTxXdr,
+      NETWORK.networkPassphrase,
+    ) as typeof transaction
   const { hash } = await server.sendTransaction(transaction)
   const { status } = await server.pollTransaction(hash, { attempts: 30 })
   if (status !== 'SUCCESS') throw new Error(`The transaction ended as ${status}`)
@@ -75,16 +97,26 @@ export async function stock(wallet: Wallet, currency: Currency, units: bigint) {
   try {
     if (missing > 0n) {
       const decimal = (amount: bigint) => `${amount / UNIT}.${String(amount % UNIT).padStart(7, '0')}`
-      operations.push(Operation.pathPaymentStrictReceive({
-        sendAsset: Asset.native(), sendMax: decimal(missing * MAX_PRICE), destination: wallet.address, destAsset: asset, destAmount: decimal(missing),
-      }))
+      operations.push(
+        Operation.pathPaymentStrictReceive({
+          sendAsset: Asset.native(),
+          sendMax: decimal(missing * MAX_PRICE),
+          destination: wallet.address,
+          destAsset: asset,
+          destAmount: decimal(missing),
+        }),
+      )
     }
     if (operations.length) await operate(wallet, operations)
   } catch (reason) {
     if (reason instanceof Error && reason.message.startsWith('Varial')) throw reason
     // The market of testnet is small, and trying again does not make it bigger.
-    throw new Error(units > TEST_MONEY ? say('There was no test {currency} for an amount so large. Write 1000 or less.', { currency })
-      : say('There was no test {currency} to get now. Try again, or use another currency.', { currency }), { cause: reason })
+    throw new Error(
+      units > TEST_MONEY
+        ? say('There was no test {currency} for an amount so large. Write 1000 or less.', { currency })
+        : say('There was no test {currency} to get now. Try again, or use another currency.', { currency }),
+      { cause: reason },
+    )
   }
 }
 
