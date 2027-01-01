@@ -8,6 +8,9 @@ export type Names<T extends string> = T extends `${string}{${infer Name}}${infer
 export type Values<T extends string> = [Names<T>] extends [never] ? [] : [Record<Names<T>, string>]
 
 export const fill = (words: string, values: { [name: string]: string } = {}) => words.replace(/\{(\w+)\}/g, (_, name) => values[name])
+/** Stellar or the DNS did not answer. The problem is of the moment: trying again can work. */
+export class NoAnswer extends Error {}
+
 export const say = <T extends Text>(text: T, ...[values]: Values<T>) => fill(text, values)
 
 /** The word joiner keeps both ends on one line. */

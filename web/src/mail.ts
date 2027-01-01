@@ -2,6 +2,7 @@ import { poseidon1 } from 'poseidon-lite/poseidon1'
 import { poseidon9 } from 'poseidon-lite/poseidon9'
 import exampleRecords from '../../circuits/fixtures/dns.json' with { type: 'json' }
 import { domainOf, hashInput, publishedModuli, readEmail as read, signEmail, type Lookup } from '../../circuits/lib/email.ts'
+import { NoAnswer } from './words'
 
 export {
   bodyStart,
@@ -30,24 +31,24 @@ export function signsForItself(sender: string, keyName: string) {
 
 // Only the sender's domain name is asked, never anything about the email.
 const RESOLVERS = ['https://dns.google/resolve', 'https://cloudflare-dns.com/dns-query']
-async function dns(name: string) {
+async function dns(name: string, type: 'TXT' | 'MX' = 'TXT') {
   for (const resolver of RESOLVERS) {
     try {
-      const response = await fetch(`${resolver}?type=TXT&name=${encodeURIComponent(name)}`, {
+      const response = await fetch(`${resolver}?type=${type}&name=${encodeURIComponent(name)}`, {
         headers: { accept: 'application/dns-json' },
         referrerPolicy: 'no-referrer',
         signal: AbortSignal.timeout(8000),
       })
       if (!response.ok) continue
       const { Answer = [] }: { Answer?: { type: number; data: string }[] } = await response.json()
-      return Answer.filter(answer => answer.type === 16).map(answer =>
+      return Answer.filter(answer => answer.type === (type === 'TXT' ? 16 : 15)).map(answer =>
         (answer.data.match(/"((?:[^"\\]|\\.)*)"/g)?.map(part => part.slice(1, -1)) ?? [answer.data]).join(''),
       )
     } catch {
       /* try the next one */
     }
   }
-  throw new Error('Could not look up the sender. Check your connection and try again.')
+  throw new NoAnswer('Could not look up the sender. Check your connection and try again.')
 }
 
 // The .example domains are reserved, so they can never belong to a real person.
@@ -111,17 +112,26 @@ export async function keysOf(email: string) {
   const host = email.split('@').pop()!.toLowerCase()
   if (host.endsWith('.example'))
     return publishedKeys([...Object.keys(exampleRecords), DEMO.keyName].filter(name => domainOf(name) === host))
-  const known = SERVICES.find(([domains]) => domains.test(host))?.[1]
+  const known = knownFor(host)
   const keys = known ? await keysUnder(host, [known]) : ((await keysUnder(host, HOSTED)) ?? (await keysUnder(host, OWN)))
   return (keys ?? []).slice(0, MAX_KEYS)
 }
+const knownFor = (host: string) => SERVICES.find(([domains]) => domains.test(host))?.[1]
+
 /**
- * The keys that a domain publishes for some services, or undefined if it has
- * nothing from them. None at all if one of those services only has keys that the
- * circuit cannot use: this person may write from there, and only one of their
- * emails can tell.
+ * Why `keysOf` found nothing: the domain only has keys that are too short, it
+ * says nowhere that it takes email, or only an email can tell which key signs.
  */
-async function keysUnder(host: string, services: string[][]) {
+export async function whyNoKeys(email: string): Promise<'short' | 'no mail' | 'unknown'> {
+  const host = email.split('@').pop()!.toLowerCase()
+  const known = knownFor(host)
+  const [published, mail] = await Promise.all([moduliUnder(host, known ? [known] : [...HOSTED, ...OWN]), dns(host, 'MX')])
+  if (published.length) return published.flat().some(({ modulus }) => isUsable(modulus)) ? 'unknown' : 'short'
+  // A single dot says that the domain takes no email (RFC 7505).
+  return mail.some(server => !/^\d+ \.$/.test(server)) ? 'unknown' : 'no mail'
+}
+/** What a domain publishes for some services: the keys of each one that has any. */
+async function moduliUnder(host: string, services: string[][]) {
   const found = await Promise.all(
     services.map(async selectors =>
       (
@@ -134,7 +144,16 @@ async function keysUnder(host: string, services: string[][]) {
       ).flat(),
     ),
   )
-  const theirs = found.filter(keys => keys.length)
+  return found.filter(keys => keys.length)
+}
+/**
+ * The keys that a domain publishes for some services, or undefined if it has
+ * nothing from them. None at all if one of those services only has keys that the
+ * circuit cannot use: this person may write from there, and only one of their
+ * emails can tell.
+ */
+async function keysUnder(host: string, services: string[][]) {
+  const theirs = await moduliUnder(host, services)
   if (!theirs.length) return undefined
   const usable = theirs.map(keys => keys.filter(({ modulus }) => isUsable(modulus)))
   return usable.every(keys => keys.length) ? usable.flat().map(({ name, modulus }) => ({ name, hash: keyHash(modulus) })) : []

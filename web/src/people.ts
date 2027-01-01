@@ -1,5 +1,5 @@
 import { t, translate } from './i18n'
-import { isSimulated, keysOf, MAX_ADDRESS, type Key } from './mail'
+import { isSimulated, keysOf, MAX_ADDRESS, whyNoKeys, type Key } from './mail'
 import { deadEnd, obstacle } from './money'
 import { isAddress } from './stellar'
 
@@ -20,15 +20,32 @@ export const isEmail = (text: string) =>
   text.length <= MAX_ADDRESS &&
   /^[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(text)
 
+/**
+ * What to do when the address alone is not enough.
+ * @param unknown for a mail service that is not in the lists
+ */
+export async function adviceFor(email: string, unknown: string) {
+  const domain = hostOf(email)
+  const reason = await whyNoKeys(email)
+  return reason === 'no mail'
+    ? t('{domain} does not publish any mail server. Check how it is written.', { domain })
+    : reason === 'short'
+      ? t('{domain} has an old key of 1024 bits, which does not work. Use another address of this person.', { domain })
+      : unknown
+}
+
 export async function findApprover(text: string): Promise<Mailbox> {
   const email = text.toLowerCase()
   if (!isEmail(email)) throw new Error(t('Write an email address.'))
   const keys = await keysOf(email)
   if (!keys.length)
     throw new Error(
-      t('Could not find the key that signs the emails of {domain}. Choose an email that you have from this person.', {
-        domain: hostOf(email),
-      }),
+      await adviceFor(
+        email,
+        t('Could not find the key that signs the emails of {domain}. Choose an email that you have from this person.', {
+          domain: hostOf(email),
+        }),
+      ),
     )
   return { email, keys }
 }

@@ -369,15 +369,21 @@ export const es = {
   'Does the email of your approver work?': '¿Sirve el correo de quien aprueba?',
   'Check it': 'Comprobar',
   'Only what comes after the @ is looked up.': 'Solo se consulta lo que va después de la @.',
-  'The address is not enough. To deposit, you need an email that this person already sent you, and some companies sign with an old key that does not work.':
-    'La dirección no basta. Para depositar necesitas un correo que esa persona ya te haya enviado, y algunas empresas firman con una llave antigua que no sirve.',
+  'The address of someone at {domain} is not enough. To deposit, you also need an email that this person sent you.':
+    'La dirección de alguien de {domain} no basta. Para depositar también necesitas un correo que esa persona te haya enviado.',
+  '{domain} does not publish any mail server. Check how it is written.':
+    '{domain} no publica ningún servidor de correo. Revisa cómo está escrito.',
+  '{domain} has an old key of 1024 bits, which does not work. Use another address of this person.':
+    '{domain} tiene una llave antigua de 1024 bits, que no sirve. Usa otra dirección de esa persona.',
+  'Postpaid does not answer now. The emails that you already sent are not lost: mail services try again on their own.':
+    'Postpaid no responde en este momento. Los correos que ya enviaste no se pierden: los servicios de correo lo vuelven a intentar solos.',
   'It works: {domain} signs its emails with a key that Postpaid can check.':
     'Sirve: {domain} firma sus correos con una llave que Postpaid puede comprobar.',
   'These are examples. The payer chooses who and what.': 'Son ejemplos. Quien paga elige quién y qué.',
   'By milestones': 'Por hitos',
   'One deposit. Each part is released with its own email.': 'Un solo depósito. Cada parte se libera con su propio correo.',
   'Private emails': 'Correos privados',
-  'No address and no subject ends up on the blockchain.': 'Ninguna dirección ni asunto queda en la blockchain.',
+  'No address and no message ends up on the blockchain.': 'Ninguna dirección ni ningún mensaje queda en la blockchain.',
   'With a refund': 'Con reembolso',
   'If nobody approves in time, the payer can ask for a refund.': 'Si nadie aprueba a tiempo, quien paga puede pedir el reembolso.',
   'deposits, and each person gets their link by email.': 'deposita, y cada persona recibe su enlace por correo.',

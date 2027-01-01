@@ -1,7 +1,7 @@
 import { unpack } from '../src/details'
 import { bodyStart, decodeWords, readEmail, type SignedEmail } from '../src/mail'
 import { Status, type Record as Escrow } from '../src/stellar'
-import { say } from '../src/words'
+import { NoAnswer, say } from '../src/words'
 import type { Entry } from './store'
 
 // What an email says on its own, without asking Stellar or the disk.
@@ -21,7 +21,7 @@ export async function read(raw: Uint8Array) {
   try {
     return await readEmail(raw.subarray(0, bodyStart(raw)))
   } catch (reason) {
-    if (reason instanceof Error && reason.message.startsWith('Could not look up')) throw new TryLater(reason.message)
+    if (reason instanceof NoAnswer) throw new TryLater(reason.message)
     throw reason
   }
 }

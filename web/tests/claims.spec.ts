@@ -501,7 +501,13 @@ test('people can go by an email or a Stellar name, and never by a doubtful one',
   })
   await page.route('https://silent.example/**', route => route.abort())
   // This mail service publishes no key where the app knows to look.
-  await page.route(/dns\.google|cloudflare-dns/, route => route.fulfill({ json: { Status: 3 } }))
+  await page.route(/dns\.google|cloudflare-dns/, route =>
+    route.fulfill({
+      json: /type=MX.*unknown-mail/.test(route.request().url())
+        ? { Answer: [{ type: 15, data: '10 mx.unknown-mail.com.' }] }
+        : { Status: 3 },
+    }),
+  )
 
   await page.goto('/#/new')
   const receiver = page.locator('#receiver')
@@ -538,6 +544,7 @@ test('people can go by an email or a Stellar name, and never by a doubtful one',
   await receiver.fill('ana*names.example')
   await receiver.press('Enter')
   for (const [name, reason] of [
+    ['dana@nobody-there.com', 'nobody-there.com does not publish any mail server'],
     ['dana@unknown-mail.com', 'Choose an email that you have from this person'],
     [WALLET, 'Write an email address'],
   ]) {
@@ -732,27 +739,51 @@ test('a link carries its private details whole or not at all', () => {
   expect(subjectHash(subject, BigInt(code)).toString()).toBe(proved)
 })
 
-test('the home says if the email of someone is enough to approve', async ({ page }) => {
-  const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+test('the home says if the email of someone is enough to approve, and if not why', async ({ page }) => {
+  const [good, short] = [2048, 1024].map(modulusLength =>
+    generateKeyPairSync('rsa', { modulusLength }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+  )
+  const keys: { [name: string]: string } = {
+    'google._domainkey.agency.com': good,
+    'google._domainkey.old-company.com': short,
+    'google._domainkey.two-services.com': short,
+    'selector1._domainkey.two-services.com': good,
+  }
   const asked: string[] = []
   await page.route(/dns\.google|cloudflare-dns/, route => {
-    const name = new URL(route.request().url()).searchParams.get('name')!
+    const query = new URL(route.request().url()).searchParams
+    const name = query.get('name')!
     asked.push(name)
-    return route.fulfill({ json: { Answer: name === 'google._domainkey.agency.com' ? [{ type: 16, data: `"v=DKIM1; p=${key}"` }] : [] } })
+    const mail = query.get('type') === 'MX' && name !== 'nobody-there.com'
+    const server = name === 'no-email.com' ? '0 .' : '10 mx.mail.example.'
+    return route.fulfill({
+      json: {
+        Answer: mail ? [{ type: 15, data: server }] : keys[name] ? [{ type: 16, data: `"v=DKIM1; p=${keys[name]}"` }] : [],
+      },
+    })
   })
   await page.goto('/')
   const [field, note] = [page.getByLabel('Does the email of your approver work?'), page.locator('#check-note')]
-  const ask = async (email: string) => {
+  for (const [email, answer] of [
+    ['dana', 'Write an email address.'],
+    ['Dana@agency.com', 'It works: agency.com signs its emails with a key that Postpaid can check.'],
+    ['dana@old-company.com', 'old-company.com has an old key of 1024 bits, which does not work. Use another address of this person.'],
+    ['dana@nobody-there.com', 'nobody-there.com does not publish any mail server. Check how it is written.'],
+    ['dana@no-email.com', 'no-email.com does not publish any mail server. Check how it is written.'],
+    [
+      'dana@two-services.com',
+      'The address of someone at two-services.com is not enough. To deposit, you also need an email that this person sent you.',
+    ],
+    [
+      'dana@own-server.com',
+      'The address of someone at own-server.com is not enough. To deposit, you also need an email that this person sent you.',
+    ],
+  ]) {
     await field.fill(email)
     await expect(note).toBeEmpty()
     await field.press('Enter')
+    await expect(note).toHaveText(answer)
   }
-  await ask('dana')
-  await expect(note).toHaveText('Write an email address.')
-  await ask('Dana@agency.com')
-  await expect(note).toHaveText('It works: agency.com signs its emails with a key that Postpaid can check.')
-  await ask('dana@old-company.com')
-  await expect(note).toContainText('The address is not enough.')
   expect(asked.filter(name => /dana/i.test(name))).toEqual([])
   expect((await new AxeBuilder({ page }).include('#check-form').analyze()).violations).toEqual([])
 })
@@ -851,8 +882,8 @@ test('every text has a translation with the same values', async ({ page }) => {
     wholePage(used('../index.html')),
   )
   const same = /^[\d.,:…\s_]*$|^\d+ USDC$|^USDC$|^XLM$|^[GC]…$|\.example$|^(Gmail|Apple Mail):$|^Stellar Testnet$/
-  const errors = [...(used('../../circuits/lib/email.ts') + used('../src/mail.ts')).matchAll(/Error\((['`])(.+?)\1\)/g)].map(match =>
-    match[2].replace('${MAX_SUBJECT}', '{max}').replace(/\$\{(\w+\.)?\w+\}/, '{domain}'),
+  const errors = [...(used('../../circuits/lib/email.ts') + used('../src/mail.ts')).matchAll(/(?:Error|NoAnswer)\((['`])(.+?)\1\)/g)].map(
+    match => match[2].replace('${MAX_SUBJECT}', '{max}').replace(/\$\{(\w+\.)?\w+\}/, '{domain}'),
   )
   expect(errors.length).toBeGreaterThan(10)
   const texts = [...html.map(text => text.trim().replace(/\s+/g, ' ')), ...errors]

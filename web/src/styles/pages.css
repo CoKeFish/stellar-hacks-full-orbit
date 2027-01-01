@@ -216,4 +216,5 @@ time { white-space: nowrap; }
 #approval-done p { margin-top: 6px; font-size: 1.1rem; }
 #approval-done h2 { display: flex; align-items: center; gap: 14px; }
 #approval-done .buttons:has(:not([hidden])) { margin-top: 18px; }
+#no-mailbox { margin-top: 18px; padding: 14px 18px; border-left: 4px solid var(--amber); border-radius: 6px; background: white; color: var(--ink); text-wrap: pretty; }
 #loading { padding: 60px var(--side); color: var(--body); }

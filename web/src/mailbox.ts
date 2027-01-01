@@ -2,6 +2,7 @@ import type { BookProgress } from '../mailbox/books'
 import type { Job, Progress } from '../mailbox/store'
 import type { Delivery } from './delivery'
 import type { Details } from './details'
+import { get } from './dom'
 import { locale, t, translate } from './i18n'
 import { letterToApprover } from './letters'
 import { bodyStart } from './mail'
@@ -29,6 +30,13 @@ export function approvalDraft({ name }: Details, link: string) {
   return { subject, body: `${text}\n\n${link}` }
 }
 
+/** How many questions in a row had no answer. After three, the page says it. */
+let silent = 0
+function heardFrom(answered: boolean) {
+  silent = answered ? 0 : silent + 1
+  get('#no-mailbox').hidden = silent < 3
+}
+
 type Answer<Result> = { progress?: Result; problem?: string }
 /** Undefined when it does not answer. */
 async function ask<Result = Progress>(path: string, body?: BodyInit, about = 'escrows/'): Promise<Answer<Result> | undefined> {
@@ -39,9 +47,11 @@ async function ask<Result = Progress>(path: string, body?: BodyInit, about = 'es
       referrerPolicy: 'no-referrer',
       signal: AbortSignal.timeout(20_000),
     })
+    heardFrom(true)
     const answer = await response.json()
     return response.ok ? { progress: answer } : response.status === 422 ? { problem: answer.problem } : undefined
-  } catch {
+  } catch (reason) {
+    if (!(reason instanceof SyntaxError)) heardFrom(false)
     return undefined
   }
 }

@@ -151,6 +151,30 @@ test('an approval that waited for the wallet is being paid, and nobody reads tha
     await expect(statusOf(waiting)).toHaveText(`Already approved. ${waiting} has to choose a wallet.`)
 })
 
+test('the page says when the mailbox does not answer, until it is back', async ({ page }) => {
+  const all = group()
+  await world(page, all, { heard: written() })
+  let works = true
+  await page.route(/\/groups$/, route => (works ? route.fallback() : route.abort()))
+  await own(page, all)
+  await page.goto(`/#/follow-up/${idOf(all)}/${packGroup(all)}`)
+  await expect(rows(page)).toHaveCount(PEOPLE.length)
+  const notice = page.locator('#no-mailbox')
+  await expect(notice).toBeHidden()
+  works = false
+  await expect(notice).toContainText('The emails that you already sent are not lost', { timeout: 15_000 })
+  await accessible(page)
+  works = true
+  await expect(notice).toBeHidden()
+  works = false
+  await expect(notice).toBeVisible({ timeout: 15_000 })
+  await page.evaluate(() => {
+    location.hash = '#/new'
+  })
+  await expect(page.locator('#title')).toHaveText('Deposit in escrow')
+  await expect(notice).toBeHidden()
+})
+
 test('the bar of the demo says that it is writing the email of someone', async ({ page }) => {
   const all: Group = { ...group(), approver: { email: 'dana@studio.example', keys: ['demo._domainkey.studio.example'] } }
   await world(page, all, { heard: written(), lives: PEOPLE.map(() => ({})) })

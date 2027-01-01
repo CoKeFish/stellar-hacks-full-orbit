@@ -3,7 +3,7 @@ import type { Client } from '@stellar/stellar-sdk/contract'
 import { Server } from '@stellar/stellar-sdk/rpc'
 import deployment from '../../deployments/testnet.json' with { type: 'json' }
 import { browserAccount, connect, feeAccount, NETWORK, send, simulated, type Call, type Wallet } from './stellar'
-import { say, shortKey } from './words'
+import { NoAnswer, say, shortKey } from './words'
 
 // The money that the app knows by its name. The contract takes any token, and
 // each one is a contract too: these two wrap an asset of Stellar.
@@ -53,7 +53,7 @@ export async function obstacle(address: string, token: string) {
   // getAccount also says "not found" when the network does not answer.
   const { length } = (
     await new Server(NETWORK.rpcUrl).getLedgerEntries(...keys).catch(() => {
-      throw new Error(say('Stellar Testnet did not answer. Try again.'))
+      throw new NoAnswer(say('Stellar Testnet did not answer. Try again.'))
     })
   ).entries
   const wallet = shortKey(address)

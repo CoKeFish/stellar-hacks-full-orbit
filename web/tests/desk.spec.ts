@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { StrKey } from '@stellar/stellar-sdk/base'
+import { Keypair, StrKey } from '@stellar/stellar-sdk/base'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
@@ -286,6 +286,14 @@ test('what the contract refuses is not tried again, and what the network lost is
   await expect.poll(() => stateOf(id)).toEqual({ 0: 'done' })
   globalThis.setTimeout = wait
   expect(actionsOf(id)).toEqual([{ milestone: 0 }])
+})
+
+test('a wallet that Stellar could not look at is not refused', async () => {
+  const { id, receiver } = await escrow()
+  // An account, and not a contract: only the network knows if it can get paid.
+  const choice = await mail({ from: receiver, subject: WALLET_SUBJECT + Keypair.random().publicKey() })
+  await expect(receive(choice)).rejects.toThrow(TryLater)
+  expect(stateOf(id)).toEqual({})
 })
 
 test('without the DNS nobody is refused: their mail service sends the email again', async () => {

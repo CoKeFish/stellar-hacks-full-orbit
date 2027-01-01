@@ -156,6 +156,7 @@ async function route(event?: Event) {
     document.title = home ? t('Postpaid · Follow up and pay by email') : `${name} · Postpaid`
   }
   get('#loading').hidden = false
+  get('#no-mailbox').hidden = true
   try {
     const [section, heading] = await open(view, argument, details)
     if (turn !== visit) return

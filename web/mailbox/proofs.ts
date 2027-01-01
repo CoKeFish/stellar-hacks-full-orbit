@@ -5,7 +5,7 @@ import { circuitInput, isSimulated, nullifierOf, type SignedEmail } from '../src
 import { aboutOf, purposeOf, reasonOf } from '../src/match'
 import { claimantSignal, Failure, failureOf, Status, type EncodedProof } from '../src/stellar'
 import { isWork } from '../src/trustless'
-import { say } from '../src/words'
+import { NoAnswer, say } from '../src/words'
 import { bytes, read, Refused, signedHeaders, TryLater } from './emails'
 import { feeAccount, inTurn } from './fees'
 import { tellNews, tellReceiver, toTell } from './letters'
@@ -61,7 +61,7 @@ async function check(entry: Entry, email: SignedEmail) {
   })
   if (!record) throw new Error(say('Check that the link is complete, or ask the payer to copy it again.'))
   const { action, signer, claimant } = await purposeOf(email, details, record).catch((reason: Error) => {
-    throw reason.message.startsWith('Stellar Testnet did not answer') ? new TryLater(reason.message) : new Refused(reason.message)
+    throw reason instanceof NoAnswer ? new TryLater(reason.message) : new Refused(reason.message)
   })
   const choosing = 'wallet' in action
   const shown = { signer, nullifier: nullifierOf(email.signature), date: email.date }

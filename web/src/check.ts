@@ -14,15 +14,16 @@ const say = (state: string, words: string) => {
 type Answer = [state: string, words: string]
 /** What the payer would find out in the form of the deposit. */
 async function check(email: string): Promise<Answer> {
-  const [{ isEmail }, { isSimulated, keysOf }] = await Promise.all([import('./people'), import('./mail')])
+  const [{ adviceFor, isEmail }, { isSimulated, keysOf }] = await Promise.all([import('./people'), import('./mail')])
   if (!isEmail(email)) return ['warning', t('Write an email address.')]
   const [key] = await keysOf(email)
   const domain = email.split('@').pop()!
   if (!key)
     return [
       'warning',
-      t(
-        'The address is not enough. To deposit, you need an email that this person already sent you, and some companies sign with an old key that does not work.',
+      await adviceFor(
+        email,
+        t('The address of someone at {domain} is not enough. To deposit, you also need an email that this person sent you.', { domain }),
       ),
     ]
   return isSimulated(key.name)
