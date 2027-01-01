@@ -1,0 +1,96 @@
+<form id="deposit-form" class="sheet" novalidate hidden>
+  <div class="work">
+    <ol class="path" id="stages">
+      <li>
+        <h2>Who receives the money?</h2>
+        <div class="now">
+          <div id="by-person">
+            <div class="known" id="receiver-known"></div>
+            <div class="order"><label class="cell"><span>Their email or Stellar address</span><input id="receiver" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ana@mailbox.example" aria-describedby="receiver-note receiver-error"></label></div>
+            <div class="answer">
+              <p role="alert" class="error" id="receiver-error"></p>
+              <p class="note" id="receiver-note" role="status"></p>
+            </div>
+            <a class="text-link" id="pay-many" href="#/several">Pay several people</a>
+          </div>
+          <div id="by-list" hidden>
+            <div class="order"><label class="cell"><span>One per line: name, email, amount, job</span><textarea id="people" rows="6" autocomplete="off" autocapitalize="none" spellcheck="false" wrap="off" aria-describedby="people-note people-error"></textarea></label></div>
+            <div class="answer">
+              <p role="alert" class="error" id="people-error"></p>
+              <p class="note" id="people-note" role="status"></p>
+            </div>
+            <p class="hint">You can paste it from a spreadsheet. The job is optional.</p>
+          </div>
+        </div>
+        <p class="then"><span class="typed" id="receiver-answer"></span><button type="button" class="text-link" aria-label="Change who receives">Change</button></p>
+      </li>
+      <li>
+        <h2>Who approves?</h2>
+        <div class="now">
+          <div class="choice" id="who" role="radiogroup" aria-label="Who approves?">
+            <label><input type="radio" name="who" value="me" checked><span>Me</span></label>
+            <label><input type="radio" name="who" value="other"><span>Someone else</span></label>
+          </div>
+          <div class="known" id="approver-known"></div>
+          <div class="order" id="by-address"><label class="cell"><span id="approver-label"></span><input id="approver" autocapitalize="none" spellcheck="false" placeholder="dana@studio.example" aria-describedby="approver-note approver-error"></label></div>
+          <div id="by-sample" hidden>
+            <p class="typed" id="sample-sender"></p>
+            <p class="seal" id="sample-signer"></p>
+            <button type="button" class="text-link" id="other-approver">Write an address</button>
+          </div>
+          <div class="answer">
+            <p role="alert" class="error" id="approver-error"></p>
+            <p class="note" id="approver-note" role="status"></p>
+          </div>
+          <div id="sample-help" hidden>
+            <button type="button" class="drop" id="sample">
+              <svg aria-hidden="true"><use href="#upload"/></svg>
+              <span>Choose an email of theirs (.eml)</span><span class="drop-hint">or drop it here</span>
+            </button>
+            <input type="file" id="sample-file" accept=".eml,message/rfc822" aria-label="Email file" hidden>
+            <details class="file-help"></details>
+          </div>
+        </div>
+        <p class="then"><span class="typed" id="approver-answer"></span><button type="button" class="text-link" aria-label="Change who approves">Change</button></p>
+      </li>
+      <li>
+        <h2 id="last-question"></h2>
+        <div class="now">
+          <div class="order">
+            <ol id="milestones"></ol>
+            <div class="cells wide">
+              <label class="cell"><span id="name-label"></span><input id="name" autocomplete="off" maxlength="60" placeholder="Bakery website"></label>
+              <label class="cell"><span>Currency</span><select id="currency"><option>USDC</option><option>XLM</option></select></label>
+            </div>
+            <div class="total">
+              <button type="button" class="text-link" id="add"><svg aria-hidden="true"><use href="#plus"/></svg><span></span></button>
+              <p id="total-line"><span>Total</span> <strong id="total"></strong></p>
+            </div>
+          </div>
+          <button type="button" class="text-link" id="edit-subjects">Choose the subject of the email</button>
+          <p class="hint" id="subject-help" hidden>The email that releases the money needs this exact subject. Change it if you wait for one that already has its own, such as a notice of delivery.</p>
+          <p class="note" data-state="warning" id="subject-hint"></p>
+          <p class="agreement narrow"></p>
+          <p class="note" data-state="warning" id="review-note"></p>
+          <p class="hint" id="links-note"></p>
+          <p class="note" id="wallets-status" role="status"></p>
+          <button type="button" class="text-link" id="top-up" hidden>Get test money</button>
+          <div role="status"><div class="result" id="deposit-result" hidden>
+            <svg aria-hidden="true"><use href="#check"/></svg>
+            <div><strong></strong><p></p></div>
+          </div></div>
+        </div>
+      </li>
+    </ol>
+    <div class="buttons" id="deposit-buttons">
+      <button class="primary" id="deposit"><span></span></button>
+      <button type="button" class="text-link" id="find-passkey" hidden>I already have a wallet</button>
+      <button type="button" class="text-link" id="use-varial" hidden>Pay with Varial</button>
+    </div>
+  </div>
+  <div class="who">
+    <h2 class="beside-stamp">The agreement</h2>
+    <p class="agreement" id="summary"></p>
+    <p class="hint">Once you deposit, nobody can change it.</p>
+  </div>
+</form>

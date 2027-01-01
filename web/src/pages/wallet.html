@@ -1,0 +1,44 @@
+<section id="my-wallet" class="sheet" hidden>
+  <div class="who" id="has-wallet" hidden>
+    <p class="worth" id="balance-USDC"></p>
+    <p>Available</p>
+    <dl class="facts">
+      <div><dt>Also</dt><dd id="balance-XLM"></dd></div>
+      <div><dt>Address</dt><dd id="wallet-address"></dd></div>
+    </dl>
+    <div class="buttons">
+      <button type="button" class="secondary" id="copy-address">Copy address</button>
+      <button type="button" class="secondary" id="add-money">Get test money</button>
+    </div>
+    <p class="hint" id="account-note"></p>
+    <button type="button" class="text-link" id="sign-out" hidden>Sign out</button>
+  </div>
+  <div class="work">
+    <div id="new-wallet" hidden>
+      <h2>Use your fingerprint or face</h2>
+      <p>There is no password and nothing to install.</p>
+      <div class="buttons">
+        <button type="button" class="primary" id="create-wallet">Create my wallet</button>
+        <button type="button" class="text-link" id="find-wallet">I already have one</button>
+      </div>
+    </div>
+    <form id="send" novalidate hidden>
+      <h2>Send money</h2>
+      <div class="order">
+        <label class="cell"><span>Stellar address</span><input id="send-to" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="G…" aria-describedby="send-error"></label>
+        <div class="cells wide">
+          <label class="cell"><span>Amount</span><input id="send-amount" inputmode="decimal" autocomplete="off" aria-describedby="send-error"></label>
+          <label class="cell"><span>Currency</span><select id="send-currency"><option>USDC</option><option>XLM</option></select></label>
+        </div>
+      </div>
+      <p role="alert" class="error" id="send-error"></p>
+      <button class="primary"><span>Send</span></button>
+    </form>
+    <div role="status"><div class="result" id="wallet-result" hidden>
+      <svg aria-hidden="true"><use href="#check"/></svg>
+      <div><strong></strong><p></p></div>
+    </div></div>
+    <p class="note" id="wallet-status" role="status"></p>
+    <a class="text-link" id="send-receipt" target="_blank" rel="noopener noreferrer" hidden>View transaction</a>
+  </div>
+</section>

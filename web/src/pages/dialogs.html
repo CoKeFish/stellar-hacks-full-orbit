@@ -1,0 +1,45 @@
+<dialog id="testnet" aria-labelledby="testnet-title">
+  <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+  <h2 id="testnet-title">This money is not real</h2>
+  <p>Postpaid runs on Stellar Testnet. Its money has no value, and the contract has not been audited.</p>
+  <a class="text-link contract-link" target="_blank" rel="noopener noreferrer"><span>View contract on Stellar</span><svg aria-hidden="true"><use href="#external"/></svg></a>
+</dialog>
+<dialog id="guide" aria-labelledby="guide-title">
+  <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+  <h2 id="guide-title">How it works</h2>
+  <ol>
+    <li><img class="face" src="./src/assets/art/payer.webp" alt="" width="56" height="70" loading="lazy"><p><strong>The payer</strong> deposits, and each person gets their link by email.</p></li>
+    <li><img class="face" src="./src/assets/art/receiver.webp" alt="" width="56" height="70" loading="lazy"><p><strong>The receiver</strong> opens theirs, chooses a wallet and says when the job is done.</p></li>
+    <li><img class="face" src="./src/assets/art/approver.webp" alt="" width="56" height="70" loading="lazy"><p><strong>The approver</strong> sends an email that is already written. It can be the payer.</p></li>
+    <li><img src="./src/assets/art/coin.webp" alt="" width="56" height="57" loading="lazy"><p><strong>The money</strong> reaches the receiver by itself.</p></li>
+  </ol>
+  <details>
+    <summary>Dates and refunds</summary>
+    <p>Only an email sent after the deposit and before its last day counts. The receiver has one more week to use it. Then the payer can ask for a refund.</p>
+  </details>
+  <details>
+    <summary>What everyone can see</summary>
+    <p>The amounts, the dates and the wallets are public on Stellar. The emails and the subjects are not: they travel in the links, so share them only with these people.</p>
+    <p>The mailbox of Postpaid reads the emails that you send to it. It keeps only their headers, and only until it uses them. The one in which you choose your wallet stays, so the next payment from the same person arrives alone. An email that delivers a job stays whole, with its files and encrypted: only whoever has the link can read it.</p>
+    <p>If you sign in, it also keeps your escrows, encrypted. Only your fingerprint or face opens them.</p>
+  </details>
+</dialog>
+<dialog id="original" aria-labelledby="original-title">
+  <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+  <h2 id="original-title">Original email</h2>
+  <p>Sample only. The recipient and body are visible here on your device.</p>
+  <dl class="facts">
+    <div><dt>From</dt><dd id="from"></dd></div>
+    <div><dt>To</dt><dd id="to"></dd></div>
+    <div><dt>Subject</dt><dd id="full-subject"></dd></div>
+  </dl>
+  <p id="body"></p>
+  <details><summary>Signed headers</summary><pre id="headers"></pre></details>
+  <a class="primary" id="download">Download .eml</a>
+</dialog>
+<dialog id="picker" aria-labelledby="picker-title">
+  <button class="close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+  <h2 id="picker-title">Paid examples</h2>
+  <p>Check the proof and the transaction of milestones that were already released on testnet. The emails are synthetic.</p>
+  <div id="sample-list"></div>
+</dialog>

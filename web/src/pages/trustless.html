@@ -1,0 +1,56 @@
+<section id="trustless" class="sheet" hidden>
+  <div class="who">
+    <p class="worth" id="work-amount"></p>
+    <p id="work-balance"></p>
+    <dl class="facts">
+      <div><dt>Admin</dt><dd id="work-admin"></dd></div>
+      <div><dt>Approver</dt><dd id="work-who"></dd></div>
+    </dl>
+    <ol class="order" id="work-milestones"></ol>
+  </div>
+  <div class="work">
+    <div role="status">
+      <div class="result" id="work-result" hidden>
+        <svg aria-hidden="true"><use href="#check"/></svg>
+        <div><strong></strong><p></p></div>
+      </div>
+    </div>
+    <ol class="path" id="work-steps">
+      <li>
+        <h2>Name Postpaid in your escrow</h2>
+        <div class="now">
+          <p>When you create it in Trustless Work, use this address as <b translate="no">approver</b> and <b translate="no">release signer</b>.</p>
+          <p class="typed" id="postpaid-address" translate="no"></p>
+          <button type="button" class="text-link" id="copy-postpaid">Copy address</button>
+          <form id="open-work" class="share" novalidate>
+            <label for="work-id">Address of your escrow</label>
+            <div><input id="work-id" autocomplete="off" spellcheck="false" placeholder="C…" aria-describedby="work-error"><button class="primary">Continue</button></div>
+          </form>
+          <p role="alert" class="error" id="work-error"></p>
+          <p class="hint"><button type="button" class="text-link" id="try-work">Try it with an example</button></p>
+          <p class="note" id="work-status" role="status"></p>
+        </div>
+      </li>
+      <li>
+        <h2>Say who approves</h2>
+        <div class="now">
+          <p>Only its admin can, and only once: <b id="save-from"></b>.</p>
+          <form id="name-approver" class="share" novalidate>
+            <label for="work-approver">Email of who approves</label>
+            <div><input id="work-approver" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="dana@studio.example" aria-describedby="work-approver-error"><button class="primary" id="save-approver"></button></div>
+          </form>
+          <p role="alert" class="error" id="work-approver-error"></p>
+        </div>
+      </li>
+      <li>
+        <h2>Send the approver their link</h2>
+        <div class="now">
+          <p>With it, approving is one email that is already written.</p>
+          <div class="buttons" id="work-link"><a class="primary" id="send-work">Write the email</a><button type="button" class="text-link" id="copy-work">Copy link</button></div>
+          <p class="hint" id="work-lost" hidden>Only the browser that chose who approves has that link.</p>
+        </div>
+        <p class="then" id="work-told"></p>
+      </li>
+    </ol>
+  </div>
+</section>

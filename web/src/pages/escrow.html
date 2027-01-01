@@ -1,0 +1,141 @@
+<section id="escrow" class="sheet" hidden>
+  <div class="who">
+    <p class="worth" id="worth"></p>
+    <p id="worth-of"></p>
+    <p class="hint" id="escrow-dollars">USDC are digital US dollars.</p>
+    <p class="hint" id="escrow-token" hidden>This app does not know this token. It may be worthless: <a target="_blank" rel="noopener noreferrer">check the token</a> before you count on it.</p>
+    <dl class="facts">
+      <div><dt>Payer</dt><dd id="escrow-payer"></dd></div>
+      <div><dt>Approver</dt><dd id="escrow-approver"></dd></div>
+      <div><dt>Receiver</dt><dd id="escrow-receiver"></dd></div>
+      <div><dt>Wallet</dt><dd id="escrow-wallet"></dd></div>
+      <div><dt>Due</dt><dd id="escrow-due"></dd></div>
+    </dl>
+    <p class="seal" id="escrow-signer"></p>
+  </div>
+  <div class="work">
+    <div role="status">
+      <div class="result" id="escrow-result" hidden>
+        <svg aria-hidden="true"><use href="#check"/></svg>
+        <div><strong></strong><p></p></div>
+      </div>
+    </div>
+    <ol class="path" id="share" hidden>
+      <li><h2>Deposit made</h2></li>
+      <li id="to-people">
+        <h2></h2>
+        <div class="now">
+          <p></p>
+          <div class="buttons"><a class="primary" id="send-links"></a><button type="button" class="text-link" id="copy-receiver">Copy the link of the receiver</button><button type="button" class="text-link" id="copy-approver">Copy the link of the approver</button></div>
+        </div>
+        <p class="then"><span id="told"></span><button type="button" class="text-link">Send it again</button></p>
+      </li>
+      <li id="to-approver">
+        <h2>Approve when the job is done</h2>
+        <div class="now">
+          <p></p>
+          <div class="buttons"><a class="primary" id="send-approver"></a><a class="text-link" id="other-approvals" hidden>See every milestone</a></div>
+          <p class="waiting" role="status" hidden></p>
+        </div>
+      </li>
+      <li>
+        <h2>Wait until it is paid</h2>
+        <div class="now"><p id="whose-turn"></p><div class="buttons"><button type="button" class="secondary" id="remind" hidden>Remind them</button></div><p class="waiting" role="status" hidden></p></div>
+      </li>
+    </ol>
+    <ol class="path" id="collect" hidden>
+      <li id="choose">
+        <h2>Choose your wallet</h2>
+        <div class="now">
+          <p id="wallet-hint">It opens with your fingerprint or face. Nothing to install.</p>
+          <div class="buttons" id="wallet-ways">
+            <button type="button" class="primary" id="create-my-wallet">Create my wallet</button>
+            <button type="button" class="text-link" id="find-my-wallet">I already have one here</button>
+            <button type="button" class="text-link" id="write-address">Use a Stellar address</button>
+          </div>
+          <div id="by-wallet" class="share" hidden>
+            <label for="wallet">Your Stellar address</label>
+            <div><input id="wallet" autocomplete="off" spellcheck="false" placeholder="G…" aria-describedby="wallet-error"><button type="button" class="primary" id="use-wallet">Continue</button></div>
+          </div>
+          <p role="alert" class="error" id="wallet-error"></p>
+          <p class="note" id="my-wallet-status" role="status"></p>
+        </div>
+        <p class="then"><span class="typed" id="chosen"></span> <button type="button" class="text-link" id="other-wallet">Change</button></p>
+      </li>
+      <li id="confirm">
+        <h2>Confirm it with an email</h2>
+        <div class="now">
+          <p>So nobody else can choose for you. It opens already written: send it from <b id="write-from"></b>.</p>
+          <div class="buttons"><a class="primary" id="write">Write the email</a></div>
+          <p class="hint">Its subject is in English and names your wallet. Do not change it.</p>
+          <p class="waiting" id="confirm-wait" role="status" hidden>Waiting for your email. It can take a minute.</p>
+          <details class="with-file">
+            <summary>Use a file instead</summary>
+            <p>Send that email to another mailbox of yours. Download it there and drop it here.</p>
+            <p><span class="typed" id="wallet-subject"></span> <button type="button" class="text-link" id="copy-subject">Copy the subject</button></p>
+          </details>
+        </div>
+      </li>
+      <li id="claim">
+        <h2>Get the money</h2>
+        <div class="now">
+          <p>The money arrives when <b id="claim-from"></b> approves by email.</p>
+          <div id="delivery" hidden>
+            <div id="to-deliver">
+              <p id="how-to-deliver"></p>
+              <div class="buttons"><a class="primary" id="write-delivery">Write the email</a></div>
+              <p class="hint"><span>From <b id="deliver-from"></b> to <b id="deliver-to"></b>.</span> <span>You can also answer the last email of Postpaid.</span></p>
+            </div>
+            <form id="mail-app" novalidate hidden>
+              <p class="hint">In the demo, this window takes the place of your mail app.</p>
+              <div class="order">
+                <p class="cell"><span>Subject</span><b id="mail-subject" translate="no"></b></p>
+                <label class="cell"><span>Message</span><textarea id="mail-text" rows="4" aria-describedby="mail-error"></textarea></label>
+              </div>
+              <ul id="mail-names" translate="no"></ul>
+              <input type="file" id="mail-files" multiple aria-label="Files that you attach" hidden>
+              <p role="alert" class="error" id="mail-error"></p>
+              <div class="buttons"><button class="primary" id="mail-send">Send</button><button type="button" class="text-link" id="mail-attach">Attach a file</button><button type="button" class="text-link" id="mail-close">Cancel</button></div>
+            </form>
+            <p class="waiting" id="delivery-wait" role="status" hidden>Waiting for your email. It can take a minute.</p>
+          </div>
+          <p class="note" data-state="warning" id="claim-note"></p>
+          <p class="hint"><a class="text-link" id="ask-approval">Is it late? Remind them</a> <button type="button" class="text-link" id="change-wallet">Use another wallet</button></p>
+          <details class="with-file">
+            <summary>Did the approval reach you?</summary>
+            <p>If you got that email, download it and drop it here.</p>
+          </details>
+        </div>
+      </li>
+    </ol>
+    <input type="file" id="received-file" accept=".eml,message/rfc822" aria-label="Email file" hidden>
+    <div id="proof" hidden>
+      <h2 id="proof-title"></h2>
+      <ol class="steps" id="steps">
+        <li><span>Check the email</span></li>
+        <li id="files-step"><span>Get the proving files, 244 MB the first time</span><progress max="1" value="0" aria-label="Download"></progress></li>
+        <li><span>Prove it without revealing it</span></li>
+        <li><span id="last-step"></span></li>
+      </ol>
+      <p class="hint" id="proof-note"></p>
+      <picture class="walker">
+        <source media="(prefers-reduced-motion: reduce)" srcset="./src/assets/art/postman-still.svg">
+        <img src="./src/assets/art/postman.svg" alt="" width="180" height="221" loading="lazy">
+      </picture>
+    </div>
+    <img class="opened" id="all-paid" hidden src="./src/assets/art/box-open.webp" alt="" width="130" height="187" loading="lazy">
+    <div class="buttons" id="ending">
+      <a class="primary" id="receipt" target="_blank" rel="noopener noreferrer" hidden><span></span><svg aria-hidden="true"><use href="#external"/></svg></a>
+      <button type="button" class="primary" id="refund" hidden><span></span></button>
+    </div>
+    <div id="parts">
+      <h2>Milestones</h2>
+      <ol class="order" id="ledger"></ol>
+    </div>
+    <div id="story">
+      <div class="handed" id="escrow-handed"></div>
+      <div id="escrow-news" hidden></div>
+      <details id="escrow-past"><summary>History</summary><ol class="history"></ol></details>
+    </div>
+  </div>
+</section>

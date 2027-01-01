@@ -1,0 +1,32 @@
+<section id="group" class="sheet" hidden>
+  <div class="who">
+    <p class="worth" id="group-worth"></p>
+    <p id="group-parts"></p>
+    <p class="hint" id="group-dollars">USDC are digital US dollars.</p>
+    <dl class="facts">
+      <div><dt>People</dt><dd id="group-people"></dd></div>
+      <div><dt>Approver</dt><dd id="group-approver"></dd></div>
+    </dl>
+    <img class="opened" id="group-done" hidden src="./src/assets/art/box-open.webp" alt="" width="130" height="187" loading="lazy">
+  </div>
+  <div class="work">
+    <div role="status">
+      <div class="result" id="group-result" hidden>
+        <svg aria-hidden="true"><use href="#check"/></svg>
+        <div><strong></strong><p></p></div>
+      </div>
+    </div>
+    <div class="notice" id="to-group-approver" role="status" hidden>
+      <h2></h2>
+      <p></p>
+      <div class="buttons"><a class="primary" id="write-group-approver">Write the email</a><button type="button" class="text-link" id="copy-group-approver">Copy link</button></div>
+    </div>
+    <div class="notice" id="group-help" hidden>
+      <h2>Send one email for each person</h2>
+      <p>It opens already written. Send it from <b id="group-from"></b> without changing the subject.</p>
+    </div>
+    <fieldset class="chips" id="group-filter"><legend>Show</legend><div></div></fieldset>
+    <ol class="order" id="group-rows"></ol>
+    <div id="group-news" hidden></div>
+  </div>
+</section>

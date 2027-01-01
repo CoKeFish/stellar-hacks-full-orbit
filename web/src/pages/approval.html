@@ -1,0 +1,30 @@
+<section id="approval" class="sheet" hidden>
+  <div class="who">
+    <p class="worth" id="approval-amount"></p>
+    <p id="approval-of"></p>
+    <p class="hint" id="approval-dollars">USDC are digital US dollars.</p>
+    <dl class="facts">
+      <div><dt>Receiver</dt><dd id="approval-to"></dd></div>
+      <div><dt>Due</dt><dd id="approval-due"></dd></div>
+    </dl>
+    <p class="hint" id="approval-fee"></p>
+  </div>
+  <div class="work">
+    <div id="approval-done" role="status" hidden>
+      <h2></h2>
+      <p></p>
+      <div class="buttons"><a class="primary" id="approval-next" hidden>See it as the receiver</a><a class="text-link" id="approval-receipt" target="_blank" rel="noopener noreferrer" hidden>View transaction</a></div>
+      <picture class="walker">
+        <source media="(prefers-reduced-motion: reduce)" srcset="./src/assets/art/postman-still.svg">
+        <img src="./src/assets/art/postman.svg" alt="" width="180" height="221" loading="lazy">
+      </picture>
+      <img class="opened" src="./src/assets/art/box-open.webp" alt="" width="130" height="187" loading="lazy">
+    </div>
+    <div class="handed" id="approval-handed"></div>
+    <div id="approval-help">
+      <h2>Send one email</h2>
+      <p>It opens already written. Send it from <b id="approval-from"></b> without changing the subject.</p>
+    </div>
+    <ol class="order" id="approvals"></ol>
+  </div>
+</section>

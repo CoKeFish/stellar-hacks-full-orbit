@@ -1,0 +1,59 @@
+<section id="gmail" class="sheet single" hidden>
+  <div class="work">
+    <h2>What each person gets</h2>
+    <ul class="panels">
+      <li>
+        <p class="hint">The payer opens an email from Ana</p>
+        <div class="panel">
+          <p class="panel-title"><img src="./src/assets/mark.svg" alt="" width="24" height="18"><b translate="no">Postpaid</b></p>
+          <strong>ana@studio.example</strong>
+          <p>Deposit now. She gets the money when the approval email is sent.</p>
+          <span class="press">Deposit for this person</span>
+        </div>
+      </li>
+      <li>
+        <p class="hint">Ana writes to a client</p>
+        <div class="panel">
+          <p class="panel-title"><img src="./src/assets/mark.svg" alt="" width="24" height="18"><b translate="no">Postpaid</b></p>
+          <strong>Ask for a deposit</strong>
+          <p>Bakery website, 100 USDC</p>
+          <span class="press">Put it in the email</span>
+        </div>
+      </li>
+      <li>
+        <p class="hint">The approver opens the email with the link</p>
+        <div class="panel">
+          <p class="panel-title"><img src="./src/assets/mark.svg" alt="" width="24" height="18"><b translate="no">Postpaid</b></p>
+          <strong>Bakery website</strong>
+          <p>100 USDC, waiting for the email</p>
+          <span class="press">Approve 100 USDC</span>
+        </div>
+      </li>
+      <li>
+        <p class="hint">The payer follows up</p>
+        <div class="panel">
+          <p class="panel-title"><img src="./src/assets/mark.svg" alt="" width="24" height="18"><b translate="no">Postpaid</b></p>
+          <strong>Bakery website</strong>
+          <p>100 USDC, delivered, to approve</p>
+          <span class="press">Remind them</span>
+        </div>
+      </li>
+    </ul>
+    <p>The approval is still a normal email that the person sends. Gmail signs it, and the contract checks that signature.</p>
+    <h2>Try it in your Gmail</h2>
+    <p>It is a prototype and it is not in the Google store yet, so you install a copy of your own. On a computer it takes a few minutes.</p>
+    <ol class="guide-steps">
+      <li><p>Create an empty project in Google Apps Script.</p><a class="secondary" href="https://script.google.com/create" target="_blank" rel="noopener noreferrer">Open Apps Script</a></li>
+      <li><p>In its settings, turn on “Show appsscript.json manifest file in editor”.</p></li>
+      <li><p>In the editor, paste each file over the one with the same name.</p><div class="buttons"><button type="button" class="secondary" id="copy-code">Copy Code.gs</button><button type="button" class="secondary" id="copy-manifest">Copy appsscript.json</button></div></li>
+      <li><p>Save. Then choose Deploy, Test deployments and Install.</p></li>
+      <li><p>Reload Gmail, open an email and choose Postpaid on the right. Google asks for your permission the first time.</p></li>
+    </ol>
+    <p>To try an approval, make a deposit where someone else approves and write your own Gmail address there. The email with your link arrives in seconds.</p>
+    <details>
+      <summary>What it can read</summary>
+      <p>Only the email that you have open, never the rest of your inbox. Nothing leaves Gmail unless that email has a link of Postpaid. It never sends an email or moves money: you press Send.</p>
+    </details>
+    <p><a class="text-link" href="https://github.com/CoKeFish/stellar-hacks-full-orbit/tree/main/gmail" target="_blank" rel="noopener noreferrer"><span>See its code</span><svg aria-hidden="true"><use href="#external"/></svg></a></p>
+  </div>
+</section>

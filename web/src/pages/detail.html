@@ -1,0 +1,29 @@
+<section id="detail" class="sheet" hidden>
+  <div class="who">
+    <p class="worth" id="example-amount"></p>
+    <p>Paid on Stellar Testnet</p>
+    <dl class="facts">
+      <div><dt>From</dt><dd id="email"></dd></div>
+      <div><dt>To</dt><dd class="private"><span class="redacted" aria-hidden="true"></span>Private</dd></div>
+    </dl>
+  </div>
+  <div class="work">
+    <p id="sender"></p>
+    <h2 class="mail-subject" id="subject"></h2>
+    <div class="lines" aria-hidden="true"><span class="redacted"></span><span class="redacted"></span><span class="redacted"></span></div>
+    <button class="text-link" data-dialog="original">
+      <svg aria-hidden="true"><use href="#mail"/></svg><span>View original email</span>
+    </button>
+  </div>
+  <div class="action">
+    <div role="status" aria-atomic="true" id="status"><div class="result" id="result" hidden>
+      <svg aria-hidden="true"><use href="#check"/></svg>
+      <div><strong></strong><p></p></div>
+    </div></div>
+    <button class="primary" id="verify">
+      <svg class="shield" aria-hidden="true"><use href="#shield"/></svg>
+      <span>Verify payment</span>
+    </button>
+    <a class="primary" id="transaction" target="_blank" rel="noopener noreferrer" hidden><span>View transaction</span><svg aria-hidden="true"><use href="#external"/></svg></a>
+  </div>
+</section>
