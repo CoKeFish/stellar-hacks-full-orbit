@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { detailsOf, idOf, packGroup, split, unpackGroup } from '../src/group'
+import { detailsOf, idOf, packGroup, split, unpackGroup, type Group } from '../src/group'
 import { accessible, fitsIn, group, LIVES, names, nextJanuary, own, PEOPLE, rows, world, written } from './world'
 
 // Payments to several people without the network: what Stellar and the mailbox
@@ -134,6 +134,45 @@ test('while many emails wait in line, nobody reads that it takes less than a min
   await expect(bruno).toHaveText('In line. Emails before this one: 3. About 2 min.')
   heard.people[1].progress = { 0: { state: 'proving' } }
   await expect(bruno).toHaveText('Paying now. It usually takes less than a minute.', { timeout: 10_000 })
+})
+
+test('an approval that waited for the wallet is being paid, and nobody reads that its day passed', async ({ page }) => {
+  const all = group()
+  const heard = written()
+  for (const person of heard.people) person.progress = { 0: { state: 'held' } }
+  const [wallet, due] = [LIVES[0].wallet, -1]
+  await world(page, all, { heard, lives: [{ wallet }, { wallet, due }, {}, { due }, { wallet }, { wallet }] })
+  await own(page, all)
+  await page.goto(`/#/follow-up/${idOf(all)}/${packGroup(all)}`)
+  const statusOf = (name: string) => rows(page).filter({ hasText: name }).locator('.status')
+  for (const ready of ['Ana Ruiz', 'Bruno Díaz'])
+    await expect(statusOf(ready)).toHaveText('Paying now. It usually takes less than a minute.')
+  for (const waiting of ['Carla Mena', 'Diego Paz'])
+    await expect(statusOf(waiting)).toHaveText(`Already approved. ${waiting} has to choose a wallet.`)
+})
+
+test('the bar of the demo says that it is writing the email of someone', async ({ page }) => {
+  const all: Group = { ...group(), approver: { email: 'dana@studio.example', keys: ['demo._domainkey.studio.example'] } }
+  await world(page, all, { heard: written(), lives: PEOPLE.map(() => ({})) })
+  // Ana gets a wallet first, and the network takes its time.
+  let answer = () => {}
+  await page.route(/soroban-testnet/, async route => {
+    if (route.request().postDataJSON().method === 'getLedgerEntries') return route.fallback()
+    await new Promise<void>(resolve => {
+      answer = resolve
+    })
+    return route.abort()
+  })
+  await own(page, all)
+  await page.goto(`/#/follow-up/${idOf(all)}/${packGroup(all)}`)
+  const button = page.locator('#simulate')
+  await expect(button).toHaveText('Simulate the email of Ana')
+  await button.click()
+  await expect(button).toHaveText('Writing the email…')
+  await expect(button).toBeDisabled()
+  answer()
+  await expect(button).toHaveText('Stellar Testnet did not answer. Try again.')
+  await expect(button).toBeEnabled()
 })
 
 test('the payer follows everyone in one page, and what needs attention comes first', async ({ page }) => {

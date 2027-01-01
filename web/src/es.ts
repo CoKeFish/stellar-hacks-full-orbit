@@ -463,6 +463,7 @@ export const es = {
   'Your email': 'Tu correo',
   'Choose an email of theirs (.eml)': 'Elige un correo suyo (.eml)',
   'Write who receives the money.': 'Escribe quién recibe el dinero.',
+  'Writing the email…': 'Escribiendo el correo…',
   'Checking…': 'Comprobando…',
   'Continue': 'Continuar',
   'How much?': '¿Cuánto?',

@@ -69,7 +69,9 @@ export function nextOf(page: Page, row: Row): Next {
   const milestones = milestonesOf(row)
   const first = (wanted: State) => milestones.find(({ state }) => state === wanted)
   const toApprove = milestones.find(({ state, index }) => state === 'open' && jobOf(row, index) === 'failed')
-  const moving = milestones.find(({ state, index }) => state !== 'paid' && MOVING.includes(jobOf(row, index)))
+  // An approval that waited for the wallet goes on as soon as there is one.
+  const moves = (job: string) => MOVING.includes(job) || (job === 'held' && !!row.record.wallet)
+  const moving = milestones.find(({ state, index }) => state !== 'paid' && moves(jobOf(row, index)))
   const [expired, open] = [first('expired'), first('open') ?? first('late')]
   if (expired) return { turn: 'refund', about: expired, toApprove }
   if (moving) return { turn: 'busy', about: moving, toApprove }
