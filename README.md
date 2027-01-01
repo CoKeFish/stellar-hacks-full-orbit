@@ -33,7 +33,7 @@ Postpaid is an escrow on Stellar for work that people already agree on by email.
 4. **The mailbox** gets both emails. Mail servers already sign what they send (DKIM), and it turns that signature into a Groth16 proof: *the holder of this key signed an email from this address, with this subject, on this date*.
 5. **The contract** checks the proof with Stellar's native BN254 pairing and pays. If nobody approved in time, a week later the payer gets a refund with one click.
 
-**Who can move the money.** There is no admin, and nobody can change an escrow. Each proof is tied to the wallet that the receiver chose, so the mailbox cannot send the money elsewhere. One exception, for now: whoever made the test proving key [could forge proofs](#what-is-not-done). If the mailbox is down, the browser of the receiver makes the proof.
+**Who can move the money.** There is no admin, and nobody can change an escrow. Each proof is tied to the wallet that the receiver chose, so the mailbox cannot send the money elsewhere. One exception, for now: whoever made the test proving key [could forge proofs](#what-is-not-done). If the mailbox is down, the receiver can make the proof in the browser of a computer, which downloads 244 MB once.
 
 **What everyone can see.** Amounts, dates and wallets. The addresses, the subjects of the approvals and the messages never reach Stellar, only their fingerprints. In Trustless Work the subject is public, and has no personal data.
 
